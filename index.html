@@ -36,18 +36,15 @@ window.APP_ICON_512 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAgAAAAIACAI
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{
-  color-scheme:light dark;
-  --bg:light-dark(#f3f5f4,#101514);
-  --surface:light-dark(#ffffff,#1a2120);
-  --ink:light-dark(#141a19,#eef3f2);
-  --muted:light-dark(#5d6866,#9fb0ad);
-  --line:light-dark(#dde3e1,#2c3735);
-  --accent:light-dark(#0b6e63,#3cc9b5);
-  --accent-ink:light-dark(#ffffff,#04201c);
-  --soft:light-dark(#e1f0ed,#183230);
-  --warn:light-dark(#a14a06,#f5b041);
-  --danger:light-dark(#b42318,#f97066);
+  color-scheme:light;
+  --bg:#f3f5f4; --surface:#ffffff; --ink:#141a19; --muted:#5d6866; --line:#dde3e1;
+  --accent:#0b6e63; --accent-ink:#ffffff; --soft:#e1f0ed; --warn:#a14a06; --danger:#b42318;
 }
+@media (prefers-color-scheme:dark){:root{
+  color-scheme:dark;
+  --bg:#101514; --surface:#1a2120; --ink:#eef3f2; --muted:#9fb0ad; --line:#2c3735;
+  --accent:#3cc9b5; --accent-ink:#04201c; --soft:#183230; --warn:#f5b041; --danger:#f97066;
+}}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{font:17px/1.5 Tajawal,"Segoe UI",Tahoma,system-ui,sans-serif;background:var(--bg);color:var(--ink);overflow-x:clip}
@@ -111,6 +108,21 @@ legend{float:right;width:100%;padding:0;margin-bottom:2px;font-size:16px;font-we
 .fa{display:flex;gap:8px;flex-wrap:wrap}
 .fa .btn{flex:1 1 120px}
 
+.sheet{display:grid;gap:12px;padding:18px}
+.sheet-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.sheet-head h2{margin:0;font-size:22px}
+.x{border:0;background:var(--soft);border-radius:12px;min-width:44px;min-height:44px;font-size:18px}
+.plist{display:grid;gap:6px;max-height:42vh;overflow-y:auto}
+.prow{display:flex;gap:6px}
+.pchoose{flex:1;display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:52px;padding:8px 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg);text-align:start}
+.pchoose b{overflow-wrap:anywhere}
+.pchoose span{font-size:15px;color:var(--muted);white-space:nowrap}
+.pdel{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--danger);border-radius:12px;padding:0 12px;min-height:52px;font-size:14px}
+details.box summary{font-weight:700;color:var(--accent);cursor:pointer;min-height:32px;display:flex;align-items:center}
+.stack{display:grid;gap:10px;margin-top:10px}
+label.file{display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;color:var(--accent);font-weight:700;border-color:var(--accent);font-size:16px;cursor:pointer}
+.ok{margin:0;color:var(--accent);font-weight:700;font-size:15px}
+.ok:empty{display:none}
 .banner{position:fixed;top:calc(10px + env(safe-area-inset-top));inset-inline:10px;max-width:520px;margin:0 auto;z-index:20;background:var(--accent);color:var(--accent-ink);padding:14px 16px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.3);display:none;gap:12px;align-items:center}
 .banner.show{display:flex}
 .banner span{flex:1;font-weight:700}
@@ -167,6 +179,27 @@ legend{float:right;width:100%;padding:0;margin-bottom:2px;font-size:16px;font-we
       <button type="button" class="btn danger" id="aDel">حذف الموعد</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="pickDlg">
+  <div class="sheet">
+    <div class="sheet-head"><h2>جهات الاتصال</h2><button type="button" class="x" id="pClose" aria-label="إغلاق">✕</button></div>
+    <input class="in" id="pq" type="search" placeholder="ابحث بالاسم أو الرقم" aria-label="بحث">
+    <div class="plist" id="pList"></div>
+    <details class="box" id="pAdd">
+      <summary>+ إضافة جهة اتصال</summary>
+      <div class="stack">
+        <textarea class="in" id="pPaste" rows="2" placeholder="الصق هون الاسم والرقم (مثلاً من «مشاركة» جهة الاتصال)"></textarea>
+        <label>الاسم <input class="in" id="pName" type="text" maxlength="80" autocomplete="off"></label>
+        <label>الرقم <input class="in" id="pPhone" type="tel" inputmode="tel" dir="ltr" maxlength="30" autocomplete="off"></label>
+        <p class="err" id="pErr"></p>
+        <button type="button" class="btn primary" id="pSave">حفظ واختيار</button>
+      </div>
+    </details>
+    <label class="btn file">استيراد جهات الاتصال من ملف ‎.vcf‎<input type="file" id="pFile" accept=".vcf,text/vcard,text/x-vcard,text/directory" hidden></label>
+    <p class="ok" id="pOk"></p>
+    <p class="hint">لتنقل جهات تلفونك كلها: افتح تطبيق جهات الاتصال ← الإعدادات ← تصدير ← احفظ ملف ‎.vcf‎، وبعدين اختاره من الزر فوق.</p>
+  </div>
 </dialog>
 
 <script>
@@ -317,22 +350,168 @@ function openAppt(a = null) {
 }
 $('aCancel').addEventListener('click', () => $('apptDlg').close());
 
-/* the phone's own contacts (Chrome on Android) */
+/* ---------- contacts: native bridge → Contact Picker API → contacts saved in this app ---------- */
+const LSC = 'work-appointments-contacts-v1';
+let contacts = [];
+try { contacts = JSON.parse(localStorage.getItem(LSC) || '[]') || []; } catch { contacts = []; }
+const saveContacts = () => { try { localStorage.setItem(LSC, JSON.stringify(contacts)); } catch {} };
+const digits = p => String(p || '').replace(/\D/g, '');
+function addContact(name, phone) {
+  name = String(name || '').trim(); phone = String(phone || '').trim();
+  if (!name && !phone) return null;
+  const d = digits(phone);
+  let c = d ? contacts.find(x => digits(x.phone) === d) : contacts.find(x => x.name === name);
+  if (c) { if (name && (!c.name || c.name === c.phone)) c.name = name; }
+  else { c = { id: newId(), name: name || phone, phone }; contacts.push(c); }
+  return c;
+}
+function fillPicked(name, phone) {
+  if (name) $('aName').value = name;
+  if (phone) $('aPhone').value = phone;
+  $('pickHint').textContent = '';
+}
+
+/* A wrapper app (WebToApk or similar) can hand over a phone contact by exposing one of these
+   objects/methods to JavaScript and then calling
+     window.onNativeContactPicked(name, phone)   or   window.onNativeContactPicked('{"name":"…","phone":"…"}')
+   The method may also simply return that JSON (or "name|phone") straight away. */
+const BRIDGES = ['WebToApk', 'webtoapk', 'WebToApkBridge', 'Android', 'AndroidBridge', 'NativeBridge', 'AppBridge'];
+const METHODS = ['pickContact', 'selectContact', 'openContactPicker', 'openContacts'];
+function handleNative(a, b) {
+  let name = '', phone = '';
+  if (b !== undefined && b !== null) { name = a; phone = b; }
+  else if (a && typeof a === 'object') { name = a.name; phone = a.phone || a.tel || a.number; }
+  else if (typeof a === 'string' && a.trim()) {
+    try { const o = JSON.parse(a); name = o.name; phone = o.phone || o.tel || o.number; }
+    catch { [name, phone] = a.split(/\||\n/); }
+  }
+  if (!name && !phone) return;
+  fillPicked(String(name || '').trim(), String(phone || '').trim());
+  addContact(name, phone); saveContacts();
+}
+window.onNativeContactPicked = handleNative;
+function tryNativeBridge() {
+  for (const b of BRIDGES) {
+    const o = window[b];
+    if (!o) continue;
+    for (const m of METHODS) {
+      if (typeof o[m] !== 'function') continue;
+      try {
+        const r = o[m]('onNativeContactPicked');
+        if (r) handleNative(r);
+        return true;
+      } catch { /* try the next one */ }
+    }
+  }
+  return false;
+}
+
 $('pickBtn').addEventListener('click', async () => {
   $('pickHint').textContent = '';
-  if (!(navigator.contacts && navigator.contacts.select)) {
-    $('pickHint').textContent = 'هالمتصفح ما بيسمح بفتح جهات الاتصال. افتح التطبيق من Chrome على أندرويد، أو اكتب الرقم بإيدك.';
-    return;
+  if (tryNativeBridge()) return;
+  if (navigator.contacts && typeof navigator.contacts.select === 'function') {
+    try {
+      const [c] = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+      if (c) { fillPicked((c.name || [])[0] || '', (c.tel || [])[0] || ''); addContact((c.name || [])[0], (c.tel || [])[0]); saveContacts(); }
+      return;
+    } catch { /* not available inside this app: use the saved contacts instead */ }
   }
+  openPicker();
+});
+
+/* the in-app contacts window */
+function openPicker() {
+  $('pq').value = ''; $('pErr').textContent = ''; $('pOk').textContent = '';
+  $('pPaste').value = ''; $('pName').value = ''; $('pPhone').value = '';
+  $('pAdd').open = !contacts.length;
+  renderPick();
+  $('pickDlg').showModal();
+}
+$('pClose').addEventListener('click', () => $('pickDlg').close());
+function renderPick() {
+  const q = $('pq').value.trim().toLowerCase(), qd = digits(q);
+  const list = contacts
+    .filter(c => !q || (c.name || '').toLowerCase().includes(q) || (qd && digits(c.phone).includes(qd)))
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ar'));
+  $('pList').innerHTML = list.length
+    ? list.map(c => `<div class="prow"><button type="button" class="pchoose" data-pid="${esc(c.id)}"><b>${esc(c.name)}</b><span dir="ltr">${esc(c.phone || '')}</span></button><button type="button" class="pdel" data-del="${esc(c.id)}">حذف</button></div>`).join('')
+    : `<p class="empty" style="padding:16px 8px">${contacts.length ? 'ما في نتيجة للبحث.' : 'ما في جهات اتصال محفوظة بعد.<br>ضيف واحدة تحت، أو استورد ملف جهات الاتصال من تلفونك.'}</p>`;
+}
+$('pq').addEventListener('input', renderPick);
+$('pList').addEventListener('click', e => {
+  const del = e.target.closest('[data-del]');
+  if (del) {
+    if (!del.dataset.armed) { del.dataset.armed = '1'; del.textContent = 'تأكيد؟'; setTimeout(() => { delete del.dataset.armed; del.textContent = 'حذف'; }, 3000); return; }
+    contacts = contacts.filter(c => c.id !== del.dataset.del); saveContacts(); renderPick(); return;
+  }
+  const row = e.target.closest('[data-pid]'); if (!row) return;
+  const c = contacts.find(x => x.id === row.dataset.pid); if (!c) return;
+  fillPicked(c.name, c.phone);
+  $('pickDlg').close();
+});
+
+/* paste "name + number" from anywhere (e.g. a contact shared as text) */
+function parsePasted(t) {
+  const m = String(t).match(/\+?\d[\d\s\-().]{5,}\d/);
+  const phone = m ? m[0].replace(/\s+/g, ' ').trim() : '';
+  const name = String(t).replace(m ? m[0] : '', '\n').split(/\n/)
+    .map(x => x.replace(/^\s*(الاسم|اسم|name|tel|phone|mobile|الرقم|رقم|هاتف|موبايل)\s*[:：-]?\s*/i, '').trim())
+    .filter(x => x && !/^[\s\p{P}\p{S}]+$/u.test(x))[0] || '';
+  return { name, phone };
+}
+$('pPaste').addEventListener('input', () => {
+  const r = parsePasted($('pPaste').value);
+  if (r.name) $('pName').value = r.name;
+  if (r.phone) $('pPhone').value = r.phone;
+});
+$('pSave').addEventListener('click', () => {
+  const name = $('pName').value.trim(), phone = $('pPhone').value.trim();
+  if (!name && !phone) { $('pErr').textContent = 'اكتب الاسم أو الرقم.'; return; }
+  const c = addContact(name, phone); saveContacts();
+  fillPicked(c.name, c.phone);
+  $('pickDlg').close();
+});
+
+/* import a .vcf file exported from the phone's Contacts app */
+function decodeQP(v) {
+  const bytes = [];
+  for (let i = 0; i < v.length; i++) {
+    if (v[i] === '=' && /^[0-9A-Fa-f]{2}$/.test(v.substr(i + 1, 2))) { bytes.push(parseInt(v.substr(i + 1, 2), 16)); i += 2; }
+    else bytes.push(...new TextEncoder().encode(v[i]));
+  }
+  return new TextDecoder('utf-8').decode(new Uint8Array(bytes));
+}
+function parseVcf(text) {
+  const out = [];
+  const unfolded = text.replace(/\r\n?/g, '\n').replace(/=\n/g, '').replace(/\n[ \t]/g, '');
+  for (const card of unfolded.split(/BEGIN:VCARD/i).slice(1)) {
+    let fn = '', n = '', tel = '';
+    for (const line of card.split('\n')) {
+      const i = line.indexOf(':'); if (i < 0) continue;
+      const key = line.slice(0, i), prop = key.split(';')[0].toUpperCase().replace(/^ITEM\d+\./, '');
+      let val = line.slice(i + 1).trim();
+      if (/ENCODING=QUOTED-PRINTABLE/i.test(key)) val = decodeQP(val);
+      val = val.replace(/\\([,;\\])/g, '$1').replace(/\\n/gi, ' ');
+      if (prop === 'FN' && !fn) fn = val;
+      else if (prop === 'N' && !n) { const p = val.split(';'); n = [p[1], p[2], p[0]].filter(Boolean).join(' '); }
+      else if (prop === 'TEL' && !tel) tel = val;
+    }
+    const name = (fn || n).trim();
+    if (name || tel) out.push({ name, phone: tel.trim() });
+  }
+  return out;
+}
+$('pFile').addEventListener('change', async () => {
+  const f = $('pFile').files[0]; $('pFile').value = '';
+  if (!f) return;
+  $('pErr').textContent = ''; $('pOk').textContent = '';
   try {
-    const [c] = await navigator.contacts.select(['name', 'tel'], { multiple: false });
-    if (!c) return; // closed without choosing
-    if (c.name && c.name[0]) $('aName').value = c.name[0];
-    if (c.tel && c.tel.length) $('aPhone').value = c.tel[0];
-    else $('pickHint').textContent = 'هالشخص ما إله رقم محفوظ، اكتب الرقم بإيدك.';
-  } catch {
-    $('pickHint').textContent = 'ما قدرت افتح جهات الاتصال. اسمح للتطبيق بالوصول إليها، أو اكتب الرقم بإيدك.';
-  }
+    const found = parseVcf(await f.text());
+    const before = contacts.length;
+    found.forEach(c => addContact(c.name, c.phone));
+    saveContacts(); renderPick();
+    $('pOk').textContent = found.length ? `انضاف ${contacts.length - before} جهة اتصال جديدة (من ${found.length} بالملف).` : 'ما لقيت جهات اتصال بهالملف.';
+  } catch { $('pOk').textContent = 'ما قدرت اقرأ الملف. تأكد إنه ملف ‎.vcf‎ من تطبيق جهات الاتصال.'; }
 });
 
 $('apptForm').addEventListener('submit', e => {
@@ -353,6 +532,7 @@ $('apptForm').addEventListener('submit', e => {
     done: editAppt ? !!editAppt.done : false,
     createdAt: editAppt ? editAppt.createdAt || Date.now() : Date.now()
   };
+  addContact(name, phone); saveContacts();
   saveAppt(appt);
   $('apptDlg').close();
   filter = isUpcoming(appt, new Date()) ? 'up' : 'past';
