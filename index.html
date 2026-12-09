@@ -121,6 +121,7 @@ legend{float:right;width:100%;padding:0;margin-bottom:2px;font-size:16px;font-we
 details.box summary{font-weight:700;color:var(--accent);cursor:pointer;min-height:32px;display:flex;align-items:center}
 .stack{display:grid;gap:10px;margin-top:10px}
 label.file{display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;color:var(--accent);font-weight:700;border-color:var(--accent);font-size:16px;cursor:pointer}
+.linkbtn{border:0;background:none;color:var(--accent);text-decoration:underline;min-height:40px;font-size:15px;padding:0}
 .ok{margin:0;color:var(--accent);font-weight:700;font-size:15px}
 .ok:empty{display:none}
 .banner{position:fixed;top:calc(10px + env(safe-area-inset-top));inset-inline:10px;max-width:520px;margin:0 auto;z-index:20;background:var(--accent);color:var(--accent-ink);padding:14px 16px;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.3);display:none;gap:12px;align-items:center}
@@ -155,6 +156,8 @@ label.file{display:flex;align-items:center;justify-content:center;text-align:cen
       <label>اسم الزبون <input class="in" id="aName" type="text" maxlength="80" autocomplete="off"></label>
       <label>رقم الهاتف <input class="in" id="aPhone" type="tel" inputmode="tel" dir="ltr" maxlength="30" autocomplete="off" placeholder="اكتب الرقم بإيدك"></label>
       <button type="button" class="btn pick" id="pickBtn"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M19 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm-7 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6zm6 12H6v-1c0-2 4-3.1 6-3.1s6 1.1 6 3.1z"/></svg> اختيار من جهات الاتصال</button>
+      <input type="file" id="phoneVcf" accept="text/x-vcard,text/vcard,.vcf" hidden>
+      <button type="button" class="linkbtn" id="savedBtn">أو اختار من الأسماء المحفوظة بالتطبيق</button>
       <p class="hint" id="pickHint"></p>
     </div>
     <div class="two">
@@ -382,14 +385,23 @@ function handleNative(a, b) {
   if (b !== undefined && b !== null) { name = a; phone = b; }
   else if (a && typeof a === 'object') { name = a.name; phone = a.phone || a.tel || a.number; }
   else if (typeof a === 'string' && a.trim()) {
-    try { const o = JSON.parse(a); name = o.name; phone = o.phone || o.tel || o.number; }
-    catch { [name, phone] = a.split(/\||\n/); }
+    const t = a.trim();
+    if (/^BEGIN:VCARD/i.test(t)) { const c = parseVcf(t)[0] || {}; name = c.name; phone = c.phone; }
+    else if (/^\+?[\d\s\-().]+$/.test(t)) phone = t;               // just a number
+    else if (t[0] === '{') { try { const o = JSON.parse(t); name = o.name; phone = o.phone || o.tel || o.number; } catch {} }
+    else [name, phone] = t.split(/\||\n/);
   }
   if (!name && !phone) return;
   fillPicked(String(name || '').trim(), String(phone || '').trim());
   addContact(name, phone); saveContacts();
 }
-window.onNativeContactPicked = handleNative;
+['onNativeContactPicked', 'onContactPicked', 'onContactSelected', 'contactPicked', 'contactSelected',
+ 'onPickContact', 'pickContactResult', 'receiveContact', 'setContact'].forEach(n => { window[n] = handleNative; });
+window.addEventListener('message', e => {
+  const d = e.data;
+  if (d && typeof d === 'object' && (d.phone || d.tel || d.number)) handleNative(d);
+  else if (typeof d === 'string' && /^BEGIN:VCARD/i.test(d.trim())) handleNative(d);
+});
 function tryNativeBridge() {
   for (const b of BRIDGES) {
     const o = window[b];
@@ -414,9 +426,14 @@ $('pickBtn').addEventListener('click', async () => {
       const [c] = await navigator.contacts.select(['name', 'tel'], { multiple: false });
       if (c) { fillPicked((c.name || [])[0] || '', (c.tel || [])[0] || ''); addContact((c.name || [])[0], (c.tel || [])[0]); saveContacts(); }
       return;
-    } catch { /* not available inside this app: use the saved contacts instead */ }
+    } catch { /* not available inside this app */ }
   }
-  openPicker();
+  $('phoneVcf').click();   // the app's file chooser offers the phone's Contacts, which returns the chosen person as a vCard
+});
+$('savedBtn').addEventListener('click', () => openPicker());
+$('phoneVcf').addEventListener('change', () => {
+  const f = $('phoneVcf').files[0]; $('phoneVcf').value = '';
+  if (f) useVcfFile(f);
 });
 
 /* the in-app contacts window */
@@ -501,17 +518,32 @@ function parseVcf(text) {
   }
   return out;
 }
-$('pFile').addEventListener('change', async () => {
+async function useVcfFile(f) {
+  $('pickHint').textContent = ''; $('pErr').textContent = ''; $('pOk').textContent = '';
+  let found;
+  try { found = parseVcf(await f.text()); }
+  catch { found = null; }
+  const inWindow = $('pickDlg').open;
+  const say = t => { if (inWindow) $('pOk').textContent = t; else $('pickHint').textContent = t; };
+  if (!found) return say('ما قدرت اقرأ جهة الاتصال. جرّب مرة ثانية، أو اكتب الرقم بإيدك.');
+  if (!found.length) return say('ما وصل اسم أو رقم من جهات الاتصال. جرّب مرة ثانية، أو اكتب الرقم بإيدك.');
+  const before = contacts.length;
+  found.forEach(c => addContact(c.name, c.phone));
+  saveContacts();
+  if (found.length === 1) {                       // one person chosen: fill the appointment and go back
+    const c = found[0];
+    fillPicked(c.name, c.phone);
+    if (!c.phone) $('pickHint').textContent = 'هالشخص ما إله رقم محفوظ، اكتب الرقم بإيدك.';
+    if (inWindow) $('pickDlg').close();
+    return;
+  }
+  if (!inWindow) openPicker();
+  renderPick();
+  $('pOk').textContent = `انضاف ${contacts.length - before} جهة اتصال جديدة (من ${found.length} بالملف). اختار الشخص من القائمة.`;
+}
+$('pFile').addEventListener('change', () => {
   const f = $('pFile').files[0]; $('pFile').value = '';
-  if (!f) return;
-  $('pErr').textContent = ''; $('pOk').textContent = '';
-  try {
-    const found = parseVcf(await f.text());
-    const before = contacts.length;
-    found.forEach(c => addContact(c.name, c.phone));
-    saveContacts(); renderPick();
-    $('pOk').textContent = found.length ? `انضاف ${contacts.length - before} جهة اتصال جديدة (من ${found.length} بالملف).` : 'ما لقيت جهات اتصال بهالملف.';
-  } catch { $('pOk').textContent = 'ما قدرت اقرأ الملف. تأكد إنه ملف ‎.vcf‎ من تطبيق جهات الاتصال.'; }
+  if (f) useVcfFile(f);
 });
 
 $('apptForm').addEventListener('submit', e => {
