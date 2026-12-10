@@ -2,6 +2,9 @@ name: Build Android APK (test)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/modest-archimedes-drlihx]
+    paths: [".github/workflows/android-apk.yml", "game/**"]
 
 jobs:
   apk:
