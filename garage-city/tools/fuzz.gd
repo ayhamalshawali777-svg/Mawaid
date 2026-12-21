@@ -1,7 +1,7 @@
 extends SceneTree
 ## Random-input soak test for the simulation (catches script errors / invalid states).
-const Sim = preload("res://scripts/sim.gd")
-const D = preload("res://scripts/data.gd")
+const Sim = preload("res://scripts/core/sim.gd")
+const D = preload("res://scripts/core/data.gd")
 func _init() -> void:
 	var tools := ["road", "road", "road", "avenue", "signal", "round", "bridge", "erase", "bay", "turbo", "g0", "g1", "g2", "g3", "g4", "g5"]
 	var ids := [1, 2, 3, 4, 5, 6, 0]

@@ -1,9 +1,11 @@
 extends SceneTree
 ## Screenshot driver: xvfb-run godot --path . -s tools/shots.gd -- <out_dir>
-const Game = preload("res://scripts/game.gd")
-const Menu = preload("res://scripts/menu.gd")
-const Ui = preload("res://scripts/ui.gd")
+const Game = preload("res://scripts/game/game.gd")
+const Menu = preload("res://scripts/ui/menu.gd")
+const Ui = preload("res://scripts/ui/ui.gd")
 const Bot = preload("res://tools/bot.gd")
+const Save = preload("res://scripts/systems/save.gd")
+const SettingsView = preload("res://scripts/ui/settings_view.gd")
 
 var out := "/tmp"
 var frame := 0
@@ -17,6 +19,9 @@ func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	if a.size() > 0:
 		out = a[0]
+	if OS.get_environment("LANG_SET") != "":
+		Save.set_setting("lang", OS.get_environment("LANG_SET"))
+		Ui.refresh_font()
 	host = Control.new()
 	host.theme = Ui.theme()
 	host.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -36,6 +41,11 @@ func _process(delta: float) -> bool:
 	frame += 1
 	if step == 0 and frame == 20:
 		_snap("menu")
+		host.get_child(0)._show_settings()
+		step = 5
+		frame = 0
+	elif step == 5 and frame == 10:
+		_snap("settings")
 		host.get_child(0)._show_stages()
 		step = 1
 		frame = 0
@@ -52,6 +62,7 @@ func _process(delta: float) -> bool:
 		game._start_play()
 		bot = Bot.new(game.sim, 1.0)
 		game.speed = 3
+		game.hud.set_speed(3)
 		step = 3
 		frame = 0
 	elif step == 3:
@@ -62,7 +73,7 @@ func _process(delta: float) -> bool:
 		if game.phase == "result":
 			step = 4
 			frame = 0
-		elif frame >= 3000:
+		elif frame >= 700:
 			_snap("play2")
 			quit()
 	elif step == 4 and frame == 10:

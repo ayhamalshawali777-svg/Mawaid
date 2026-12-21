@@ -1,6 +1,6 @@
 extends SceneTree
-const Sim = preload("res://scripts/sim.gd")
-const D = preload("res://scripts/data.gd")
+const Sim = preload("res://scripts/core/sim.gd")
+const D = preload("res://scripts/core/data.gd")
 func _init() -> void:
 	for s in D.STAGES:
 		var line := "Stage %d dur %d:" % [s["id"], s["duration"]]

@@ -5,7 +5,7 @@ destinations are **garages** (repair, fuel, EV charge, body shop, wash, emergenc
 designing roads, junctions and garages so there are **no jams, no crashes and no long waits**.
 
 Engine: **Godot 4.3** (GDScript, all graphics drawn in code, no external art). Works on **PC (Windows / Linux / macOS)**
-and **Android (APK)** from the same project. English UI (prototype).
+and **Android (APK)** from the same project. **English and Arabic** UI (switch in Settings).
 
 ## Play
 
@@ -17,6 +17,8 @@ and **Android (APK)** from the same project. English UI (prototype).
 
 ### Controls
 * **Mouse / finger:** pick a tool in the bottom bar, then drag on the map. Garages are placed by dragging the ghost and releasing.
+* **Phone:** touch is handled natively; the build point sits slightly above your fingertip so your finger does not hide it (Settings -> "Build above finger"). Android Back opens the pause menu; leaving the app auto-pauses.
+* **Settings** (menu or pause): language (English / العربية), sound effects on/off + volume, music on/off + volume, choice of 3 tunes (Calm Drive, Rush Beat, Night Shift), finger offset, FPS counter, reset progress.
 * **Right-click** = quick erase (PC). **Space** = pause, **1 / 2 / 3** = speed, **Esc** = menu.
 * You can pause and keep building (planning mode).
 
@@ -41,14 +43,18 @@ and **Android (APK)** from the same project. English UI (prototype).
 ## Project layout
 ```
 project.godot, main.tscn
-scripts/data.gd    constants, service types, stage definitions
-scripts/sim.gd     pure simulation (grid, pathfinding, cars, garages, crashes, rules) – no rendering
-scripts/game.gd    stage screen: rendering, input, HUD, pause / result panels
-scripts/menu.gd    main menu, stage select, help
-scripts/ui.gd, sfx.gd (procedural sounds), save.gd (stars / best score), main.gd
-tools/             headless QA: bot.gd (auto-player), bot_test.gd, demand.gd, fuzz.gd, input_test.gd, shots.gd
-export_presets.cfg Windows / Linux / Android presets
+scripts/main.gd          root: menu <-> game switching, Android back / pause handling
+scripts/core/            data.gd (constants, stages) and sim.gd (pure simulation, no rendering; emits message keys)
+scripts/game/            game.gd (stage controller: input, phases, modals), terrain_layer.gd (cached static map),
+                         world_view.gd (dynamic layer: cars, signals, fx)
+scripts/ui/              ui.gd (theme/helpers), hud.gd (top bar + toolbar), menu.gd, settings_view.gd
+scripts/systems/         i18n.gd (EN/AR strings), save.gd (progress + settings), audio.gd (autoload),
+                         snd.gd (safe facade), sfx.gd (procedural effects), music.gd (procedural tunes)
+fonts/                   Noto Sans Arabic
+tools/                   headless QA: bot.gd, bot_test.gd, demand.gd, fuzz.gd, input_test.gd, shots.gd
+export_presets.cfg       Windows / Linux / Android presets
 ```
+To add a language: add a dictionary to `scripts/systems/i18n.gd` and a button in `settings_view.gd`.
 
 ## Building the exports
 ```
@@ -63,6 +69,8 @@ Needs the Godot 4.3 export templates installed. (Android: SDK platform 34, build
 godot --headless --path . -s tools/bot_test.gd -- all 1.0 5   # auto-player over every stage (5 seeds)
 godot --headless --path . -s tools/demand.gd                  # requests generated per stage (used to set goals)
 godot --headless --path . -s tools/fuzz.gd                    # random-input soak test with invariant checks
+xvfb-run godot --path . --rendering-driver opengl3 -s tools/input_test.gd   # mouse + touch input test
+LANG_SET=ar xvfb-run godot --path . --rendering-driver opengl3 -s tools/shots.gd -- /tmp/out   # screenshots
 ```
 
 ## Credits

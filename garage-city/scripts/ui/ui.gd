@@ -12,6 +12,8 @@ const C_ACCENT := Color(1.0, 0.78, 0.25)
 const C_GOOD := Color(0.4, 0.88, 0.55)
 const C_BAD := Color(1.0, 0.4, 0.35)
 
+const Tr = preload("res://scripts/systems/i18n.gd")
+
 static var _theme: Theme = null
 
 
@@ -49,7 +51,18 @@ static func theme() -> Theme:
 	t.set_stylebox("panel", "PanelContainer", box(C_PANEL, 14, Color(0.25, 0.3, 0.45), 2))
 	t.set_stylebox("panel", "Panel", box(C_PANEL, 14, Color(0.25, 0.3, 0.45), 2))
 	_theme = t
+	refresh_font()
 	return t
+
+
+## Call after the language changes so every Control picks up the right font.
+static func refresh_font() -> void:
+	if _theme == null:
+		return
+	if Tr.is_ar():
+		_theme.default_font = Tr.font()
+	else:
+		_theme.default_font = null
 
 
 static func button(text: String, min_size: Vector2 = Vector2(0, 48), accent: Color = Color(0, 0, 0, 0)) -> Button:
@@ -57,6 +70,7 @@ static func button(text: String, min_size: Vector2 = Vector2(0, 48), accent: Col
 	b.text = text
 	b.custom_minimum_size = min_size
 	b.focus_mode = Control.FOCUS_NONE
+	b.text_direction = Tr.text_dir() as Control.TextDirection
 	if accent.a > 0.0:
 		var n := box(C_BTN, 10, accent, 0)
 		n.border_width_bottom = 5
@@ -73,9 +87,14 @@ static func button(text: String, min_size: Vector2 = Vector2(0, 48), accent: Col
 	return b
 
 
-static func label(text: String, size: int = 18, color: Color = C_TEXT, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+static func label(text: String, size: int = 18, color: Color = C_TEXT, align: int = -1) -> Label:
+	if align < 0:
+		align = Tr.start_align()
 	var l := Label.new()
 	l.text = text
+	l.text_direction = Tr.text_dir() as Control.TextDirection
+	if Tr.is_ar():
+		l.language = "ar"
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
 	l.horizontal_alignment = align as HorizontalAlignment

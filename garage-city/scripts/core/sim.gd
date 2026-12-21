@@ -2,7 +2,7 @@ extends RefCounted
 ## Core simulation: grid, roads, cars, garages, accidents, win/lose rules.
 ## No rendering or input in here, so it can be driven headless by the test bot.
 
-const D = preload("res://scripts/data.gd")
+const D = preload("res://scripts/core/data.gd")
 const COLS := D.COLS
 const ROWS := D.ROWS
 const CELL := D.CELL
@@ -365,16 +365,16 @@ func _place_road(x: int, y: int, k: int) -> String:
 	if bld[i] >= 0:
 		return "skip"
 	if terrain[i] == 2:
-		return "Rock in the way"
+		return "err.rock"
 	if terrain[i] == 1 and ctrl[i] != 3:
-		return "Use a Bridge to cross water"
+		return "err.water"
 	if road[i] == k or ctrl[i] == 3:
 		return "skip"
 	if road[i] > 0 and k < road[i]:
 		return "skip"
 	var cost: int = D.TOOL_INFO["avenue"]["cost"] - 2 if road[i] > 0 else D.TOOL_INFO["road"]["cost"] if k == 1 else D.TOOL_INFO["avenue"]["cost"]
 	if money < cost:
-		return "Not enough money"
+		return "err.money"
 	money -= cost
 	road[i] = k
 	net_ver += 1
@@ -384,13 +384,13 @@ func _place_road(x: int, y: int, k: int) -> String:
 func _place_ctrl(x: int, y: int, c: int) -> String:
 	var i := idx(x, y)
 	if road[i] == 0:
-		return "Place it on a road junction"
+		return "err.junction_road"
 	if ctrl[i] == 3:
-		return "Not on a bridge"
+		return "err.not_bridge"
 	if ctrl[i] == c:
 		return "skip"
 	if nbr_count(i) < 3:
-		return "Only on junctions (3+ roads)"
+		return "err.junction_3"
 	var cost: int = D.TOOL_INFO["signal"]["cost"] if c == 1 else D.TOOL_INFO["round"]["cost"]
 	var refund := 0
 	if ctrl[i] == 1:
@@ -398,7 +398,7 @@ func _place_ctrl(x: int, y: int, c: int) -> String:
 	elif ctrl[i] == 2:
 		refund = int(D.TOOL_INFO["round"]["cost"] / 2)
 	if money + refund < cost:
-		return "Not enough money"
+		return "err.money"
 	money += refund - cost
 	ctrl[i] = c
 	net_ver += 1
@@ -411,9 +411,9 @@ func _place_bridge(x: int, y: int) -> String:
 	if bld[i] >= 0:
 		return "skip"
 	if terrain[i] == 2:
-		return "Rock in the way"
+		return "err.rock"
 	if road[i] == 0 and terrain[i] == 0:
-		return "Bridges go over water or on a road"
+		return "err.bridge_where"
 	if ctrl[i] == 3:
 		return "skip"
 	if road[i] > 0:
@@ -429,7 +429,7 @@ func _place_bridge(x: int, y: int) -> String:
 				else:
 					vt += 1
 		if n <= 1 or (n == 2 and hz == 1 and vt == 1):
-			return "Bridges go on straight roads or crossings"
+			return "err.bridge_shape"
 	var cost: int = D.TOOL_INFO["bridge"]["cost"]
 	var refund := 0
 	if ctrl[i] == 1:
@@ -437,7 +437,7 @@ func _place_bridge(x: int, y: int) -> String:
 	elif ctrl[i] == 2:
 		refund = int(D.TOOL_INFO["round"]["cost"] / 2)
 	if money + refund < cost:
-		return "Not enough money"
+		return "err.money"
 	money += refund - cost
 	if road[i] == 0:
 		road[i] = 1
@@ -453,9 +453,9 @@ func _erase(x: int, y: int) -> String:
 	if bi >= 0:
 		var b: Building = buildings[bi]
 		if b.kind != "garage":
-			return "Houses can't be removed"
+			return "err.house"
 		if b.used() + b.incoming > 0:
-			return "Garage is busy"
+			return "err.busy"
 		var worth: int = int(D.TYPES[b.type]["cost"]) + (b.bays - 1) * 60 + b.turbo * 70
 		money += int(worth / 2)
 		b.removed = true
@@ -488,21 +488,21 @@ func _erase(x: int, y: int) -> String:
 func _upgrade(x: int, y: int, is_bay: bool) -> String:
 	var b := garage_at_cell(x, y)
 	if b == null:
-		return "Tap a garage"
+		return "err.tap_garage"
 	if is_bay:
 		if b.bays >= D.MAX_BAYS:
-			return "Garage already has max bays"
+			return "err.max_bays"
 		var cost: int = D.BAY_COST[b.bays - 1]
 		if money < cost:
-			return "Not enough money ($%d)" % cost
+			return "err.money"
 		money -= cost
 		b.bays += 1
 	else:
 		if b.turbo >= D.MAX_TURBO:
-			return "Turbo already maxed"
+			return "err.max_turbo"
 		var cost2: int = D.TURBO_COST[b.turbo]
 		if money < cost2:
-			return "Not enough money ($%d)" % cost2
+			return "err.money"
 		money -= cost2
 		b.turbo += 1
 	b.flash = 1.0
@@ -523,14 +523,14 @@ func can_place_garage(x: int, y: int) -> bool:
 
 func _place_garage(type: int, x: int, y: int) -> String:
 	if not can_place_garage(x, y):
-		return "Not enough free space here (needs 2x2)"
+		return "err.space"
 	var cost: int = D.TYPES[type]["cost"]
 	if money < cost:
-		return "Not enough money ($%d)" % cost
+		return "err.money"
 	money -= cost
 	_add_garage(type, x, y)
 	sfx.emit("place")
-	popup.emit(Vector2((x + 1) * CELL, (y + 1) * CELL), "New garage", Color(1, 1, 1))
+	popup.emit(Vector2((x + 1) * CELL, (y + 1) * CELL), "pop.newgarage", Color(1, 1, 1))
 	return ""
 
 
@@ -722,8 +722,8 @@ func _update_events(dt: float) -> void:
 	var pick: int = cands[rng.randi() % cands.size()]
 	blocked[pick] = time + 22.0
 	net_ver += 1
-	toast.emit("Roadworks! A street is closed for a while")
-	popup.emit(center(pick), "Roadworks", Color(1.0, 0.8, 0.2))
+	toast.emit("toast.roadworks")
+	popup.emit(center(pick), "pop.roadworks", Color(1.0, 0.8, 0.2))
 
 
 func _update_growth(dt: float) -> void:
@@ -747,8 +747,8 @@ func _update_growth(dt: float) -> void:
 		if not ok:
 			continue
 		_add_house(x, y)
-		toast.emit("A new house appeared!")
-		popup.emit(center(i), "New house", Color(1, 1, 1))
+		toast.emit("toast.newhouse")
+		popup.emit(center(i), "pop.newhouse", Color(1, 1, 1))
 		sfx.emit("place")
 		return
 
@@ -812,7 +812,7 @@ func _spawn_req(h: Building) -> void:
 
 func _angry(pos: Vector2, n: int) -> void:
 	angry += n
-	popup.emit(pos, "Angry!" if n == 1 else "MISSED! x2", Color(1.0, 0.35, 0.3))
+	popup.emit(pos, "pop.angry" if n == 1 else "pop.missed", Color(1.0, 0.35, 0.3))
 	sfx.emit("angry")
 
 
@@ -1143,7 +1143,7 @@ func _crash(a: Car, b: Car) -> void:
 	accidents += 1
 	var mid := (a.pos + b.pos) * 0.5
 	crashed.emit(mid)
-	popup.emit(mid, "CRASH!", Color(1.0, 0.3, 0.2))
+	popup.emit(mid, "pop.crash", Color(1.0, 0.3, 0.2))
 	sfx.emit("crash")
 
 
@@ -1153,13 +1153,13 @@ func _check_end() -> void:
 	if int(st["goal"]) > 0 and served >= int(st["goal"]):
 		_finish(true, "")
 	elif accidents >= int(st["max_acc"]):
-		_finish(false, "Too many accidents")
+		_finish(false, "lose.acc")
 	elif angry >= int(st["max_angry"]):
-		_finish(false, "Drivers lost their patience")
+		_finish(false, "lose.angry")
 	elif cars.size() >= int(st["max_cars"]):
-		_finish(false, "Gridlock - too many cars on the road")
+		_finish(false, "lose.gridlock")
 	elif int(st["duration"]) > 0 and time >= float(st["duration"]):
-		_finish(false, "Time's up")
+		_finish(false, "lose.time")
 
 
 func _finish(w: bool, reason: String) -> void:

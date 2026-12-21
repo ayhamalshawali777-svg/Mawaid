@@ -1,18 +1,28 @@
 extends Control
 ## Screen manager: menu <-> game.
 
-const Menu = preload("res://scripts/menu.gd")
-const Game = preload("res://scripts/game.gd")
-const Ui = preload("res://scripts/ui.gd")
-const Save = preload("res://scripts/save.gd")
+const Menu = preload("res://scripts/ui/menu.gd")
+const Game = preload("res://scripts/game/game.gd")
+const Ui = preload("res://scripts/ui/ui.gd")
+const Save = preload("res://scripts/systems/save.gd")
 
 var cur: Node = null
 
 
 func _ready() -> void:
+	Engine.max_fps = 60
+	get_tree().set_auto_accept_quit(false)
 	theme = Ui.theme()
 	Save.load_data()
 	_show_menu()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if cur != null and cur.has_method("on_back"):
+			cur.on_back()
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST:
+		get_tree().quit()
 
 
 func _clear() -> void:

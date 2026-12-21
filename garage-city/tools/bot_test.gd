@@ -1,8 +1,8 @@
 extends SceneTree
 ## Headless QA: godot --headless --path . -s tools/bot_test.gd -- [stage|all] [skill] [seeds]
 
-const Sim = preload("res://scripts/sim.gd")
-const D = preload("res://scripts/data.gd")
+const Sim = preload("res://scripts/core/sim.gd")
+const D = preload("res://scripts/core/data.gd")
 const Bot = preload("res://tools/bot.gd")
 
 

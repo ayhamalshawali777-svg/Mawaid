@@ -1,7 +1,8 @@
 extends SceneTree
 ## Simulates mouse drag input against the game node, checks roads get built.
-const Game = preload("res://scripts/game.gd")
-const Ui = preload("res://scripts/ui.gd")
+const Game = preload("res://scripts/game/game.gd")
+const Ui = preload("res://scripts/ui/ui.gd")
+const Save = preload("res://scripts/systems/save.gd")
 var game
 var host: Control
 var frame := 0
@@ -63,5 +64,41 @@ func _process(_d: float) -> bool:
 		_mouse(true, _cp(12, 6), MOUSE_BUTTON_RIGHT)
 		_mouse(false, _cp(12, 6), MOUSE_BUTTON_RIGHT)
 		print("erased (12,6): ", game.sim.road[6 * 32 + 12] == 0)
+		# --- native touch: drag a road with a finger (finger lift 30px) ---
+		game._select_tool("road")
+		Save.set_setting("finger_offset", true)
+		var before := _roads()
+		_touch(true, _cp(4, 12) + Vector2(0, 30))
+		_tdrag(_cp(10, 12) + Vector2(0, 30))
+		_touch(false, _cp(10, 12) + Vector2(0, 30))
+		print("touch road cells added: ", _roads() - before, " (expect 7)")
+		# emulated mouse from touch must be ignored (no double handling)
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = true
+		e.device = InputEvent.DEVICE_ID_EMULATION
+		e.position = _cp(4, 14)
+		game._unhandled_input(e)
+		print("emulated mouse ignored: ", not game.dragging)
 		quit()
 	return false
+
+func _roads() -> int:
+	var n := 0
+	for i in game.sim.NCELLS:
+		if game.sim.road[i] > 0:
+			n += 1
+	return n
+
+func _touch(pressed: bool, pos: Vector2) -> void:
+	var t := InputEventScreenTouch.new()
+	t.index = 0
+	t.pressed = pressed
+	t.position = pos
+	game._unhandled_input(t)
+
+func _tdrag(pos: Vector2) -> void:
+	var d := InputEventScreenDrag.new()
+	d.index = 0
+	d.position = pos
+	game._unhandled_input(d)

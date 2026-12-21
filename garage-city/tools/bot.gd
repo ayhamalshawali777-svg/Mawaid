@@ -1,7 +1,7 @@
 extends RefCounted
 ## A simple automatic player used for QA / balance testing (not shipped in the UI).
 
-const D = preload("res://scripts/data.gd")
+const D = preload("res://scripts/core/data.gd")
 const COLS := D.COLS
 const ROWS := D.ROWS
 

@@ -1,25 +1,25 @@
 extends Control
 ## Main menu, stage select and help screens, with an animated city backdrop.
 
-const D = preload("res://scripts/data.gd")
-const Ui = preload("res://scripts/ui.gd")
-const Save = preload("res://scripts/save.gd")
-const Sfx = preload("res://scripts/sfx.gd")
+const D = preload("res://scripts/core/data.gd")
+const Ui = preload("res://scripts/ui/ui.gd")
+const Save = preload("res://scripts/systems/save.gd")
+const Snd = preload("res://scripts/systems/snd.gd")
+const Tr = preload("res://scripts/systems/i18n.gd")
+const SettingsView = preload("res://scripts/ui/settings_view.gd")
 
 signal play_stage(id: int)
 
 var content: Control
 var t := 0.0
 var cars: Array = []
-var _click: AudioStreamPlayer
+var screen := "home"
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Ui.theme()
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	_click = AudioStreamPlayer.new()
-	add_child(_click)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
 	for i in 14:
@@ -77,9 +77,16 @@ func _clear_content() -> void:
 
 
 func _snd() -> void:
-	if not Save.muted():
-		_click.stream = Sfx.get_sound("click")
-		_click.play()
+	Snd.sfx("click")
+
+
+## Android back button / Esc: go up one screen, or quit from the home screen.
+func on_back() -> void:
+	if screen == "home":
+		if not OS.has_feature("web"):
+			get_tree().quit()
+	else:
+		_show_home()
 
 
 func _center_box(sep: int = 14) -> VBoxContainer:
@@ -94,6 +101,7 @@ func _center_box(sep: int = 14) -> VBoxContainer:
 
 
 func _show_home() -> void:
+	screen = "home"
 	_clear_content()
 	var v := _center_box(12)
 	var title := Ui.label("GARAGE CITY", 88, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
@@ -101,35 +109,38 @@ func _show_home() -> void:
 	title.add_theme_constant_override("outline_size", 10)
 	v.add_child(title)
 	var ar := Ui.label("مدينة الكراجات", 40, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER)
-	var f = load("res://fonts/NotoSansArabic.ttf")
-	if f != null:
-		ar.add_theme_font_override("font", f)
+	ar.add_theme_font_override("font", Tr.font_ar())
+	ar.text_direction = Control.TEXT_DIRECTION_RTL
 	v.add_child(ar)
-	v.add_child(Ui.label("Build roads. Serve cars. Keep the city moving.", 22, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(Ui.label(Tr.t("menu.tagline"), 22, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER))
 	var sp := Control.new()
 	sp.custom_minimum_size = Vector2(0, 14)
 	v.add_child(sp)
-	var b1 := Ui.button("Play", Vector2(320, 62), Ui.C_GOOD)
+	var b1 := Ui.button(Tr.t("menu.play"), Vector2(340, 62), Ui.C_GOOD)
 	b1.add_theme_font_size_override("font_size", 26)
 	b1.pressed.connect(func(): _snd(); _show_stages())
 	v.add_child(b1)
-	var b2 := Ui.button("How to play", Vector2(320, 52))
+	var b2 := Ui.button(Tr.t("menu.howto"), Vector2(340, 52))
 	b2.pressed.connect(func(): _snd(); _show_help())
 	v.add_child(b2)
+	var bs := Ui.button(Tr.t("menu.settings"), Vector2(340, 52))
+	bs.pressed.connect(func(): _snd(); _show_settings())
+	v.add_child(bs)
 	if not OS.has_feature("mobile") and not OS.has_feature("web"):
-		var b3 := Ui.button("Quit", Vector2(320, 52))
+		var b3 := Ui.button(Tr.t("menu.quit"), Vector2(340, 52))
 		b3.pressed.connect(func(): get_tree().quit())
 		v.add_child(b3)
 	var tot := 0
 	for s in D.STAGES:
 		tot += Save.stars(s["id"])
-	v.add_child(Ui.label("Stars: %d / %d" % [tot, D.STAGES.size() * 3], 18, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(Ui.label(Tr.t("menu.stars", [tot, D.STAGES.size() * 3]), 18, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER))
 
 
 func _show_stages() -> void:
+	screen = "stages"
 	_clear_content()
 	var v := _center_box(16)
-	v.add_child(Ui.label("Choose a stage", 44, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(Ui.label(Tr.t("menu.choose"), 44, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 16)
@@ -138,7 +149,7 @@ func _show_stages() -> void:
 	for s in D.STAGES:
 		grid.add_child(_stage_card(s))
 	grid.add_child(_stage_card(D.ENDLESS))
-	var back := Ui.button("Back", Vector2(200, 48))
+	var back := Ui.button(Tr.t("menu.back"), Vector2(200, 52))
 	back.pressed.connect(func(): _snd(); _show_home())
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -163,20 +174,20 @@ func _stage_card(s: Dictionary) -> Control:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_theme_constant_override("separation", 2)
 	m.add_child(v)
-	var head := "ENDLESS" if id == 0 else "STAGE %d" % id
+	var head := Tr.t("menu.endless") if id == 0 else Tr.t("menu.stage", [id])
 	var l1 := Ui.label(head, 15, Ui.C_DIM)
 	l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(l1)
-	var l2 := Ui.label(s["name"], 26, Ui.C_TEXT if unlocked else Color(0.5, 0.55, 0.65))
+	var l2 := Ui.label(Tr.t("stage.%d.name" % id), 26, Ui.C_TEXT if unlocked else Color(0.5, 0.55, 0.65))
 	l2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(l2)
 	if not unlocked:
-		var need := "Finish stage 3 to unlock" if id == 0 else "Finish stage %d to unlock" % (id - 1)
+		var need := Tr.t("menu.locked_endless") if id == 0 else Tr.t("menu.locked", [id - 1])
 		var l3 := Ui.label(need, 16, Color(0.5, 0.55, 0.65))
 		l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(l3)
 	elif id == 0:
-		var l4 := Ui.label("Best score: %d" % Save.best_endless(), 18, Ui.C_GOOD)
+		var l4 := Ui.label(Tr.t("menu.best", [Save.best_endless()]), 18, Ui.C_GOOD)
 		l4.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(l4)
 	else:
@@ -186,9 +197,10 @@ func _stage_card(s: Dictionary) -> Control:
 
 
 func _show_help() -> void:
+	screen = "help"
 	_clear_content()
 	var v := _center_box(14)
-	v.add_child(Ui.label("How to play", 44, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(Ui.label(Tr.t("help.title"), 44, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
 	var panel := PanelContainer.new()
 	v.add_child(panel)
 	var m := MarginContainer.new()
@@ -197,12 +209,30 @@ func _show_help() -> void:
 	panel.add_child(m)
 	var txt := Ui.label("", 19, Ui.C_TEXT)
 	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	txt.custom_minimum_size = Vector2(900, 0)
-	txt.text = "- Houses send out cars. Each car needs a garage of the SAME colour (Repair, Fuel, Charge, Body, Wash, Emergency).\n- DRAG with mouse or finger to draw roads from houses to garages. Right-click (PC) or the Erase tool removes roads.\n- Cars have PATIENCE (the ring around them). Too many angry drivers = you lose.\n- Junctions without a Signal or Roundabout can cause CRASHES. A crashed car blocks the road for a few seconds.\n- Garages serve a limited number of cars at once. Add bays (+Bay), speed them up (Turbo) or build more garages.\n- Bridges cross water - and they also let one road cross another with no junction at all.\n- Earn money for every car served and spend it wisely. Pause (Space) to plan; use the speed buttons to fast-forward.\n- Earn up to 3 stars per stage: 1 = complete it, 2 = no crashes and few angry drivers, 3 = also fast average service."
+	txt.custom_minimum_size = Vector2(960, 0)
+	txt.add_theme_font_size_override("font_size", 18)
+	txt.text = Tr.t("help.body")
 	m.add_child(txt)
-	var back := Ui.button("Back", Vector2(200, 48))
+	var back := Ui.button(Tr.t("menu.back"), Vector2(200, 52))
 	back.pressed.connect(func(): _snd(); _show_home())
 	var hb := HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_child(back)
 	v.add_child(hb)
+
+
+func _show_settings() -> void:
+	screen = "settings"
+	_clear_content()
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	content.add_child(cc)
+	var sv := SettingsView.new()
+	sv.closed.connect(_show_home)
+	sv.language_changed.connect(_on_language_changed)
+	cc.add_child(sv)
+
+
+func _on_language_changed() -> void:
+	# Texts of the other screens are rebuilt when they are opened; keep the settings screen as it is.
+	pass
