@@ -17,8 +17,9 @@ and **Android (APK)** from the same project. **English and Arabic** UI (switch i
 
 ### Controls
 * **Mouse / finger:** pick a tool in the bottom bar, then drag on the map. Garages are placed by dragging the ghost and releasing.
+* **Zoom / pan:** pinch with two fingers or mouse wheel to zoom (up to 3x); drag with two fingers, middle mouse, or arrow keys / WASD to move the map; the buttons at the right edge zoom in/out/fit; `+` / `-` / `0` on the keyboard.
 * **Phone:** touch is handled natively; the build point sits slightly above your fingertip so your finger does not hide it (Settings -> "Build above finger"). Android Back opens the pause menu; leaving the app auto-pauses.
-* **Settings** (menu or pause): language (English / العربية), sound effects on/off + volume, music on/off + volume, choice of 3 tunes (Calm Drive, Rush Beat, Night Shift), finger offset, FPS counter, reset progress.
+* **Settings** (menu or pause): language (English / العربية), sound effects on/off + volume, music on/off + volume, choice of 3 tunes (Calm Drive, Rush Beat, Night Shift), finger offset, cinematic look (lighting/shadows) on/off, FPS counter, reset progress.
 * **Right-click** = quick erase (PC). **Space** = pause, **1 / 2 / 3** = speed, **Esc** = menu.
 * You can pause and keep building (planning mode).
 
@@ -45,9 +46,11 @@ and **Android (APK)** from the same project. **English and Arabic** UI (switch i
 project.godot, main.tscn
 scripts/main.gd          root: menu <-> game switching, Android back / pause handling
 scripts/core/            data.gd (constants, stages) and sim.gd (pure simulation, no rendering; emits message keys)
-scripts/game/            game.gd (stage controller: input, phases, modals), terrain_layer.gd (cached static map),
-                         world_view.gd (dynamic layer: cars, signals, fx)
-scripts/ui/              ui.gd (theme/helpers), hud.gd (top bar + toolbar), menu.gd, settings_view.gd
+scripts/game/            game.gd (stage controller: input, zoom/pan, phases, modals), terrain_layer.gd (cached static map:
+                         grass, water, trees, roads), world_view.gd (dynamic layer: buildings, cars, lights, fx),
+                         art.gd (shared car/house/garage/tree drawing, soft glows)
+scripts/ui/              ui.gd (theme/helpers), icons.gd (vector icons), widgets.gd (chips, tool buttons), hud.gd,
+                         menu.gd (stage cards, night-city backdrop), help_view.gd (animated how-to-play), settings_view.gd
 scripts/systems/         i18n.gd (EN/AR strings), save.gd (progress + settings), audio.gd (autoload),
                          snd.gd (safe facade), sfx.gd (procedural effects), music.gd (procedural tunes)
 fonts/                   Noto Sans Arabic
@@ -69,7 +72,7 @@ Needs the Godot 4.3 export templates installed. (Android: SDK platform 34, build
 godot --headless --path . -s tools/bot_test.gd -- all 1.0 5   # auto-player over every stage (5 seeds)
 godot --headless --path . -s tools/demand.gd                  # requests generated per stage (used to set goals)
 godot --headless --path . -s tools/fuzz.gd                    # random-input soak test with invariant checks
-xvfb-run godot --path . --rendering-driver opengl3 -s tools/input_test.gd   # mouse + touch input test
+xvfb-run godot --path . --rendering-driver opengl3 -s tools/real_input_test.gd   # touch/mouse/zoom through the real input pipeline
 LANG_SET=ar xvfb-run godot --path . --rendering-driver opengl3 -s tools/shots.gd -- /tmp/out   # screenshots
 ```
 

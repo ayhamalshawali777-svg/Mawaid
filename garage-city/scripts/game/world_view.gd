@@ -4,12 +4,15 @@ extends Node2D
 
 const D = preload("res://scripts/core/data.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
+const Art = preload("res://scripts/game/art.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
+const Save = preload("res://scripts/systems/save.gd")
 const CELL := D.CELL
 const COLS := D.COLS
 const ROWS := D.ROWS
 const MAP_W := D.COLS * D.CELL
 const MAP_H := D.ROWS * D.CELL
-const C_WATER2 := Color(0.55, 0.78, 0.95)
+const C_WATER2 := Color(0.62, 0.82, 0.96)
 const HOUSE_COLS := [Color(0.95, 0.80, 0.62), Color(0.93, 0.72, 0.72), Color(0.78, 0.86, 0.95), Color(0.88, 0.85, 0.66), Color(0.82, 0.76, 0.92)]
 
 var game            # the Game node: sim, hover/tool state, popups, effects
@@ -22,6 +25,7 @@ var _ver := -1
 var _water: Array = []
 var _signals: Array = []
 var _junctions: Array = []
+var _fx_on := true
 
 
 func setup(g) -> void:
@@ -66,14 +70,18 @@ func _txt(pos: Vector2, text: String, size: int, color: Color, width: float = -1
 
 
 func _draw() -> void:
+	_fx_on = Save.get_setting("fx")
 	_draw_water_waves()
 	_draw_roadworks()
 	_draw_signals()
 	_draw_junction_warnings()
-	if game.night:
-		draw_rect(Rect2(0, 0, MAP_W, MAP_H), Color(0.03, 0.05, 0.18, 0.5))
 	_draw_buildings()
 	_draw_cars()
+	if game.night:
+		draw_rect(Rect2(0, 0, MAP_W, MAP_H), Color(0.02, 0.04, 0.16, 0.56))
+		_draw_night_lights()
+	elif _fx_on:
+		_draw_daylight_tint()
 	_draw_fx()
 	if game.fog:
 		_draw_fog()
@@ -83,14 +91,57 @@ func _draw() -> void:
 	_draw_popups()
 
 
+func _draw_daylight_tint() -> void:
+	var h: float = sim.hour()
+	var a := 0.0
+	var col := Color(1.0, 0.72, 0.42)
+	if h < 9.0:
+		a = clampf((9.0 - h) / 4.0, 0.0, 1.0) * 0.14
+	elif h > 16.0:
+		a = clampf((h - 16.0) / 4.0, 0.0, 1.0) * 0.2
+		col = Color(1.0, 0.55, 0.3)
+	if a > 0.005:
+		draw_rect(Rect2(0, 0, MAP_W, MAP_H), Color(col.r, col.g, col.b, a))
+
+
+## Glows drawn after the night overlay: lit windows, signal halos, headlight pools and garage signs.
+func _draw_night_lights() -> void:
+	for b in sim.buildings:
+		if b.removed:
+			continue
+		if b.kind == "house":
+			var x0: float = b.x * CELL
+			var y0: float = b.y * CELL
+			draw_rect(Rect2(x0 + 9, y0 + 24, 6, 4), Color(1.0, 0.82, 0.4, 0.95))
+			draw_rect(Rect2(x0 + 22, y0 + 24, 6, 4), Color(1.0, 0.82, 0.4, 0.95))
+			Art.glow(self, Vector2(x0 + CELL * 0.5, y0 + CELL * 0.5), 34.0, Color(1.0, 0.8, 0.4, 0.32))
+		else:
+			var gc: Color = D.TYPES[b.type]["color"]
+			var w: float = b.w * CELL
+			Art.glow(self, Vector2(b.x * CELL + w * 0.5, b.y * CELL + w * 0.5), w * 1.0, Color(gc.r, gc.g, gc.b, 0.42))
+			Icons.rr(self, Rect2(b.x * CELL + 5, b.y * CELL + 5, w - 12, 28), Color(gc.r, gc.g, gc.b, 0.35), 6)
+	for i in _signals:
+		var c: Vector2 = sim.center(i)
+		var st: int = sim.signal_state(i)
+		Art.glow(self, c, 30.0, Color(0.4, 0.9, 0.5, 0.28) if st == 0 else Color(0.95, 0.3, 0.25, 0.28))
+	for c in sim.cars:
+		if c.crash_until >= 0.0:
+			continue
+		var fwd := Vector2.from_angle(c.angle)
+		var o: Vector2 = c.pos
+		Art.glow(self, o + fwd * 20.0, 26.0, Color(1.0, 0.95, 0.65, 0.42))
+		Art.glow(self, o + fwd * 7.0, 13.0, Color(1.0, 0.95, 0.7, 0.4))
+		Art.glow(self, o - fwd * 11.0, 9.0, Color(1.0, 0.15, 0.1, 0.45))
+
+
 func _draw_water_waves() -> void:
 	for i in _water:
 		var x: int = i % COLS
 		var y: int = i / COLS
 		var ph := anim_t * 1.3 + float(x * 7 + y * 3)
 		var wy: float = y * CELL + CELL * 0.5 + sin(ph) * 3.0
-		draw_line(Vector2(x * CELL + 8, wy), Vector2(x * CELL + 20, wy), C_WATER2, 2.0)
-		draw_line(Vector2(x * CELL + 22, wy + 9), Vector2(x * CELL + 31, wy + 9), C_WATER2, 2.0)
+		draw_line(Vector2(x * CELL + 8, wy), Vector2(x * CELL + 20, wy), Color(C_WATER2.r, C_WATER2.g, C_WATER2.b, 0.55), 2.0)
+		draw_line(Vector2(x * CELL + 22, wy + 9), Vector2(x * CELL + 31, wy + 9), Color(C_WATER2.r, C_WATER2.g, C_WATER2.b, 0.4), 2.0)
 
 
 func _draw_roadworks() -> void:
@@ -114,10 +165,16 @@ func _draw_signals() -> void:
 		var rc := Color(0.95, 0.25, 0.2)
 		var h_col := gc if st == 0 else rc
 		var v_col := gc if st == 1 else rc
+		draw_circle(c + Vector2(1.5, 2.0), 5.5, Color(0, 0, 0, 0.3))
 		draw_circle(c, 5.0, Color(0.1, 0.12, 0.16))
+		draw_circle(c, 2.4, Color(0.3, 0.33, 0.4))
 		for s in [-1.0, 1.0]:
-			draw_circle(c + Vector2(s * 15.0, 0), 3.5, h_col)
-			draw_circle(c + Vector2(0, s * 15.0), 3.5, v_col)
+			for pair in [[Vector2(s * 15.0, 0), h_col], [Vector2(0, s * 15.0), v_col]]:
+				var p: Vector2 = c + (pair[0] as Vector2)
+				var lc: Color = pair[1]
+				draw_circle(p, 5.0, Color(0.08, 0.09, 0.12))
+				draw_circle(p, 3.6, lc)
+				draw_circle(p + Vector2(-0.8, -0.9), 1.1, Color(1, 1, 1, 0.55))
 
 
 func _draw_junction_warnings() -> void:
@@ -163,29 +220,29 @@ func _rebuild_marks() -> void:
 func _draw_house(b) -> void:
 	var x0: float = b.x * CELL
 	var y0: float = b.y * CELL
-	var col: Color = HOUSE_COLS[(b.x * 7 + b.y * 13) % HOUSE_COLS.size()]
-	_rr(Rect2(x0 + 6, y0 + 8, CELL - 10, CELL - 10), Color(0, 0, 0, 0.18), 6)
-	_rr(Rect2(x0 + 5, y0 + 5, CELL - 10, CELL - 10), col, 6)
-	_rr(Rect2(x0 + 9, y0 + 9, CELL - 18, CELL - 18), col.darkened(0.25), 4)
-	draw_rect(Rect2(x0 + 22, y0 + 10, 4, 6), col.darkened(0.45))
+	Art.house(self, x0, y0, CELL, (b.x * 7 + b.y * 13) % 5, game.night)
 	_door_marks(b, Color(1, 1, 1, 0.9))
 	var n: int = mini(b.pending.size(), 6)
 	for k in n:
 		var r = b.pending[k]
-		var c := Vector2(x0 + CELL * 0.5 + (k - (n - 1) * 0.5) * 14.0, y0 - 7)
+		var c := Vector2(x0 + CELL * 0.5 + (k - (n - 1) * 0.5) * 17.0, y0 - 9)
 		var tc: Color = D.TYPES[r.type]["color"]
-		draw_circle(c, 6.5, Color(0, 0, 0, 0.45))
-		draw_circle(c, 5.0, tc)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-3, 7), c + Vector2(3, 7), c + Vector2(0, 12)]), Color(1, 1, 1, 0.92))
+		draw_circle(c, 8.8, Color(0, 0, 0, 0.35))
+		draw_circle(c, 8.0, Color(1, 1, 1, 0.95))
+		draw_circle(c, 6.0, tc)
+		Icons.draw(self, "t%d" % r.type, c, 3.8, Color(0.9, 0.12, 0.12) if r.type == D.T_ER else (Color(0.1, 0.12, 0.18) if r.type == D.T_WASH else Color.WHITE))
 		var frac: float = clampf(r.p / r.pm, 0.0, 1.0)
 		var rc := Color(0.4, 0.95, 0.5).lerp(Color(1.0, 0.25, 0.2), 1.0 - frac)
-		draw_arc(c, 8.0, -PI / 2.0, -PI / 2.0 + TAU * frac, 16, rc, 2.5)
+		draw_arc(c, 10.2, -PI / 2.0, -PI / 2.0 + TAU * frac, 20, rc, 2.8)
 		if r.em:
-			draw_rect(Rect2(c.x - 1, c.y - 3.5, 2, 7), Color(0.9, 0.1, 0.1))
-			draw_rect(Rect2(c.x - 3.5, c.y - 1, 7, 2), Color(0.9, 0.1, 0.1))
+			draw_circle(c + Vector2(7, -7), 4.0, Color(0.9, 0.1, 0.1))
+			draw_rect(Rect2(c.x + 6.5, c.y - 9.5, 1, 5), Color.WHITE)
+			draw_rect(Rect2(c.x + 4.5, c.y - 7.5, 5, 1), Color.WHITE)
 	if sim.doors_of(b).is_empty():
 		var a := 0.6 + 0.4 * sin(anim_t * 5.0)
 		var c2 := Vector2(x0 + CELL - 4, y0 + 4)
-		draw_circle(c2, 7.0, Color(0.95, 0.25, 0.2, a))
+		draw_circle(c2, 7.5, Color(0.95, 0.25, 0.2, a))
 		_txt(c2 + Vector2(-5, 5), "!", 14, Color.WHITE, 10.0, HORIZONTAL_ALIGNMENT_CENTER)
 
 
@@ -194,25 +251,24 @@ func _draw_garage(b) -> void:
 	var y0: float = b.y * CELL
 	var w: float = b.w * CELL
 	var tcol: Color = D.TYPES[b.type]["color"]
-	_rr(Rect2(x0 + 4, y0 + 6, w - 4, w - 4), Color(0, 0, 0, 0.2), 8)
-	_rr(Rect2(x0 + 2, y0 + 2, w - 6, w - 6), Color(0.19, 0.22, 0.29), 8)
-	_rr(Rect2(x0 + 5, y0 + 5, w - 12, 28), tcol, 6)
-	var tc := Color(0.1, 0.12, 0.18) if b.type == D.T_ER or b.type == D.T_WASH else Color.WHITE
-	_txt(Vector2(x0 + 5, y0 + 27), Tr.t("short.%d" % b.type), 24, tc, w - 12, HORIZONTAL_ALIGNMENT_CENTER)
-	if b.type == D.T_ER:
-		draw_rect(Rect2(x0 + 12, y0 + 18, 14, 4), Color(0.9, 0.1, 0.1))
+	Art.garage(self, x0, y0, w, tcol, b.type, _font)
 	for i in b.bays:
 		var bx: float = x0 + 8 + i * 16.5
-		_rr(Rect2(bx, y0 + 38, 14, 28), Color(0.1, 0.12, 0.17), 3)
+		Icons.rr(self, Rect2(bx - 1, y0 + 37, 16, 30), Color(0.55, 0.58, 0.65), 3)
+		Icons.rr(self, Rect2(bx, y0 + 38, 14, 28), Color(0.07, 0.08, 0.12), 3)
 		if i < b.active.size():
 			var a: Dictionary = b.active[i]
 			var frac: float = clampf(a["t"] / a["tot"], 0.0, 1.0)
 			var hh: float = 26.0 * frac
-			_rr(Rect2(bx + 1, y0 + 39 + (26.0 - hh), 12, maxf(hh, 2.0)), tcol.lightened(0.1), 2)
+			Icons.rr(self, Rect2(bx + 1, y0 + 39 + (26.0 - hh), 12, maxf(hh, 2.0)), tcol.lightened(0.1), 2)
+			Art.car(self, Vector2(bx + 7, y0 + 52), PI / 2.0, tcol, false, anim_t)
+		else:
+			for k in 3:
+				draw_line(Vector2(bx + 1, y0 + 42 + k * 7), Vector2(bx + 13, y0 + 42 + k * 7), Color(1, 1, 1, 0.07), 1.0)
 	for k in b.parked.size():
 		draw_circle(Vector2(x0 + w - 12 - k * 9, y0 + 36), 3.2, Color(1, 1, 1, 0.9))
 	for k in b.turbo:
-		draw_colored_polygon(PackedVector2Array([Vector2(x0 + w - 9, y0 + 50 + k * 8), Vector2(x0 + w - 15, y0 + 55 + k * 8), Vector2(x0 + w - 3, y0 + 55 + k * 8)]), Color(1.0, 0.8, 0.2))
+		Icons.draw(self, "turbo", Vector2(x0 + w - 11, y0 + 53 + k * 9), 4.5)
 	var load: int = b.used() + b.incoming
 	if load >= b.cap():
 		var a2 := 0.55 + 0.4 * sin(anim_t * 6.0)
@@ -226,33 +282,21 @@ func _draw_cars() -> void:
 	for c in sim.cars:
 		var tcol: Color = D.TYPES[c.type]["color"]
 		var crashed: bool = c.crash_until >= 0.0
-		var body: Color = tcol if not crashed else tcol.darkened(0.5)
-		draw_set_transform(c.pos, c.angle, Vector2.ONE)
-		if game.night and not crashed:
-			draw_colored_polygon(PackedVector2Array([Vector2(8, -3), Vector2(34, -12), Vector2(34, 12), Vector2(8, 3)]), Color(1.0, 0.95, 0.6, 0.16))
-		draw_rect(Rect2(-8, -4, 17, 11), Color(0, 0, 0, 0.22))
-		draw_rect(Rect2(-8, -5, 16, 10), body)
-		draw_rect(Rect2(0, -4, 5, 8), Color(0.15, 0.2, 0.3, 0.9))
-		draw_rect(Rect2(7, -4, 2, 2), Color(1, 0.95, 0.6))
-		draw_rect(Rect2(7, 2, 2, 2), Color(1, 0.95, 0.6))
-		if c.em and not crashed:
-			var fl := int(anim_t * 8.0) % 2 == 0
-			draw_rect(Rect2(-3, -4, 3, 3), Color(1, 0.1, 0.1) if fl else Color(0.2, 0.3, 1.0))
-			draw_rect(Rect2(-3, 1, 3, 3), Color(0.2, 0.3, 1.0) if fl else Color(1, 0.1, 0.1))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		Art.car(self, c.pos, c.angle, tcol, c.em, anim_t, crashed)
 		if crashed:
 			for k in 3:
 				var ph := fmod(anim_t * 0.8 + k * 0.33, 1.0)
 				draw_circle(c.pos + Vector2(sin(ph * 6.0 + k) * 4.0, -8.0 - ph * 18.0), 4.0 + ph * 4.0, Color(0.25, 0.25, 0.28, 0.5 * (1.0 - ph)))
 			if int(anim_t * 4.0) % 2 == 0:
-				draw_colored_polygon(PackedVector2Array([c.pos + Vector2(0, -16), c.pos + Vector2(-6, -5), c.pos + Vector2(6, -5)]), Color(1.0, 0.7, 0.1))
+				Icons.draw(self, "warn", c.pos + Vector2(0, -16), 7.0)
 		else:
 			var frac: float = clampf(c.p / c.pm, 0.0, 1.0)
 			if frac < 0.6:
-				var bw := 16.0
-				draw_rect(Rect2(c.pos.x - 8, c.pos.y - 13, bw, 3), Color(0, 0, 0, 0.55))
+				var bw := 18.0
+				Icons.rr(self, Rect2(c.pos.x - 9, c.pos.y - 15, bw, 4), Color(0, 0, 0, 0.6), 2)
 				var rc := Color(1.0, 0.8, 0.2).lerp(Color(1.0, 0.2, 0.15), 1.0 - frac / 0.6)
-				draw_rect(Rect2(c.pos.x - 8, c.pos.y - 13, bw * (frac / 0.6), 3), rc)
+				Icons.rr(self, Rect2(c.pos.x - 9, c.pos.y - 15, maxf(bw * (frac / 0.6), 2.0), 4), rc, 2)
+
 
 
 func _draw_fx() -> void:
@@ -274,16 +318,16 @@ func _draw_popups() -> void:
 
 
 func _draw_fog() -> void:
-	var fc := Color(0.85, 0.88, 0.93, 0.16)
-	var fb := Color(0.9, 0.92, 0.96, 0.09)
+	var fc := Color(0.85, 0.88, 0.93, 0.13)
+	var fb := Color(0.9, 0.92, 0.96, 0.22)
 	if game.night:
-		fc = Color(0.42, 0.48, 0.65, 0.12)
-		fb = Color(0.5, 0.56, 0.72, 0.07)
+		fc = Color(0.42, 0.48, 0.65, 0.1)
+		fb = Color(0.5, 0.56, 0.72, 0.16)
 	draw_rect(Rect2(0, 0, MAP_W, MAP_H), fc)
 	for i in 9:
 		var cx := fmod(float(i) * 233.0 + anim_t * (6.0 + float(i % 3) * 3.0), MAP_W + 400.0) - 200.0
 		var cy := 70.0 + fmod(float(i) * 97.0, MAP_H - 100.0)
-		draw_circle(Vector2(cx, cy), 120.0 + float(i % 4) * 30.0, fb)
+		Art.glow(self, Vector2(cx, cy), 150.0 + float(i % 4) * 30.0, fb)
 
 
 func _draw_rain() -> void:
@@ -303,13 +347,15 @@ func _draw_ghost() -> void:
 		var type := int(t.substr(1))
 		var ok: bool = sim.can_place_garage(tl.x, tl.y) and sim.money >= int(D.TYPES[type]["cost"])
 		var col := Color(0.3, 0.9, 0.5, 0.45) if ok else Color(1.0, 0.3, 0.3, 0.45)
-		draw_rect(Rect2(tl.x * CELL, tl.y * CELL, CELL * 2, CELL * 2), col)
+		Art.garage(self, tl.x * CELL, tl.y * CELL, CELL * 2, D.TYPES[type]["color"], type, _font)
+		Icons.rr(self, Rect2(tl.x * CELL, tl.y * CELL, CELL * 2, CELL * 2), col, 8)
 		draw_rect(Rect2(tl.x * CELL, tl.y * CELL, CELL * 2, CELL * 2), Color(1, 1, 1, 0.8), false, 2.0)
-		_txt(Vector2(tl.x * CELL, tl.y * CELL + 50), Tr.t("short.%d" % type), 30, Color(1, 1, 1, 0.9), CELL * 2, HORIZONTAL_ALIGNMENT_CENTER)
 	elif t == "bay" or t == "turbo":
 		var g = sim.garage_at_cell(game.hover.x, game.hover.y)
 		if g != null:
 			draw_rect(Rect2(g.x * CELL, g.y * CELL, CELL * 2, CELL * 2), Color(1, 1, 1, 0.9), false, 3.0)
 	else:
-		draw_rect(Rect2(game.hover.x * CELL, game.hover.y * CELL, CELL, CELL), Color(1, 1, 1, 0.7), false, 2.0)
+		var hr := Rect2(game.hover.x * CELL, game.hover.y * CELL, CELL, CELL)
+		Icons.rr(self, hr, Color(1, 1, 1, 0.16), 6)
+		draw_rect(hr.grow(-1.0), Color(1, 1, 1, 0.85), false, 2.0)
 

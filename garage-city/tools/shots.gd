@@ -63,6 +63,10 @@ func _process(delta: float) -> bool:
 		bot = Bot.new(game.sim, 1.0)
 		game.speed = 3
 		game.hud.set_speed(3)
+		if OS.get_environment("ZOOM") != "":
+			game.zoom = float(OS.get_environment("ZOOM"))
+			game.pan = Vector2(-380, -120)
+			game._clamp_pan()
 		step = 3
 		frame = 0
 	elif step == 3:
@@ -70,6 +74,8 @@ func _process(delta: float) -> bool:
 			bot.step()
 		if frame == 400:
 			_snap("play1")
+			if OS.get_environment("QUICK") != "":
+				quit()
 		if game.phase == "result":
 			step = 4
 			frame = 0

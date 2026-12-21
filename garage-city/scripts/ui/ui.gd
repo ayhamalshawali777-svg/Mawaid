@@ -12,6 +12,7 @@ const C_ACCENT := Color(1.0, 0.78, 0.25)
 const C_GOOD := Color(0.4, 0.88, 0.55)
 const C_BAD := Color(1.0, 0.4, 0.35)
 
+const Ui_ACCENT_FILL := Color(0.98, 0.74, 0.22)
 const Tr = preload("res://scripts/systems/i18n.gd")
 
 static var _theme: Theme = null
@@ -28,6 +29,17 @@ static func box(bg: Color, radius: int = 10, border: Color = Color(0, 0, 0, 0), 
 	s.content_margin_right = 12
 	s.content_margin_top = 6
 	s.content_margin_bottom = 6
+	return s
+
+
+## Glassy dark panel with soft shadow, used for modals, cards and the HUD.
+static func panel_box(radius: int = 18, alpha: float = 0.96, shadow: int = 18) -> StyleBoxFlat:
+	var s := box(Color(0.09, 0.115, 0.17, alpha), radius, Color(0.45, 0.55, 0.8, 0.35), 2)
+	s.shadow_size = shadow
+	s.shadow_color = Color(0, 0, 0, 0.5)
+	s.shadow_offset = Vector2(0, 6)
+	s.content_margin_left = 16
+	s.content_margin_right = 16
 	return s
 
 
@@ -48,8 +60,15 @@ static func theme() -> Theme:
 		t.set_color("font_hover_color", cls, Color.WHITE)
 		t.set_color("font_pressed_color", cls, Color.WHITE)
 		t.set_color("font_disabled_color", cls, Color(0.45, 0.5, 0.6))
-	t.set_stylebox("panel", "PanelContainer", box(C_PANEL, 14, Color(0.25, 0.3, 0.45), 2))
-	t.set_stylebox("panel", "Panel", box(C_PANEL, 14, Color(0.25, 0.3, 0.45), 2))
+	t.set_stylebox("panel", "PanelContainer", panel_box())
+	t.set_stylebox("panel", "Panel", panel_box())
+	for pair in [["slider", Color(0.2, 0.25, 0.37)], ["grabber_area", Ui_ACCENT_FILL], ["grabber_area_highlight", Ui_ACCENT_FILL.lightened(0.15)]]:
+		var sb := box(pair[1], 6)
+		sb.content_margin_left = 0
+		sb.content_margin_right = 0
+		sb.content_margin_top = 4
+		sb.content_margin_bottom = 4
+		t.set_stylebox(pair[0], "HSlider", sb)
 	_theme = t
 	refresh_font()
 	return t

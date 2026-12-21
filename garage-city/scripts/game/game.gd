@@ -12,6 +12,8 @@ const WorldView = preload("res://scripts/game/world_view.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const Snd = preload("res://scripts/systems/snd.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
+const W = preload("res://scripts/ui/widgets.gd")
+const HelpView = preload("res://scripts/ui/help_view.gd")
 
 signal exit_menu
 signal go_stage(id: int)
@@ -19,6 +21,7 @@ signal go_stage(id: int)
 const MAP_OFF := Vector2(32, 48)
 const CELL := D.CELL
 const DRAG_TOOLS := ["road", "avenue", "erase", "bridge"]
+const ZOOM_MAX := 3.0
 const FINGER_LIFT := 30.0   # logical px the build point is moved above a fingertip
 
 var stage_id := 1
@@ -44,12 +47,22 @@ var terrain: TerrainLayer
 var world: WorldView
 var layer: CanvasLayer
 var ui_root: Control
+var vignette: TextureRect
 var modal: Control = null
 var _prev_speed := 1
 var _last_msg := ""
 var _last_msg_t := -10.0
 var _first_crash := true
 var _touch_id := -1          # finger currently building (-1 = none)
+var _touches := {}           # all fingers currently down: index -> position
+var _gesture := false        # two-finger camera gesture in progress
+var _pend := {}              # touch build waiting for the first move (so a pinch never drops a road)
+var _pinch_dist := 1.0
+var _pinch_mid := Vector2.ZERO
+var _mid_drag := false
+var _mid_last := Vector2.ZERO
+var zoom := 1.0
+var pan := Vector2.ZERO      # map origin offset from MAP_OFF (<= 0 when zoomed in)
 var _touch_mode := false     # last pointer was a finger (enables the finger lift)
 
 
@@ -74,6 +87,8 @@ func _ready() -> void:
 	world.setup(self)
 	add_child(world)
 
+	vignette = _make_vignette()
+	add_child(vignette)
 	layer = CanvasLayer.new()
 	add_child(layer)
 	ui_root = Control.new()
@@ -81,8 +96,45 @@ func _ready() -> void:
 	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.theme = Ui.theme()
 	layer.add_child(ui_root)
+	ui_root.add_child(_make_frame())
 	_build_hud()
 	_show_intro()
+
+
+## Radial colour grade: warm bright centre, cool dark edges. Multiplied over the map only (the HUD sits above).
+func _make_vignette() -> TextureRect:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+	g.colors = PackedColorArray([Color(1.0, 0.99, 0.95), Color(1.0, 0.985, 0.95), Color(0.5, 0.53, 0.66)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.0, 0.5)
+	tex.width = 256
+	tex.height = 144
+	var vg := TextureRect.new()
+	vg.texture = tex
+	vg.stretch_mode = TextureRect.STRETCH_SCALE
+	vg.position = Vector2.ZERO
+	vg.size = Vector2(1280, 720)
+	vg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_MUL
+	vg.material = mat
+	return vg
+
+
+## Opaque frame around the map area so a zoomed-in map never shows outside its window.
+func _make_frame() -> Control:
+	var fr := W.Painter.new(func(ci: Control):
+		var bg := Ui.C_BG
+		ci.draw_rect(Rect2(0, 0, 1280, 48), bg)
+		ci.draw_rect(Rect2(0, 654, 1280, 66), bg)
+		ci.draw_rect(Rect2(0, 48, 32, 606), bg)
+		ci.draw_rect(Rect2(1248, 48, 32, 606), bg)
+		ci.draw_rect(Rect2(31, 47, 1218, 608), Color(0.4, 0.5, 0.75, 0.35), false, 2.0))
+	return fr
 
 
 func _build_hud() -> void:
@@ -93,8 +145,9 @@ func _build_hud() -> void:
 	hud.menu_pressed.connect(_on_menu_pressed)
 	hud.speed_pressed.connect(_set_speed)
 	hud.tool_pressed.connect(_select_tool)
+	hud.zoom_pressed.connect(_on_zoom_button)
 	ui_root.add_child(hud)
-	ui_root.move_child(hud, 0)
+	ui_root.move_child(hud, 1)
 	hud.set_tool(tool)
 	hud.set_speed(speed)
 
@@ -131,41 +184,51 @@ func _set_speed(i: int) -> void:
 
 
 # ------------------------------------------------------------------ modals
-func _modal(title: String, body: String, buttons: Array, extra: Control = null) -> void:
+func _modal(title: String, body: String, buttons: Array, extra: Control = null, icon: String = "") -> void:
 	_close_modal()
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.6)
+	dim.color = Color(0, 0, 0, 0.62)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(640, 0)
+	panel.custom_minimum_size = Vector2(680, 0)
 	center.add_child(panel)
 	var m := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		m.add_theme_constant_override("margin_" + side, 26)
+		m.add_theme_constant_override("margin_" + side, 24)
 	panel.add_child(m)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 14)
+	v.add_theme_constant_override("separation", 12)
 	m.add_child(v)
-	v.add_child(Ui.label(title, 36, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
+	var head := HBoxContainer.new()
+	head.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.add_theme_constant_override("separation", 12)
+	if icon != "":
+		head.add_child(W.IconView.new(icon, 40, Ui.C_ACCENT))
+	head.add_child(Ui.label(title, 34, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
+	v.add_child(head)
 	if body != "":
 		var l := Ui.label(body, 19, Ui.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(580, 0)
+		l.custom_minimum_size = Vector2(620, 0)
 		v.add_child(l)
 	if extra != null:
 		v.add_child(extra)
-	var hb := HBoxContainer.new()
-	hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	hb.add_theme_constant_override("separation", 12)
-	for bd in buttons:
-		var b := Ui.button(bd[0], Vector2(150, 54))
+	var cc := CenterContainer.new()
+	var grid := GridContainer.new()
+	grid.columns = mini(buttons.size(), 3)
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	for i in buttons.size():
+		var bd: Array = buttons[i]
+		var b := Ui.button(bd[0], Vector2(190, 54), Ui.C_GOOD if i == 0 else Color(0, 0, 0, 0))
 		b.pressed.connect(bd[1])
-		hb.add_child(b)
-	v.add_child(hb)
+		grid.add_child(b)
+	cc.add_child(grid)
+	v.add_child(cc)
 	ui_root.add_child(dim)
 	modal = dim
 
@@ -196,10 +259,58 @@ func _controls_hint() -> String:
 	return Tr.t("controls.touch" if DisplayServer.is_touchscreen_available() else "controls.pc")
 
 
+func _row_icon(icon: String, text: String, col: Color = Ui.C_TEXT) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	h.add_child(W.IconView.new(icon, 30, col))
+	var l := Ui.label(text, 18, col)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	h.add_child(l)
+	return h
+
+
+func _intro_extra(full: bool = true) -> Control:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	var tip := PanelContainer.new()
+	tip.add_theme_stylebox_override("panel", Ui.box(Color(0.16, 0.2, 0.3, 0.9), 12, Color(1, 1, 1, 0.1), 1))
+	var tl := Ui.label(Tr.t("stage.%d.tip" % stage["id"]), 17, Ui.C_TEXT)
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tl.custom_minimum_size = Vector2(600, 0)
+	tip.add_child(tl)
+	if full:
+		v.add_child(tip)
+	# goal and lose conditions with icons
+	if int(stage["goal"]) > 0:
+		var d: int = stage["duration"]
+		v.add_child(_row_icon("flag", Tr.t("intro.goal", [int(stage["goal"]), d / 60, d % 60]), Ui.C_GOOD))
+	else:
+		v.add_child(_row_icon("flag", Tr.t("intro.goal_endless"), Ui.C_GOOD))
+	v.add_child(_row_icon("crash", Tr.t("intro.crash", [int(stage["max_acc"])])))
+	v.add_child(_row_icon("angry", Tr.t("intro.angry", [int(stage["max_angry"])])))
+	v.add_child(_row_icon("car", Tr.t("intro.gridlock", [int(stage["max_cars"])]), Ui.C_DIM))
+	if not full:
+		return v
+	var gr := HBoxContainer.new()
+	gr.alignment = BoxContainer.ALIGNMENT_CENTER
+	gr.add_theme_constant_override("separation", 14)
+	for ti in stage["types"]:
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 2)
+		var iv := W.IconView.new("t%d" % ti, 44, Color(0.9, 0.12, 0.12) if ti == D.T_ER else (Color(0.1, 0.12, 0.18) if ti == D.T_WASH else Color.WHITE), D.TYPES[ti]["color"])
+		iv.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		col.add_child(iv)
+		col.add_child(Ui.label(Tr.t("type.%d" % ti), 12, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER))
+		gr.add_child(col)
+	v.add_child(gr)
+	v.add_child(_row_icon("finger", _controls_hint(), Ui.C_DIM))
+	return v
+
+
 func _show_intro() -> void:
 	phase = "intro"
-	var body := "%s\n\n%s\n%s" % [Tr.t("stage.%d.tip" % stage["id"]), _goal_text(), _controls_hint()]
-	_modal(_stage_title(), body, [[Tr.t("modal.start"), _start_play]])
+	_modal(_stage_title(), "", [[Tr.t("modal.start"), _start_play]], _intro_extra(), "flag")
 
 
 func _start_play() -> void:
@@ -221,12 +332,13 @@ func _show_pause() -> void:
 	phase = "paused"
 	speed = 0
 	hud.set_speed(0)
-	_modal(Tr.t("modal.paused"), "%s\n\n%s" % [Tr.t("stage.%d.tip" % stage["id"]), _goal_text()], [
+	_modal(Tr.t("modal.paused"), "", [
 		[Tr.t("modal.resume"), _resume],
 		[Tr.t("menu.settings"), _open_settings],
+		[Tr.t("menu.howto"), _open_help],
 		[Tr.t("modal.restart"), _restart],
 		[Tr.t("modal.menu"), _to_menu],
-	])
+	], _intro_extra(false), "pause")
 
 
 func _resume() -> void:
@@ -250,6 +362,22 @@ func _open_settings() -> void:
 	sv.closed.connect(_show_pause)
 	sv.language_changed.connect(_on_language_changed)
 	center.add_child(sv)
+	ui_root.add_child(dim)
+	modal = dim
+
+
+func _open_help() -> void:
+	Snd.sfx("click")
+	_close_modal()
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.62)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.add_child(center)
+	var hv := HelpView.new()
+	hv.closed.connect(_show_pause)
+	center.add_child(hv)
 	ui_root.add_child(dim)
 	modal = dim
 
@@ -304,7 +432,7 @@ func _show_result() -> void:
 		title = Tr.t("modal.failed")
 		lines = "%s\n\n%s" % [Tr.t(sim.lose_reason), stats]
 		buttons = [[Tr.t("modal.retry"), _restart], [Tr.t("modal.menu"), _to_menu]]
-	_modal(title, lines, buttons, extra)
+	_modal(title, lines, buttons, extra, "star" if win else "warn")
 
 
 ## Android back button: pause / resume while playing.
@@ -322,9 +450,42 @@ func _notification(what: int) -> void:
 		_show_pause()
 
 
+# ------------------------------------------------------------------ camera (zoom + pan)
+func map_pos() -> Vector2:
+	return MAP_OFF + pan
+
+
+func _clamp_pan() -> void:
+	var base := Vector2(D.COLS * CELL, D.ROWS * CELL)
+	var sz := base * zoom
+	pan.x = clampf(pan.x, base.x - sz.x, 0.0)
+	pan.y = clampf(pan.y, base.y - sz.y, 0.0)
+
+
+## Zooms by `factor` keeping the map point under `focus` (screen coordinates) fixed.
+func zoom_at(factor: float, focus: Vector2) -> void:
+	var nz := clampf(zoom * factor, 1.0, ZOOM_MAX)
+	if is_equal_approx(nz, zoom):
+		return
+	var m := (focus - map_pos()) / zoom
+	zoom = nz
+	pan = (focus - m * zoom) - MAP_OFF
+	_clamp_pan()
+
+
+func _on_zoom_button(dir: int) -> void:
+	Snd.sfx("click")
+	var centre := MAP_OFF + Vector2(D.COLS * CELL, D.ROWS * CELL) * 0.5
+	if dir == 0:
+		zoom = 1.0
+		pan = Vector2.ZERO
+	else:
+		zoom_at(1.35 if dir > 0 else 1.0 / 1.35, centre)
+
+
 # ------------------------------------------------------------------ input (mouse + touch)
 func cell_at(p: Vector2) -> Vector2i:
-	var q := p - MAP_OFF
+	var q := (p - map_pos()) / zoom
 	return Vector2i(int(floor(q.x / CELL)), int(floor(q.y / CELL)))
 
 
@@ -340,43 +501,137 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	# Touch is handled natively. Mouse events synthesised from touch carry device id -1 and are ignored here.
 	if event is InputEventScreenTouch:
-		var st := event as InputEventScreenTouch
-		if st.device == InputEvent.DEVICE_ID_EMULATION:
-			return
-		_touch_mode = true
-		if st.pressed:
-			if _touch_id == -1:
-				_touch_id = st.index
-				_press(st.position, "")
-		elif st.index == _touch_id:
-			_touch_id = -1
-			_release()
+		_on_touch(event as InputEventScreenTouch)
 	elif event is InputEventScreenDrag:
-		var sd := event as InputEventScreenDrag
-		if sd.device == InputEvent.DEVICE_ID_EMULATION or sd.index != _touch_id:
-			return
-		_motion(sd.position)
+		_on_drag(event as InputEventScreenDrag)
+	elif event is InputEventMagnifyGesture:
+		var mg := event as InputEventMagnifyGesture
+		zoom_at(mg.factor, mg.position)
+	elif event is InputEventPanGesture:
+		pan -= (event as InputEventPanGesture).delta * 10.0
+		_clamp_pan()
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 		_touch_mode = false
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			if mb.pressed:
-				_press(mb.position, "")
-			else:
-				_release()
-		elif mb.button_index == MOUSE_BUTTON_RIGHT:
-			if mb.pressed:
-				_press(mb.position, "erase")
-			else:
-				_release()
+		match mb.button_index:
+			MOUSE_BUTTON_WHEEL_UP:
+				if mb.pressed:
+					zoom_at(1.18, mb.position)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				if mb.pressed:
+					zoom_at(1.0 / 1.18, mb.position)
+			MOUSE_BUTTON_MIDDLE:
+				_mid_drag = mb.pressed
+				_mid_last = mb.position
+			MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					_press(mb.position, "")
+				else:
+					_release()
+			MOUSE_BUTTON_RIGHT:
+				if mb.pressed:
+					_press(mb.position, "erase")
+				else:
+					_release()
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if mm.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 		_touch_mode = false
-		_motion(mm.position)
+		if _mid_drag:
+			pan += mm.position - _mid_last
+			_mid_last = mm.position
+			_clamp_pan()
+		else:
+			_motion(mm.position)
+
+
+func _on_touch(st: InputEventScreenTouch) -> void:
+	if st.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	_touch_mode = true
+	if st.pressed:
+		_touches[st.index] = st.position
+		if _touches.size() == 1:
+			_gesture = false
+			_touch_id = st.index
+			_pend = {"p": st.position, "t": Time.get_ticks_msec()}
+			hover = cell_at(_lift(st.position))
+		elif _touches.size() == 2:
+			# a second finger turns the touch into a camera gesture: drop any pending build
+			_pend = {}
+			_cancel_build()
+			_gesture = true
+			_pinch_reset()
+	else:
+		_touches.erase(st.index)
+		if st.index == _touch_id:
+			_touch_id = -1
+			if not _gesture:
+				_flush_pending()
+				_release()
+		if _touches.is_empty():
+			_gesture = false
+			_pend = {}
+		elif _touches.size() >= 2:
+			_pinch_reset()
+
+
+func _on_drag(sd: InputEventScreenDrag) -> void:
+	if sd.device == InputEvent.DEVICE_ID_EMULATION or not _touches.has(sd.index):
+		return
+	_touches[sd.index] = sd.position
+	if _gesture:
+		if _touches.size() >= 2:
+			_pinch_update()
+		return
+	if sd.index != _touch_id:
+		return
+	if not _pend.is_empty():
+		var moved := (sd.position as Vector2).distance_to(_pend["p"])
+		if moved > 6.0 or Time.get_ticks_msec() - int(_pend["t"]) > 90:
+			_flush_pending()
+	_motion(sd.position)
+
+
+func _two_touches() -> Array:
+	var keys := _touches.keys()
+	keys.sort()
+	return [_touches[keys[0]], _touches[keys[1]]]
+
+
+func _pinch_reset() -> void:
+	if _touches.size() < 2:
+		return
+	var tt := _two_touches()
+	_pinch_dist = maxf((tt[0] as Vector2).distance_to(tt[1]), 1.0)
+	_pinch_mid = ((tt[0] as Vector2) + (tt[1] as Vector2)) * 0.5
+
+
+func _pinch_update() -> void:
+	var tt := _two_touches()
+	var d := maxf((tt[0] as Vector2).distance_to(tt[1]), 1.0)
+	var mid := ((tt[0] as Vector2) + (tt[1] as Vector2)) * 0.5
+	zoom_at(d / _pinch_dist, mid)
+	pan += mid - _pinch_mid
+	_clamp_pan()
+	_pinch_dist = d
+	_pinch_mid = mid
+
+
+func _cancel_build() -> void:
+	dragging = false
+	drag_tool = ""
+
+
+func _flush_pending() -> void:
+	if _pend.is_empty():
+		return
+	var p: Vector2 = _pend["p"]
+	_pend = {}
+	_press_now(p, "")
 
 
 func _key(k: InputEventKey) -> void:
@@ -392,6 +647,12 @@ func _key(k: InputEventKey) -> void:
 			_set_speed(2)
 		KEY_3:
 			_set_speed(3)
+		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+			_on_zoom_button(1)
+		KEY_MINUS, KEY_KP_SUBTRACT:
+			_on_zoom_button(-1)
+		KEY_0:
+			_on_zoom_button(0)
 		KEY_ESCAPE:
 			on_back()
 
@@ -403,6 +664,10 @@ func _lift(p: Vector2) -> Vector2:
 
 
 func _press(p: Vector2, override: String) -> void:
+	_press_now(p, override)
+
+
+func _press_now(p: Vector2, override: String) -> void:
 	var c := cell_at(_lift(p))
 	hover = c
 	if not sim.inb(c.x, c.y):
@@ -489,9 +754,37 @@ func _process(delta: float) -> void:
 			i += 1
 	shake = maxf(0.0, shake - delta)
 	shake_off = Vector2(randf() - 0.5, randf() - 0.5) * shake * 14.0
-	terrain.position = MAP_OFF + shake_off
-	world.position = MAP_OFF + shake_off
+	_flush_if_due()
+	_keyboard_pan(delta)
+	var zs := Vector2(zoom, zoom)
+	terrain.position = map_pos() + shake_off
+	terrain.scale = zs
+	world.position = map_pos() + shake_off
+	world.scale = zs
+	vignette.visible = bool(Save.get_setting("fx"))
 	hud.update_hud(sim, delta)
+
+
+func _flush_if_due() -> void:
+	if not _pend.is_empty() and Time.get_ticks_msec() - int(_pend["t"]) > 90:
+		_flush_pending()
+
+
+func _keyboard_pan(delta: float) -> void:
+	if phase != "play" or zoom <= 1.001:
+		return
+	var v := Vector2.ZERO
+	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
+		v.x += 1.0
+	if Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
+		v.x -= 1.0
+	if Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W):
+		v.y += 1.0
+	if Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S):
+		v.y -= 1.0
+	if v != Vector2.ZERO:
+		pan += v.normalized() * 520.0 * delta
+		_clamp_pan()
 
 
 func _draw() -> void:

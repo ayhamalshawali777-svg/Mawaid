@@ -1,85 +1,117 @@
 extends Control
-## In-game HUD: top status bar, speed buttons, bottom tool bar, toast messages, optional FPS counter.
+## In-game HUD: top status bar with icon chips and progress strips, speed buttons, zoom buttons,
+## bottom tool bar with icons, tool hint pill, toast messages and an optional FPS counter.
 
 const D = preload("res://scripts/core/data.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const Save = preload("res://scripts/systems/save.gd")
+const W = preload("res://scripts/ui/widgets.gd")
 
 signal menu_pressed
 signal speed_pressed(index: int)
 signal tool_pressed(tool_id: String)
+signal zoom_pressed(dir: int)   # +1 in, -1 out, 0 = fit whole map
 
 var stage: Dictionary = {}
 var tool_buttons := {}
 var speed_buttons: Array = []
+var chip_time
+var chip_served
+var chip_money
+var chip_crash
+var chip_angry
+var chip_cars
 var lbl_name: Label
-var lbl_time: Label
-var lbl_served: Label
-var lbl_money: Label
-var lbl_crash: Label
-var lbl_angry: Label
-var lbl_cars: Label
 var lbl_toast: Label
 var lbl_fps: Label
+var lbl_hint: Label
+var hint_panel: PanelContainer
+var strip: Control
+var _prog := 0.0
+var _time_frac := 0.0
 var toast_t := 0.0
+var _hint_t := 0.0
 
 
 func setup(stage_def: Dictionary) -> void:
 	stage = stage_def
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layout_direction = Control.LAYOUT_DIRECTION_LTR   # the HUD keeps one fixed layout in both languages
 	theme = Ui.theme()
 	_build_top()
 	_build_bottom()
+	_build_zoom()
 	_build_overlays()
 
 
-func _stat(w: float, color: Color) -> Label:
-	var l := Ui.label("", 17, color)
-	l.custom_minimum_size = Vector2(w, 0)
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	return l
+func _bar_style(top: bool) -> StyleBoxFlat:
+	var s := Ui.box(Color(0.075, 0.095, 0.145, 0.97), 0)
+	s.border_color = Color(0.4, 0.5, 0.75, 0.3)
+	if top:
+		s.border_width_bottom = 2
+	else:
+		s.border_width_top = 2
+	s.shadow_size = 8
+	s.shadow_color = Color(0, 0, 0, 0.45)
+	s.shadow_offset = Vector2(0, 3 if top else -3)
+	return s
 
 
 func _build_top() -> void:
 	var top := PanelContainer.new()
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	top.custom_minimum_size = Vector2(0, 46)
-	top.add_theme_stylebox_override("panel", Ui.box(Ui.C_PANEL, 0))
+	top.add_theme_stylebox_override("panel", _bar_style(true))
 	add_child(top)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 6)
+	hb.add_theme_constant_override("separation", 8)
 	top.add_child(hb)
-	var bmenu := Ui.button(Tr.t("hud.menu"), Vector2(84, 36))
+	var bmenu := W.RoundBtn.new("menu", 48, 36)
 	bmenu.pressed.connect(func(): menu_pressed.emit())
 	hb.add_child(bmenu)
-	lbl_name = _stat(190, Ui.C_ACCENT)
+	lbl_name = Ui.label("", 17, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_LEFT)
+	lbl_name.custom_minimum_size = Vector2(150, 0)
+	lbl_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl_name.clip_text = true
 	var sid: int = stage["id"]
 	lbl_name.text = ("%d  %s" % [sid, Tr.t("stage.%d.name" % sid)]) if sid > 0 else Tr.t("stage.0.name")
 	hb.add_child(lbl_name)
-	lbl_time = _stat(125, Ui.C_TEXT)
-	hb.add_child(lbl_time)
-	lbl_served = _stat(135, Ui.C_GOOD)
-	hb.add_child(lbl_served)
-	lbl_money = _stat(80, Color(1.0, 0.85, 0.35))
-	hb.add_child(lbl_money)
-	lbl_crash = _stat(105, Ui.C_TEXT)
-	hb.add_child(lbl_crash)
-	lbl_angry = _stat(105, Ui.C_TEXT)
-	hb.add_child(lbl_angry)
-	lbl_cars = _stat(105, Ui.C_DIM)
-	hb.add_child(lbl_cars)
+	chip_time = W.Chip.new("clock", Tr.t("hud.cap.time"), 112, Color(0.75, 0.85, 1.0))
+	chip_served = W.Chip.new("flag", Tr.t("hud.cap.served"), 96, Ui.C_GOOD)
+	chip_money = W.Chip.new("coin", Tr.t("hud.cap.money"), 88)
+	chip_crash = W.Chip.new("crash", Tr.t("hud.cap.crash"), 78)
+	chip_angry = W.Chip.new("angry", Tr.t("hud.cap.angry"), 78)
+	chip_cars = W.Chip.new("car", Tr.t("hud.cap.cars"), 82, Color(0.55, 0.8, 1.0))
+	for c in [chip_time, chip_served, chip_money, chip_crash, chip_angry, chip_cars]:
+		hb.add_child(c)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(sp)
-	var names := ["II", "1x", "2x", "3x"]
+	var icons := ["pause", "play", "ff2", "ff3"]
 	for i in 4:
-		var b := Ui.button(names[i], Vector2(46, 36))
+		var b := W.RoundBtn.new(icons[i], 46, 36)
 		b.toggle_mode = true
 		b.pressed.connect(func(): speed_pressed.emit(i))
 		hb.add_child(b)
 		speed_buttons.append(b)
+	# thin progress strips under the bar: served (green) and time used (amber)
+	strip = W.Painter.new(_paint_strip)
+	strip.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	strip.offset_top = 46
+	strip.offset_bottom = 50
+	add_child(strip)
+
+
+func _paint_strip(ci: Control) -> void:
+	var w: float = ci.size.x
+	ci.draw_rect(Rect2(0, 0, w, 2), Color(0, 0, 0, 0.35))
+	ci.draw_rect(Rect2(0, 0, w * _prog, 2), Color(0.4, 0.9, 0.55))
+	ci.draw_rect(Rect2(0, 2, w, 2), Color(0, 0, 0, 0.35))
+	var tc := Color(1.0, 0.78, 0.25).lerp(Color(1.0, 0.3, 0.25), clampf((_time_frac - 0.75) * 4.0, 0.0, 1.0))
+	ci.draw_rect(Rect2(0, 2, w * _time_frac, 2), tc)
 
 
 func _build_bottom() -> void:
@@ -87,36 +119,61 @@ func _build_bottom() -> void:
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom.custom_minimum_size = Vector2(0, 66)
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bottom.add_theme_stylebox_override("panel", Ui.box(Ui.C_PANEL, 0))
+	bottom.add_theme_stylebox_override("panel", _bar_style(false))
 	add_child(bottom)
 	var bh := HBoxContainer.new()
 	bh.alignment = BoxContainer.ALIGNMENT_CENTER
 	bh.add_theme_constant_override("separation", 6)
 	bottom.add_child(bh)
 	var group := ButtonGroup.new()
+	var n: int = stage["tools"].size()
+	var bw := 92.0 if n <= 10 else 82.0
 	for tid in stage["tools"]:
 		var info := tool_info(tid)
-		var b := Ui.button("%s\n%s" % [info["label"], info["cost"]], Vector2(80, 56), info["color"])
-		b.toggle_mode = true
+		var b := W.ToolBtn.new(tid, info["icon"], info["label"], info["cost"], info["color"], bw)
 		b.button_group = group
-		b.add_theme_font_size_override("font_size", 14)
-		b.tooltip_text = info["tip"]
 		b.pressed.connect(func(): tool_pressed.emit(tid))
 		bh.add_child(b)
 		tool_buttons[tid] = b
 
 
+func _build_zoom() -> void:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	col.position = Vector2(1188, 62)
+	add_child(col)
+	var defs := [["zoom_in", 1], ["zoom_out", -1], ["fit", 0]]
+	for d in defs:
+		var b := W.RoundBtn.new(d[0], 48, 44)
+		var dir: int = d[1]
+		b.pressed.connect(func(): zoom_pressed.emit(dir))
+		col.add_child(b)
+
+
 func _build_overlays() -> void:
-	lbl_toast = Ui.label("", 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	lbl_toast.position = Vector2(240, 58)
+	hint_panel = PanelContainer.new()
+	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_panel.add_theme_stylebox_override("panel", Ui.box(Color(0.04, 0.06, 0.1, 0.78), 14, Color(1, 1, 1, 0.12), 1))
+	lbl_hint = Ui.label("", 15, Color(0.92, 0.95, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint_panel.add_child(lbl_hint)
+	var cc := CenterContainer.new()
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.position = Vector2(0, 618)
+	cc.size = Vector2(1280, 30)
+	cc.add_child(hint_panel)
+	add_child(cc)
+
+	lbl_toast = Ui.label("", 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_toast.position = Vector2(240, 60)
 	lbl_toast.size = Vector2(800, 30)
 	lbl_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl_toast.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	lbl_toast.add_theme_constant_override("outline_size", 6)
+	lbl_toast.add_theme_constant_override("outline_size", 7)
 	lbl_toast.modulate.a = 0.0
 	add_child(lbl_toast)
 	lbl_fps = Ui.label("", 14, Color(1, 1, 1, 0.8))
-	lbl_fps.position = Vector2(40, 54)
+	lbl_fps.position = Vector2(40, 56)
 	lbl_fps.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(lbl_fps)
 
@@ -124,27 +181,27 @@ func _build_overlays() -> void:
 static func tool_info(tid: String) -> Dictionary:
 	match tid:
 		"road":
-			return {"label": Tr.t("tool.road"), "cost": "$2", "color": Color(0.6, 0.65, 0.75), "tip": Tr.t("tip.road")}
+			return {"icon": "road", "label": Tr.t("tool.road"), "cost": "$2", "color": Color(0.6, 0.65, 0.75), "tip": Tr.t("tip.road")}
 		"avenue":
-			return {"label": Tr.t("tool.avenue"), "cost": "$5", "color": Color(1.0, 0.85, 0.3), "tip": Tr.t("tip.avenue")}
+			return {"icon": "avenue", "label": Tr.t("tool.avenue"), "cost": "$5", "color": Color(1.0, 0.85, 0.3), "tip": Tr.t("tip.avenue")}
 		"signal":
-			return {"label": Tr.t("tool.signal"), "cost": "$%d" % D.TOOL_INFO["signal"]["cost"], "color": Color(0.4, 0.9, 0.5), "tip": Tr.t("tip.signal")}
+			return {"icon": "signal", "label": Tr.t("tool.signal"), "cost": "$%d" % D.TOOL_INFO["signal"]["cost"], "color": Color(0.4, 0.9, 0.5), "tip": Tr.t("tip.signal")}
 		"round":
-			return {"label": Tr.t("tool.round"), "cost": "$%d" % D.TOOL_INFO["round"]["cost"], "color": Color(0.3, 0.8, 0.9), "tip": Tr.t("tip.round")}
+			return {"icon": "round", "label": Tr.t("tool.round"), "cost": "$%d" % D.TOOL_INFO["round"]["cost"], "color": Color(0.3, 0.8, 0.9), "tip": Tr.t("tip.round")}
 		"bridge":
-			return {"label": Tr.t("tool.bridge"), "cost": "$%d" % D.TOOL_INFO["bridge"]["cost"], "color": Color(0.75, 0.55, 0.3), "tip": Tr.t("tip.bridge")}
+			return {"icon": "bridge", "label": Tr.t("tool.bridge"), "cost": "$%d" % D.TOOL_INFO["bridge"]["cost"], "color": Color(0.75, 0.55, 0.3), "tip": Tr.t("tip.bridge")}
 		"erase":
-			return {"label": Tr.t("tool.erase"), "cost": Tr.t("tool.refund"), "color": Color(1.0, 0.4, 0.35), "tip": Tr.t("tip.erase")}
+			return {"icon": "erase", "label": Tr.t("tool.erase"), "cost": Tr.t("tool.refund"), "color": Color(1.0, 0.4, 0.35), "tip": Tr.t("tip.erase")}
 		"bay":
-			return {"label": Tr.t("tool.bay"), "cost": "$%d+" % D.BAY_COST[0], "color": Color(0.55, 0.6, 1.0), "tip": Tr.t("tip.bay")}
+			return {"icon": "bay", "label": Tr.t("tool.bay"), "cost": "$%d+" % D.BAY_COST[0], "color": Color(0.55, 0.6, 1.0), "tip": Tr.t("tip.bay")}
 		"turbo":
-			return {"label": Tr.t("tool.turbo"), "cost": "$%d+" % D.TURBO_COST[0], "color": Color(1.0, 0.6, 0.2), "tip": Tr.t("tip.turbo")}
+			return {"icon": "turbo", "label": Tr.t("tool.turbo"), "cost": "$%d+" % D.TURBO_COST[0], "color": Color(1.0, 0.6, 0.2), "tip": Tr.t("tip.turbo")}
 	if tid.begins_with("g"):
 		var ti := int(tid.substr(1))
 		var t: Dictionary = D.TYPES[ti]
 		var nm := Tr.t("type.%d" % ti)
-		return {"label": nm, "cost": "$%d" % t["cost"], "color": t["color"], "tip": Tr.t("tip.garage", [nm])}
-	return {"label": tid, "cost": "", "color": Color.GRAY, "tip": ""}
+		return {"icon": "t%d" % ti, "label": nm, "cost": "$%d" % t["cost"], "color": t["color"], "tip": Tr.t("tip.garage", [nm])}
+	return {"icon": "", "label": tid, "cost": "", "color": Color.GRAY, "tip": ""}
 
 
 static func tool_money(tid: String) -> int:
@@ -162,6 +219,9 @@ static func tool_money(tid: String) -> int:
 func set_tool(tid: String) -> void:
 	if tool_buttons.has(tid):
 		tool_buttons[tid].set_pressed_no_signal(true)
+	var info := tool_info(tid)
+	lbl_hint.text = "%s  -  %s" % [info["label"], info["tip"]]
+	_hint_t = 5.0
 
 
 func set_speed(i: int) -> void:
@@ -179,21 +239,25 @@ func update_hud(sim, delta: float) -> void:
 	var clock := "%02d:%02d" % [int(h), int((h - floor(h)) * 60.0)]
 	if int(stage["duration"]) > 0:
 		var left := maxi(0, int(stage["duration"] - sim.time))
-		lbl_time.text = "%s  (%d:%02d)" % [clock, left / 60, left % 60]
-		lbl_time.add_theme_color_override("font_color", Ui.C_BAD if left < 30 else Ui.C_TEXT)
+		chip_time.set_value("%s  (%d:%02d)" % [clock, left / 60, left % 60], Ui.C_BAD if left < 30 else Color(0.93, 0.95, 1.0))
+		_time_frac = clampf(float(sim.time) / float(stage["duration"]), 0.0, 1.0)
 	else:
-		lbl_time.text = clock
+		chip_time.set_value(clock)
+		_time_frac = 0.0
 	if int(stage["goal"]) > 0:
-		lbl_served.text = Tr.t("hud.served", [sim.served, stage["goal"]])
+		chip_served.set_value("%d/%d" % [sim.served, stage["goal"]], Ui.C_GOOD)
+		_prog = clampf(float(sim.served) / float(stage["goal"]), 0.0, 1.0)
 	else:
-		lbl_served.text = Tr.t("hud.served_n", [sim.served])
-	lbl_money.text = "$%d" % sim.money
-	lbl_crash.text = Tr.t("hud.crash", [sim.accidents, stage["max_acc"]])
-	lbl_crash.add_theme_color_override("font_color", Ui.C_BAD if sim.accidents >= int(stage["max_acc"]) - 1 and sim.accidents > 0 else Ui.C_TEXT)
-	lbl_angry.text = Tr.t("hud.angry", [sim.angry, stage["max_angry"]])
-	lbl_angry.add_theme_color_override("font_color", Ui.C_BAD if sim.angry >= int(stage["max_angry"]) - 2 and sim.angry > 0 else Ui.C_TEXT)
-	lbl_cars.text = Tr.t("hud.cars", [sim.cars.size(), stage["max_cars"]])
-	lbl_cars.add_theme_color_override("font_color", Ui.C_BAD if sim.cars.size() >= int(stage["max_cars"]) - 8 else Ui.C_DIM)
+		chip_served.set_value("%d" % sim.served, Ui.C_GOOD)
+		_prog = 0.0
+	strip.queue_redraw()
+	chip_money.set_value("$%d" % sim.money, Color(1.0, 0.85, 0.35))
+	var hot_c: bool = sim.accidents >= int(stage["max_acc"]) - 1 and sim.accidents > 0
+	chip_crash.set_value("%d/%d" % [sim.accidents, stage["max_acc"]], Ui.C_BAD if hot_c else Color(0.93, 0.95, 1.0))
+	var hot_a: bool = sim.angry >= int(stage["max_angry"]) - 2 and sim.angry > 0
+	chip_angry.set_value("%d/%d" % [sim.angry, stage["max_angry"]], Ui.C_BAD if hot_a else Color(0.93, 0.95, 1.0))
+	var hot_k: bool = sim.cars.size() >= int(stage["max_cars"]) - 8
+	chip_cars.set_value("%d/%d" % [sim.cars.size(), stage["max_cars"]], Ui.C_BAD if hot_k else Ui.C_DIM)
 	for tid in tool_buttons:
 		tool_buttons[tid].modulate = Color(1, 1, 1, 1) if sim.money >= tool_money(tid) else Color(1, 1, 1, 0.5)
 	if toast_t > 0.0:
@@ -201,4 +265,9 @@ func update_hud(sim, delta: float) -> void:
 		lbl_toast.modulate.a = clampf(toast_t * 2.0, 0.0, 1.0)
 	else:
 		lbl_toast.modulate.a = 0.0
+	if _hint_t > 0.0:
+		_hint_t -= delta
+		hint_panel.modulate.a = clampf(_hint_t, 0.0, 1.0)
+	else:
+		hint_panel.modulate.a = 0.0
 	lbl_fps.text = ("FPS %d" % Engine.get_frames_per_second()) if Save.get_setting("show_fps") else ""

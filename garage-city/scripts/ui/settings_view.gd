@@ -24,10 +24,10 @@ func _build() -> void:
 	_reset_armed = false
 	var m := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		m.add_theme_constant_override("margin_" + side, 22)
+		m.add_theme_constant_override("margin_" + side, 16)
 	add_child(m)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", 5)
 	m.add_child(v)
 	v.add_child(Ui.label(Tr.t("set.title"), 34, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
 
@@ -57,6 +57,12 @@ func _build() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size = Vector2(700, 0)
 	v.add_child(hint)
+	var fxrow := _row(v, Tr.t("set.fx"))
+	fxrow.add_child(_onoff("fx"))
+	var fxhint := Ui.label(Tr.t("set.fx_hint"), 14, Ui.C_DIM)
+	fxhint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fxhint.custom_minimum_size = Vector2(700, 0)
+	v.add_child(fxhint)
 	var prow := _row(v, Tr.t("set.fps"))
 	prow.add_child(_onoff("show_fps"))
 
@@ -84,7 +90,7 @@ func _row(parent: Control, title: String) -> HBoxContainer:
 
 
 func _choice(text: String, selected: bool, cb: Callable) -> Button:
-	var b := Ui.button(text, Vector2(150, 46), Ui.C_ACCENT if selected else Color(0, 0, 0, 0))
+	var b := Ui.button(text, Vector2(150, 42), Ui.C_ACCENT if selected else Color(0, 0, 0, 0))
 	b.toggle_mode = true
 	b.set_pressed_no_signal(selected)
 	b.pressed.connect(cb)
@@ -93,7 +99,7 @@ func _choice(text: String, selected: bool, cb: Callable) -> Button:
 
 func _onoff(key: String) -> Button:
 	var on: bool = Save.get_setting(key)
-	var b := Ui.button(Tr.t("set.on") if on else Tr.t("set.off"), Vector2(150, 46), Ui.C_GOOD if on else Ui.C_BAD)
+	var b := Ui.button(Tr.t("set.on") if on else Tr.t("set.off"), Vector2(150, 42), Ui.C_GOOD if on else Ui.C_BAD)
 	b.pressed.connect(func():
 		Save.set_setting(key, not bool(Save.get_setting(key)))
 		Snd.apply()

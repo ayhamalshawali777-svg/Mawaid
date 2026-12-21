@@ -10,6 +10,7 @@ var cur: Node = null
 
 
 func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE   # must not swallow touches meant for the map
 	Engine.max_fps = 60
 	get_tree().set_auto_accept_quit(false)
 	theme = Ui.theme()

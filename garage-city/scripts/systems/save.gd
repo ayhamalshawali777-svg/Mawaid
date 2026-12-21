@@ -12,6 +12,7 @@ const DEFAULT_SETTINGS := {
 	"music_track": 0,
 	"finger_offset": true,
 	"show_fps": false,
+	"fx": true,
 }
 
 static var data := {"stars": {}, "best_endless": 0, "settings": {}}
