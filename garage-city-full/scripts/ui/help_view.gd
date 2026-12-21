@@ -1,0 +1,471 @@
+extends PanelContainer
+## Illustrated, animated "How to play" pager. Used from the main menu and from the pause screen.
+
+const D = preload("res://scripts/core/data.gd")
+const Ui = preload("res://scripts/ui/ui.gd")
+const Tr = preload("res://scripts/systems/i18n.gd")
+const Snd = preload("res://scripts/systems/snd.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
+const Art = preload("res://scripts/game/art.gd")
+const W = preload("res://scripts/ui/widgets.gd")
+
+signal closed
+
+const PAGES := 8
+const ART_W := 540.0
+const ART_H := 260.0
+const SCALE := 1.18
+
+var page := 0
+var art
+var lbl_title: Label
+var lbl_body: Label
+var btn_prev: Button
+var btn_next: Button
+var dots: Control
+
+
+func _ready() -> void:
+	theme = Ui.theme()
+	custom_minimum_size = Vector2(700, 0)
+	var m := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + side, 18)
+	add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	m.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	head.add_child(W.IconView.new("help", 34, Ui.C_ACCENT))
+	lbl_title = Ui.label("", 30, Ui.C_ACCENT)
+	lbl_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(lbl_title)
+	v.add_child(head)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(ART_W * SCALE, ART_H * SCALE)
+	holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	holder.clip_contents = true
+	v.add_child(holder)
+	art = HelpArt.new()
+	art.scale = Vector2(SCALE, SCALE)
+	holder.add_child(art)
+	lbl_body = Ui.label("", 18, Ui.C_TEXT)
+	lbl_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_body.custom_minimum_size = Vector2(ART_W * SCALE, 100)
+	v.add_child(lbl_body)
+	var nav := HBoxContainer.new()
+	nav.alignment = BoxContainer.ALIGNMENT_CENTER
+	nav.add_theme_constant_override("separation", 14)
+	btn_prev = Ui.button(Tr.t("help.prev"), Vector2(150, 48))
+	btn_prev.pressed.connect(func(): _go(-1))
+	nav.add_child(btn_prev)
+	dots = W.Painter.new(_paint_dots)
+	dots.custom_minimum_size = Vector2(150, 48)
+	dots.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	nav.add_child(dots)
+	btn_next = Ui.button(Tr.t("help.next"), Vector2(150, 48), Ui.C_GOOD)
+	btn_next.pressed.connect(func(): _go(1))
+	nav.add_child(btn_next)
+	v.add_child(nav)
+	_show()
+
+
+func _paint_dots(ci: Control) -> void:
+	var w := float(PAGES) * 18.0
+	var x0: float = ci.size.x * 0.5 - w * 0.5 + 9.0
+	for i in PAGES:
+		var c := Vector2(x0 + float(i) * 18.0, ci.size.y * 0.5)
+		ci.draw_circle(c, 5.0 if i == page else 3.5, Ui.C_ACCENT if i == page else Color(0.4, 0.46, 0.6))
+
+
+func _go(dir: int) -> void:
+	Snd.sfx("click")
+	var np := page + dir
+	if np >= PAGES:
+		closed.emit()
+		return
+	if np < 0:
+		return
+	page = np
+	_show()
+
+
+func _show() -> void:
+	lbl_title.text = Tr.t("help.p%d.t" % (page + 1))
+	lbl_body.text = Tr.t("help.p%d.b" % (page + 1))
+	art.page = page
+	art.t = 0.0
+	btn_prev.disabled = page == 0
+	btn_prev.modulate.a = 0.4 if page == 0 else 1.0
+	btn_next.text = Tr.t("help.done") if page == PAGES - 1 else Tr.t("help.next")
+	dots.queue_redraw()
+
+
+## Animated illustration for each help page, drawn entirely in code.
+class HelpArt extends Control:
+	var page := 0
+	var t := 0.0
+	const ROAD := Color(0.235, 0.245, 0.275)
+	const WALK := Color(0.66, 0.64, 0.6)
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(540, 260)
+		size = Vector2(540, 260)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(delta: float) -> void:
+		t += delta
+		queue_redraw()
+
+	# ---- helpers
+	func _bg() -> void:
+		Icons.rr(self, Rect2(0, 0, 540, 260), Color(0.3, 0.48, 0.25), 16)
+		for y in 7:
+			for x in 14:
+				if (x + y) % 2 == 0:
+					draw_rect(Rect2(x * 40, y * 40, 40, 40).intersection(Rect2(0, 0, 540, 260)), Color(1, 1, 1, 0.025))
+
+	func _road(pts: Array, w: float = 24.0) -> void:
+		for k in pts.size() - 1:
+			draw_line(pts[k], pts[k + 1], WALK, w + 7.0)
+		for p in pts:
+			draw_circle(p, (w + 7.0) * 0.5, WALK)
+		for k in pts.size() - 1:
+			draw_line(pts[k], pts[k + 1], ROAD, w)
+		for p in pts:
+			draw_circle(p, w * 0.5, ROAD)
+		for k in pts.size() - 1:
+			draw_dashed_line(pts[k], pts[k + 1], Color(1, 1, 1, 0.5), 1.8, 7.0)
+
+	func _along(pts: Array, d: float) -> Array:
+		var rem := d
+		for k in pts.size() - 1:
+			var a: Vector2 = pts[k]
+			var b: Vector2 = pts[k + 1]
+			var l := a.distance_to(b)
+			if rem <= l:
+				return [a.lerp(b, rem / maxf(l, 0.001)), (b - a).angle()]
+			rem -= l
+		var last: Vector2 = pts[pts.size() - 1]
+		var prev: Vector2 = pts[pts.size() - 2]
+		return [last, (last - prev).angle()]
+
+	func _plen(pts: Array) -> float:
+		var s := 0.0
+		for k in pts.size() - 1:
+			s += (pts[k] as Vector2).distance_to(pts[k + 1])
+		return s
+
+	func _bubble(c: Vector2, type: int, frac: float) -> void:
+		var tc: Color = D.TYPES[type]["color"]
+		draw_colored_polygon(PackedVector2Array([c + Vector2(-3, 7), c + Vector2(3, 7), c + Vector2(0, 12)]), Color(1, 1, 1, 0.92))
+		draw_circle(c, 9.0, Color(0, 0, 0, 0.35))
+		draw_circle(c, 8.2, Color(1, 1, 1, 0.95))
+		draw_circle(c, 6.2, tc)
+		Icons.draw(self, "t%d" % type, c, 4.0, Color(0.9, 0.12, 0.12) if type == D.T_ER else (Color(0.1, 0.12, 0.18) if type == D.T_WASH else Color.WHITE))
+		var rc := Color(0.4, 0.95, 0.5).lerp(Color(1.0, 0.25, 0.2), 1.0 - frac)
+		draw_arc(c, 10.5, -PI / 2.0, -PI / 2.0 + TAU * frac, 20, rc, 3.0)
+
+	func _bays(x0: float, y0: float, n: int, busy: int = -1) -> void:
+		for i in n:
+			var bx: float = x0 + 8 + i * 16.5
+			Icons.rr(self, Rect2(bx - 1, y0 + 37, 16, 30), Color(0.55, 0.58, 0.65), 3)
+			Icons.rr(self, Rect2(bx, y0 + 38, 14, 28), Color(0.07, 0.08, 0.12), 3)
+			if i == busy:
+				Icons.rr(self, Rect2(bx + 1, y0 + 46, 12, 18), Color(0.4, 0.65, 1.0), 2)
+
+	func _arrow(c: Vector2, col: Color = Color(1, 1, 1, 0.85)) -> void:
+		Icons.draw(self, "play", c, 14.0, col)
+
+	func _tile(r: Rect2) -> void:
+		Icons.rr(self, r, Color(0.27, 0.43, 0.23), 12)
+
+	func _cross(c: Vector2, half: Vector2) -> void:
+		_road([c + Vector2(-half.x, 0), c + Vector2(half.x, 0)], 22.0)
+		_road([c + Vector2(0, -half.y), c + Vector2(0, half.y)], 22.0)
+		draw_rect(Rect2(c - Vector2(11, 11), Vector2(22, 22)), ROAD)
+
+	# ---- pages
+	func _draw() -> void:
+		_bg()
+		match page:
+			0:
+				_p1()
+			1:
+				_p2()
+			2:
+				_p3()
+			3:
+				_p4()
+			4:
+				_p5()
+			5:
+				_p6()
+			6:
+				_p7()
+			7:
+				_p8()
+
+	func _p1() -> void:
+		var r1 := [Vector2(80, 59), Vector2(400, 59)]
+		var r2 := [Vector2(80, 190), Vector2(400, 190)]
+		_road(r1)
+		_road(r2)
+		Art.house(self, 40, 40, 38, 0)
+		Art.house(self, 40, 171, 38, 3)
+		Art.garage(self, 400, 21, 76, D.TYPES[0]["color"], 0, get_theme_default_font())
+		Art.garage(self, 400, 152, 76, D.TYPES[1]["color"], 1, get_theme_default_font())
+		_bubble(Vector2(59, 28), 0, 0.75)
+		_bubble(Vector2(59, 159), 1, 0.75)
+		var L := 330.0
+		for k in 2:
+			var d := fposmod(t * 70.0 + float(k) * 165.0, L + 40.0)
+			if d <= L:
+				var a: Array = _along(r1, d)
+				Art.car(self, a[0] + Vector2(0, 0), a[1], D.TYPES[0]["color"])
+				var b: Array = _along(r2, d)
+				Art.car(self, b[0], b[1], D.TYPES[1]["color"])
+
+	func _p2() -> void:
+		var path := [Vector2(78, 59), Vector2(300, 59), Vector2(300, 190), Vector2(420, 190)]
+		var cyc := fposmod(t, 6.0)
+		var prog := clampf(cyc / 3.0, 0.0, 1.0)
+		var plen := _plen(path)
+		# road built so far
+		var built: Array = [path[0]]
+		var rem := prog * plen
+		for k in path.size() - 1:
+			var l: float = (path[k] as Vector2).distance_to(path[k + 1])
+			if rem >= l:
+				built.append(path[k + 1])
+				rem -= l
+			else:
+				built.append((path[k] as Vector2).lerp(path[k + 1], rem / l))
+				break
+		if built.size() >= 2:
+			_road(built)
+		Art.house(self, 40, 40, 38, 1)
+		Art.garage(self, 420, 152, 76, D.TYPES[0]["color"], 0, get_theme_default_font())
+		_bubble(Vector2(59, 28), 0, 0.8)
+		var head: Array = _along(path, prog * plen)
+		if prog < 1.0:
+			Icons.draw(self, "finger", head[0] + Vector2(0, 4), 22.0)
+		elif cyc > 3.4:
+			var d := (cyc - 3.4) * 90.0
+			if d < plen:
+				var a: Array = _along(path, d)
+				Art.car(self, a[0], a[1], D.TYPES[0]["color"])
+		# mock toolbar
+		Icons.rr(self, Rect2(14, 214, 62, 38), Color(0.2, 0.25, 0.38), 10)
+		Icons.draw(self, "road", Vector2(45, 233), 15.0)
+
+	func _p3() -> void:
+		var fr := [1.0, 0.5, 0.06]
+		for k in 3:
+			var c := Vector2(90 + k * 180, 135)
+			var f: float = fr[k]
+			if k == 0:
+				f = 1.0 - fposmod(t * 0.25, 1.0) * 0.1
+			Icons.rr(self, Rect2(c.x - 54, c.y - 42, 108, 84), Color(0, 0, 0, 0.2), 14)
+			Art.car(self, c + Vector2(0, 8), 0.0, D.TYPES[k]["color"] if k < 2 else D.TYPES[3]["color"])
+			var rc := Color(0.4, 0.95, 0.5).lerp(Color(1.0, 0.25, 0.2), 1.0 - f)
+			draw_arc(c + Vector2(0, 8), 22.0, -PI / 2.0, -PI / 2.0 + TAU * f, 28, Color(0, 0, 0, 0.4), 6.0)
+			draw_arc(c + Vector2(0, 8), 22.0, -PI / 2.0, -PI / 2.0 + TAU * f, 28, rc, 4.0)
+			if k == 2:
+				var sh := sin(t * 20.0) * 2.0
+				Icons.draw(self, "angry", c + Vector2(sh, -34), 14.0)
+			elif k == 1:
+				draw_arc(c + Vector2(0, -36), 7.0, 0, TAU, 12, Color(1.0, 0.8, 0.2), 2.0)
+			if k < 2:
+				_arrow(c + Vector2(90, 8), Color(1, 1, 1, 0.5))
+
+	func _p4() -> void:
+		var tiles := [Rect2(8, 6, 258, 122), Rect2(274, 6, 258, 122), Rect2(8, 134, 258, 120), Rect2(274, 134, 258, 120)]
+		for r in tiles:
+			_tile(r)
+		# A: crash at an open junction
+		var ca := Vector2(137, 67)
+		_cross(ca, Vector2(110, 50))
+		var ph := fposmod(t, 3.0)
+		var f := minf(ph / 1.2, 1.0)
+		Art.car(self, ca + Vector2(-80 + 80 * f, 0), 0.0, D.TYPES[0]["color"], false, t, ph > 1.3)
+		Art.car(self, ca + Vector2(0, -42 + 42 * f), PI / 2.0, D.TYPES[1]["color"], false, t, ph > 1.3)
+		if ph > 1.3 and int(t * 5.0) % 2 == 0:
+			Icons.draw(self, "crash", ca, 17.0)
+		Icons.draw(self, "cross", Vector2(244, 24), 9.0, Color(1, 0.4, 0.35))
+		# B: signal
+		var cb := Vector2(403, 67)
+		_cross(cb, Vector2(110, 50))
+		var cyc := fposmod(t, 4.0)
+		var hgreen := cyc < 2.0
+		draw_circle(cb + Vector2(-17, -17), 5.0, Color(0.08, 0.09, 0.12))
+		draw_circle(cb + Vector2(-17, -17), 3.5, Color(0.4, 0.95, 0.5) if hgreen else Color(0.95, 0.25, 0.2))
+		draw_circle(cb + Vector2(17, -17), 5.0, Color(0.08, 0.09, 0.12))
+		draw_circle(cb + Vector2(17, -17), 3.5, Color(0.95, 0.25, 0.2) if hgreen else Color(0.4, 0.95, 0.5))
+		var hx := -90.0 + (cyc / 2.0) * 110.0 if hgreen else -30.0
+		Art.car(self, cb + Vector2(hx, 0), 0.0, D.TYPES[0]["color"])
+		var vy := -45.0 + ((cyc - 2.0) / 2.0) * 90.0 if not hgreen else -28.0
+		Art.car(self, cb + Vector2(0, vy), PI / 2.0, D.TYPES[1]["color"])
+		Icons.draw(self, "signal", Vector2(510, 26), 11.0)
+		# C: roundabout
+		var cc := Vector2(137, 194)
+		_road([cc + Vector2(-112, 0), cc + Vector2(112, 0)], 22.0)
+		_road([cc + Vector2(0, -50), cc + Vector2(0, 50)], 22.0)
+		draw_circle(cc, 30.0, WALK)
+		draw_circle(cc, 28.0, ROAD)
+		draw_circle(cc, 14.0, Color(0.3, 0.52, 0.28))
+		draw_arc(cc, 21.0, 0, TAU, 28, Color(1, 1, 1, 0.3), 1.2)
+		for k in 2:
+			var a := t * 1.6 + float(k) * PI
+			Art.car(self, cc + Vector2(cos(a), sin(a)) * 21.0, a + PI / 2.0, D.TYPES[k]["color"])
+		Icons.draw(self, "round", Vector2(244, 152), 11.0)
+		# D: bridge over a road
+		var cd := Vector2(403, 194)
+		_road([cd + Vector2(-115, 0), cd + Vector2(115, 0)], 24.0)
+		draw_rect(Rect2(cd.x - 9, cd.y - 52, 22, 104), Color(0, 0, 0, 0.3))
+		draw_rect(Rect2(cd.x - 14, cd.y - 52, 28, 104), Color(0.62, 0.45, 0.28))
+		for k in 12:
+			draw_line(Vector2(cd.x - 14, cd.y - 48 + k * 8.5), Vector2(cd.x + 14, cd.y - 48 + k * 8.5), Color(0.5, 0.36, 0.2), 1.0)
+		draw_line(Vector2(cd.x - 14, cd.y - 52), Vector2(cd.x - 14, cd.y + 52), Color(0.28, 0.19, 0.11), 3.0)
+		draw_line(Vector2(cd.x + 14, cd.y - 52), Vector2(cd.x + 14, cd.y + 52), Color(0.28, 0.19, 0.11), 3.0)
+		var bp := fposmod(t * 0.5, 1.0)
+		Art.car(self, cd + Vector2(-100 + 200 * bp, 6), 0.0, D.TYPES[0]["color"])
+		Art.car(self, cd + Vector2(0, -50 + 100 * bp), PI / 2.0, D.TYPES[1]["color"])
+		Icons.draw(self, "bridge", Vector2(510, 152), 11.0)
+
+	func _p5() -> void:
+		var font := get_theme_default_font()
+		# row 1: bays
+		Icons.rr(self, Rect2(8, 8, 524, 120), Color(0.27, 0.43, 0.23), 14)
+		Icons.draw(self, "bay", Vector2(46, 68), 28.0)
+		_arrow(Vector2(100, 68))
+		Art.garage(self, 125, 26, 76, D.TYPES[0]["color"], 0, font)
+		_bays(125, 26, 2, int(t) % 2)
+		_arrow(Vector2(240, 68))
+		Art.garage(self, 270, 26, 76, D.TYPES[0]["color"], 0, font)
+		_bays(270, 26, 4, int(t) % 3)
+		for k in 4:
+			Icons.draw(self, "car", Vector2(400 + (k % 2) * 56, 44 + (k / 2) * 38), 11.0, D.TYPES[0]["color"])
+		# row 2: turbo and more garages
+		Icons.rr(self, Rect2(8, 134, 524, 118), Color(0.27, 0.43, 0.23), 14)
+		Icons.draw(self, "turbo", Vector2(46, 192), 28.0)
+		_arrow(Vector2(100, 192))
+		var slow := fposmod(t * 0.35, 1.0)
+		var fast := fposmod(t * 0.7, 1.0)
+		Icons.rr(self, Rect2(125, 168, 130, 12), Color(0, 0, 0, 0.35), 5)
+		Icons.rr(self, Rect2(125, 168, maxf(130.0 * slow, 4.0), 12), Color(0.75, 0.8, 0.9), 5)
+		Icons.rr(self, Rect2(125, 202, 130, 12), Color(0, 0, 0, 0.35), 5)
+		Icons.rr(self, Rect2(125, 202, maxf(130.0 * fast, 4.0), 12), Color(1.0, 0.82, 0.2), 5)
+		Icons.draw(self, "turbo", Vector2(272, 208), 9.0)
+		for k in 3:
+			var tc: Color = D.TYPES[[0, 1, 2][k]]["color"]
+			Icons.draw(self, "garage", Vector2(340 + k * 62, 192), 24.0, tc)
+
+	func _p6() -> void:
+		# left: pinch
+		Icons.rr(self, Rect2(8, 8, 258, 160), Color(0.2, 0.3, 0.2), 14)
+		var pr := Rect2(30, 28, 214, 120)
+		draw_rect(pr, Color(0.26, 0.42, 0.22))
+		for x in range(0, 6):
+			draw_line(pr.position + Vector2(x * 38 + 10, 0), pr.position + Vector2(x * 38 + 10, pr.size.y), ROAD, 12.0)
+		for y in range(0, 3):
+			draw_line(pr.position + Vector2(0, y * 44 + 16), pr.position + Vector2(pr.size.x, y * 44 + 16), ROAD, 12.0)
+		var s := 0.5 + 0.5 * sin(t * 2.0)
+		var cen := Vector2(137, 88)
+		var d := 14.0 + s * 38.0
+		draw_line(cen + Vector2(-d, d) * 0.7, cen + Vector2(d, -d) * 0.7, Color(1, 1, 1, 0.5), 2.0)
+		Icons.draw(self, "finger", cen + Vector2(-d, d) * 0.7, 20.0)
+		Icons.draw(self, "finger", cen + Vector2(d, -d) * 0.7, 20.0)
+		Icons.draw(self, "zoom_in", Vector2(236, 30), 13.0)
+		# right: mouse wheel
+		Icons.rr(self, Rect2(274, 8, 258, 160), Color(0.2, 0.3, 0.2), 14)
+		var mc := Vector2(403, 90)
+		Icons.rr(self, Rect2(mc.x - 28, mc.y - 44, 56, 88), Color(0.88, 0.9, 0.95), 26)
+		draw_line(mc + Vector2(-28, -8), mc + Vector2(28, -8), Color(0.5, 0.55, 0.65), 2.0)
+		draw_line(mc + Vector2(0, -44), mc + Vector2(0, -8), Color(0.5, 0.55, 0.65), 2.0)
+		var wy := sin(t * 3.0) * 4.0
+		Icons.rr(self, Rect2(mc.x - 4, mc.y - 36 + wy, 8, 18), Color(1.0, 0.75, 0.2), 4)
+		Icons.draw(self, "zoom_in", mc + Vector2(-90, -30), 14.0)
+		Icons.draw(self, "zoom_out", mc + Vector2(-90, 30), 14.0)
+		# bottom: stars
+		Icons.rr(self, Rect2(8, 174, 524, 80), Color(0.2, 0.3, 0.2), 14)
+		for k in 3:
+			var x0 := 30.0 + k * 172.0
+			for j in 3:
+				Icons.draw(self, "star", Vector2(x0 + 12 + j * 22, 200), 10.0, Color(1.0, 0.82, 0.25) if j <= k else Color(0.3, 0.36, 0.3))
+			match k:
+				0:
+					Icons.draw(self, "flag", Vector2(x0 + 22, 232), 12.0, Color(0.4, 0.9, 0.55))
+				1:
+					Icons.draw(self, "crash", Vector2(x0 + 12, 232), 11.0)
+					Icons.draw(self, "cross", Vector2(x0 + 12, 232), 8.0, Color(1, 0.3, 0.3))
+					Icons.draw(self, "angry", Vector2(x0 + 44, 232), 10.0)
+				2:
+					Icons.draw(self, "clock", Vector2(x0 + 22, 232), 12.0, Color(0.8, 0.9, 1.0))
+
+	# ---- page 7: one-way streets, VIP and combo cars
+	func _panel(x: float, w: float) -> void:
+		Icons.rr(self, Rect2(x, 8, w, 244), Color(0.2, 0.3, 0.2), 14)
+
+	func _p7() -> void:
+		# one-way street
+		_panel(8, 168)
+		var y := 70.0
+		_road([Vector2(22, y), Vector2(162, y)], 26.0)
+		for k in 4:
+			var ax: float = 36.0 + k * 34.0
+			draw_colored_polygon(PackedVector2Array([Vector2(ax + 9, y), Vector2(ax - 3, y - 7), Vector2(ax - 3, y + 7)]), Color(1, 1, 1, 0.92))
+		var cx: float = 22.0 + fmod(t * 60.0, 140.0)
+		Art.car(self, Vector2(cx, y + 4), 0.0, D.TYPES[1]["color"], false, t)
+		Icons.draw(self, "cross", Vector2(150, y + 46), 10.0, Color(1, 0.3, 0.3))
+		Art.car(self, Vector2(150, y + 46), PI, Color(0.6, 0.6, 0.65), false, t)
+		Icons.draw(self, "oneway", Vector2(92, 190), 22.0)
+		# VIP
+		_panel(184, 168)
+		var vc := Vector2(268, 90)
+		Art.glow(self, vc, 40.0, Color(1.0, 0.85, 0.25, 0.4 + 0.15 * sin(t * 6.0)))
+		Art.car(self, vc, 0.0, D.TYPES[3]["color"], false, t)
+		Icons.draw(self, "vip", vc + Vector2(0, -22), 11.0)
+		Icons.draw(self, "coin", Vector2(268, 170), 18.0)
+		for k in 3:
+			Icons.draw(self, "coin", Vector2(228 + k * 20, 206), 8.0)
+		Icons.draw(self, "clock", Vector2(318, 206), 11.0, Color(1.0, 0.5, 0.4))
+		# combo
+		_panel(360, 172)
+		var gp := [Vector2(396, 60), Vector2(494, 60)]
+		for k in 2:
+			Icons.draw(self, "garage", gp[k], 26.0, D.TYPES[[0, 4][k]]["color"])
+		var ph := fmod(t * 0.45, 1.0)
+		var pos := (gp[0] as Vector2).lerp(gp[1], ph) + Vector2(0, 40)
+		draw_line((gp[0] as Vector2) + Vector2(0, 40), (gp[1] as Vector2) + Vector2(0, 40), Color(1, 1, 1, 0.25), 2.0)
+		Art.car(self, pos, 0.0, D.TYPES[0]["color"], false, t)
+		draw_circle(pos + Vector2(8, -9), 5.0, Color(1, 1, 1, 0.95))
+		draw_circle(pos + Vector2(8, -9), 3.6, D.TYPES[4]["color"])
+		Icons.draw(self, "combo", Vector2(446, 190), 20.0)
+
+	# ---- page 8: power cuts, festivals, perk cards
+	func _p8() -> void:
+		_panel(8, 168)
+		var c := Vector2(92, 80)
+		_cross(c, Vector2(66, 56))
+		var on: bool = int(t * 2.0) % 2 == 0
+		for off in [Vector2(-17, -17), Vector2(17, -17), Vector2(-17, 17), Vector2(17, 17)]:
+			draw_circle(c + (off as Vector2), 5.0, Color(1.0, 0.7, 0.15) if on else Color(0.22, 0.2, 0.14))
+		Icons.draw(self, "bolt", Vector2(92, 190), 24.0)
+		_panel(184, 168)
+		for k in 5:
+			var fx: float = 200.0 + fmod(t * 50.0 + k * 28.0, 136.0)
+			Art.car(self, Vector2(fx, 56.0 + (k % 2) * 26.0), 0.0, D.TYPES[k % 5]["color"], false, t)
+		Icons.draw(self, "party", Vector2(268, 150), 26.0)
+		Icons.draw(self, "car", Vector2(268, 206), 16.0, Color(1, 1, 1, 0.8))
+		_panel(360, 172)
+		for k in 3:
+			var r := Rect2(370 + k * 52, 40 + (4.0 * sin(t * 2.0 + k)), 46, 120)
+			var cols := [Color(1.0, 0.82, 0.25), Color(0.4, 0.9, 0.5), Color(0.5, 0.65, 1.0)]
+			Icons.rr(self, r, Color(0.12, 0.16, 0.25), 8)
+			draw_rect(r, (cols[k] as Color).darkened(0.1), false, 2.0)
+			Icons.draw(self, ["coin", "signal", "garage"][k], r.position + Vector2(23, 34), 12.0, cols[k])
+			for j in 3:
+				draw_line(r.position + Vector2(8, 66 + j * 14), r.position + Vector2(38, 66 + j * 14), Color(1, 1, 1, 0.25), 3.0)
+		Icons.draw(self, "star", Vector2(446, 206), 20.0, Color(1.0, 0.82, 0.25))

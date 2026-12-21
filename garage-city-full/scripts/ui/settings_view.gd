@@ -1,0 +1,164 @@
+extends PanelContainer
+## Settings panel (language, sound effects, music + tune, touch options). Used by the menu and the pause screen.
+
+const Ui = preload("res://scripts/ui/ui.gd")
+const Tr = preload("res://scripts/systems/i18n.gd")
+const Save = preload("res://scripts/systems/save.gd")
+const Snd = preload("res://scripts/systems/snd.gd")
+
+signal closed
+signal language_changed
+
+var _reset_armed := false
+
+
+func _ready() -> void:
+	theme = Ui.theme()
+	custom_minimum_size = Vector2(760, 0)
+	_build()
+
+
+func _build() -> void:
+	for ch in get_children():
+		ch.queue_free()
+	_reset_armed = false
+	var m := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + side, 16)
+	add_child(m)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 5)
+	m.add_child(v)
+	v.add_child(Ui.label(Tr.t("set.title"), 34, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
+
+	# language
+	var row := _row(v, Tr.t("set.language"))
+	var cur: String = Save.get_setting("lang")
+	var b_en := _choice("English", cur == "en", Callable(self, "_set_lang").bind("en"))
+	var b_ar := _choice("العربية", cur == "ar", Callable(self, "_set_lang").bind("ar"))
+	b_ar.add_theme_font_override("font", Tr.font_ar())
+	row.add_child(b_en)
+	row.add_child(b_ar)
+
+	# sound effects
+	_toggle_with_slider(v, Tr.t("set.sfx"), "sfx_on", "sfx_vol", true)
+	# music
+	_toggle_with_slider(v, Tr.t("set.music"), "music_on", "music_vol", false)
+	# tune
+	var trow := _row(v, Tr.t("set.tune"))
+	var track: int = int(Save.get_setting("music_track"))
+	for i in 3:
+		trow.add_child(_choice(Tr.t("set.tune.%d" % i), track == i, Callable(self, "_set_track").bind(i)))
+
+	# switches (two per line to keep the panel short)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.layout_direction = Control.LAYOUT_DIRECTION_RTL if Tr.is_ar() else Control.LAYOUT_DIRECTION_LTR
+	v.add_child(grid)
+	_pair(grid, Tr.t("set.finger"), "finger_offset")
+	_pair(grid, Tr.t("set.fx"), "fx")
+	_pair(grid, Tr.t("set.symbols"), "symbols")
+	_pair(grid, Tr.t("set.vibrate"), "vibrate")
+	_pair(grid, Tr.t("set.fps"), "show_fps")
+	var hint := Ui.label(Tr.t("set.finger_hint"), 14, Ui.C_DIM)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size = Vector2(700, 0)
+	v.add_child(hint)
+
+	var bottom := HBoxContainer.new()
+	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
+	bottom.add_theme_constant_override("separation", 14)
+	var reset := Ui.button(Tr.t("set.reset"), Vector2(220, 48))
+	reset.pressed.connect(_on_reset.bind(reset))
+	bottom.add_child(reset)
+	var close := Ui.button(Tr.t("set.close"), Vector2(180, 48), Ui.C_GOOD)
+	close.pressed.connect(func(): Snd.sfx("click"); closed.emit())
+	bottom.add_child(close)
+	v.add_child(bottom)
+
+
+func _row(parent: Control, title: String) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var l := Ui.label(title, 20, Ui.C_TEXT)
+	l.custom_minimum_size = Vector2(230, 0)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	h.add_child(l)
+	parent.add_child(h)
+	return h
+
+
+func _pair(grid: GridContainer, title: String, key: String) -> void:
+	var l := Ui.label(title, 17, Ui.C_TEXT)
+	l.custom_minimum_size = Vector2(170, 0)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	grid.add_child(l)
+	var b := _onoff(key)
+	b.custom_minimum_size = Vector2(110, 42)
+	grid.add_child(b)
+
+
+func _choice(text: String, selected: bool, cb: Callable) -> Button:
+	var b := Ui.button(text, Vector2(150, 42), Ui.C_ACCENT if selected else Color(0, 0, 0, 0))
+	b.toggle_mode = true
+	b.set_pressed_no_signal(selected)
+	b.pressed.connect(cb)
+	return b
+
+
+func _onoff(key: String) -> Button:
+	var on: bool = Save.get_setting(key)
+	var b := Ui.button(Tr.t("set.on") if on else Tr.t("set.off"), Vector2(150, 42), Ui.C_GOOD if on else Ui.C_BAD)
+	b.pressed.connect(func():
+		Save.set_setting(key, not bool(Save.get_setting(key)))
+		Snd.apply()
+		Snd.sfx("click")
+		_build())
+	return b
+
+
+func _toggle_with_slider(parent: Control, title: String, on_key: String, vol_key: String, is_sfx: bool) -> void:
+	var row := _row(parent, title)
+	row.add_child(_onoff(on_key))
+	var sl := HSlider.new()
+	sl.min_value = 0.0
+	sl.max_value = 1.0
+	sl.step = 0.05
+	sl.value = float(Save.get_setting(vol_key))
+	sl.custom_minimum_size = Vector2(280, 40)
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.value_changed.connect(func(val: float):
+		Save.set_setting(vol_key, val)
+		Snd.apply())
+	if is_sfx:
+		sl.drag_ended.connect(func(_c: bool): Snd.sfx("ding"))
+	row.add_child(sl)
+
+
+func _set_lang(code: String) -> void:
+	Save.set_setting("lang", code)
+	Ui.refresh_font()
+	Snd.sfx("click")
+	language_changed.emit()
+	_build()
+
+
+func _set_track(i: int) -> void:
+	Save.set_setting("music_track", i)
+	Save.set_setting("music_on", true)
+	Snd.apply()
+	_build()
+
+
+func _on_reset(btn: Button) -> void:
+	if _reset_armed:
+		Save.reset_progress()
+		Snd.sfx("click")
+		btn.text = Tr.t("set.reset_done")
+		_reset_armed = false
+		return
+	_reset_armed = true
+	btn.text = Tr.t("set.reset_sure")

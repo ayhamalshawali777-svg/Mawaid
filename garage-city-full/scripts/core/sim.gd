@@ -1,0 +1,1468 @@
+extends RefCounted
+## Core simulation: grid, roads, cars, garages, accidents, win/lose rules.
+## No rendering or input in here, so it can be driven headless by the test bot.
+
+const D = preload("res://scripts/core/data.gd")
+const COLS := D.COLS
+const ROWS := D.ROWS
+const CELL := D.CELL
+const NCELLS := D.COLS * D.ROWS
+const DX := [1, -1, 0, 0]   # direction index: 0=E 1=W 2=S 3=N  (opposite = d ^ 1, axis = d >> 1)
+const DY := [0, 0, 1, -1]
+const LANE := 6.0
+const BIG := 1 << 28
+
+signal popup(pos: Vector2, text: String, color: Color)
+signal sfx(sfx_name: String)
+signal toast(text: String)
+signal crashed(pos: Vector2)
+signal ended(win: bool)
+
+
+class Req:
+	var type := 0
+	var em := false
+	var vip := false
+	var then := -1      # second service type for combo requests (-1 = none)
+	var p := 52.0
+	var pm := 52.0
+	var born := 0.0
+
+
+class Building:
+	var kind := "house"
+	var x := 0
+	var y := 0
+	var w := 1
+	var h := 1
+	var type := 0
+	var bays := 1
+	var lot := 2
+	var turbo := 0
+	var removed := false
+	var active: Array = []
+	var parked: Array = []
+	var incoming := 0
+	var pending: Array = []
+	var out: Array = []      # finished first-stage combo cars waiting for a free door
+	var spawn_t := 4.0
+	var disp_t := 0.0
+	var doors := PackedInt32Array()
+	var door_ver := -1
+	var flash := 0.0
+	func used() -> int:
+		return active.size() + parked.size()
+	func cap() -> int:
+		return bays + lot
+
+
+class Car:
+	var id := 0
+	var type := 0
+	var em := false
+	var vip := false
+	var then := -1
+	var stage2 := false
+	var cur := 0
+	var nxt := -1
+	var dir := 0
+	var ndir := 0
+	var t := 0.0
+	var released := false
+	var path: Array = []
+	var garage: Building = null
+	var p := 52.0
+	var pm := 52.0
+	var born := 0.0
+	var wait := 0.0
+	var ver := -1
+	var crash_until := -1.0
+	var pos := Vector2.ZERO
+	var angle := 0.0
+	var off_from := Vector2.ZERO
+	var off_to := Vector2.ZERO
+	var ang_from := 0.0
+	var ang_to := 0.0
+	var cd := 0.0
+
+
+var st: Dictionary = {}
+var terrain := PackedByteArray()   # 0 land, 1 water, 2 rock
+var road := PackedByteArray()      # 0 none, 1 street, 2 avenue
+var ctrl := PackedByteArray()      # 0 none, 1 signal, 2 roundabout, 3 bridge
+var bld := PackedInt32Array()
+var blocked := PackedFloat32Array()
+var oneway := PackedByteArray()    # 0 none, 1+dir = cars may only travel in dir
+var fixed := PackedByteArray()     # 1 = pre-built by the level, cannot be erased
+var slot_car: Array = []
+var buildings: Array = []
+var cars: Array = []
+var rng := RandomNumberGenerator.new()
+
+var time := 0.0
+var money := 0
+var served := 0
+var accidents := 0
+var angry := 0
+var wait_sum := 0.0
+var over := false
+var win := false
+var lose_reason := ""
+var net_ver := 0
+var tools: Array = []
+var types: Array = []
+var weather := "clear"
+var speed_mul := 1.0
+var crash_mul := 1.0
+var _next_id := 1
+var _grow_t := 0.0
+var _event_t := 40.0
+var _house_count := 0
+var req_count := 0
+var vip_served := 0
+var combo_served := 0
+var blackout_until := -1.0         # signals are dark until this time
+var festival_until := -1.0         # demand spike until this time
+var perk_pay := 1.0
+var perk_patience := 1.0
+var perk_speed := 1.0
+var perk_crash := 1.0
+var perk_calm := 1.0
+var perk_green := 0.0
+var free_signals := 0
+var shields := 0                   # crashes absorbed by Insurance
+var perks_taken: Array = []
+var perk_choices: Array = []       # non-empty = the player should pick one
+var _perk_t := 0.0
+var _perk_n := 0
+
+var _dist := PackedInt32Array()
+var _prev := PackedInt32Array()
+var _hk := PackedInt32Array()
+var _hv := PackedInt32Array()
+var _hn := 0
+var _pk := 0
+var _pv := 0
+var last_cost := 0
+
+
+# ---------------------------------------------------------------- setup
+func setup(stage: Dictionary, seed_val: int = 7) -> void:
+	st = stage
+	rng.seed = seed_val
+	terrain.resize(NCELLS)
+	terrain.fill(0)
+	road.resize(NCELLS)
+	road.fill(0)
+	ctrl.resize(NCELLS)
+	ctrl.fill(0)
+	bld.resize(NCELLS)
+	bld.fill(-1)
+	blocked.resize(NCELLS)
+	blocked.fill(0.0)
+	oneway.resize(NCELLS)
+	oneway.fill(0)
+	fixed.resize(NCELLS)
+	fixed.fill(0)
+	slot_car.resize(NCELLS * 4)
+	slot_car.fill(null)
+	_dist.resize(NCELLS * 4)
+	_prev.resize(NCELLS * 4)
+	_hk.resize(256)
+	_hv.resize(256)
+	for w in st["water"]:
+		for yy in range(w[1], w[1] + w[3]):
+			for xx in range(w[0], w[0] + w[2]):
+				terrain[yy * COLS + xx] = 1
+	for r in st["rocks"]:
+		terrain[r[1] * COLS + r[0]] = 2
+	for r in st.get("roads", []):
+		road[r[1] * COLS + r[0]] = r[2]
+		fixed[r[1] * COLS + r[0]] = 1
+	for r in st.get("oneways", []):
+		oneway[r[1] * COLS + r[0]] = 1 + int(r[2])
+	for r in st.get("bridges", []):
+		road[r[1] * COLS + r[0]] = 1
+		ctrl[r[1] * COLS + r[0]] = 3
+		fixed[r[1] * COLS + r[0]] = 1
+	money = st["money"]
+	tools = st["tools"]
+	types = st["types"]
+	weather = st["weather"]
+	match weather:
+		"rain":
+			speed_mul = 0.82
+			crash_mul = 1.3
+		"night":
+			speed_mul = 0.95
+			crash_mul = 1.25
+		"fog":
+			speed_mul = 0.9
+			crash_mul = 1.25
+		"nightfog":
+			speed_mul = 0.88
+			crash_mul = 1.4
+		"snow":
+			speed_mul = 0.85
+			crash_mul = 1.35
+		"storm":
+			speed_mul = 0.8
+			crash_mul = 1.5
+		"sand":
+			speed_mul = 0.9
+			crash_mul = 1.3
+		_:
+			speed_mul = 1.0
+			crash_mul = 1.0
+	for g in st["garages"]:
+		var gb := _add_garage(g[0], g[1], g[2])
+		if g.size() > 3:
+			gb.bays = g[3]
+	for h in st["houses"]:
+		_add_house(h[0], h[1])
+	_grow_t = float(st["grow"]["first"])
+	_event_t = 45.0
+	_perk_t = _perk_gap()
+
+
+func _add_garage(type: int, x: int, y: int) -> Building:
+	var b := Building.new()
+	b.kind = "garage"
+	b.type = type
+	b.x = x
+	b.y = y
+	b.w = 2
+	b.h = 2
+	buildings.append(b)
+	var bi := buildings.size() - 1
+	for yy in range(y, y + 2):
+		for xx in range(x, x + 2):
+			bld[yy * COLS + xx] = bi
+	net_ver += 1
+	return b
+
+
+func _add_house(x: int, y: int) -> Building:
+	var b := Building.new()
+	b.kind = "house"
+	b.x = x
+	b.y = y
+	b.spawn_t = rng.randf_range(3.0, 8.0)
+	buildings.append(b)
+	bld[y * COLS + x] = buildings.size() - 1
+	_house_count += 1
+	net_ver += 1
+	return b
+
+
+# ---------------------------------------------------------------- helpers
+func idx(x: int, y: int) -> int:
+	return y * COLS + x
+
+
+func inb(x: int, y: int) -> bool:
+	return x >= 0 and x < COLS and y >= 0 and y < ROWS
+
+
+func cell_x(i: int) -> int:
+	return i % COLS
+
+
+@warning_ignore("integer_division")
+func cell_y(i: int) -> int:
+	return i / COLS
+
+
+func center(i: int) -> Vector2:
+	return Vector2((cell_x(i) + 0.5) * CELL, (cell_y(i) + 0.5) * CELL)
+
+
+func dir_vec(d: int) -> Vector2:
+	return Vector2(DX[d], DY[d])
+
+
+func lane_off(d: int) -> Vector2:
+	var v := dir_vec(d)
+	return Vector2(-v.y, v.x) * LANE
+
+
+func nbr_count(i: int) -> int:
+	var c := 0
+	var x := cell_x(i)
+	var y := cell_y(i)
+	for d in 4:
+		var nx: int = x + DX[d]
+		var ny: int = y + DY[d]
+		if nx >= 0 and nx < COLS and ny >= 0 and ny < ROWS and road[ny * COLS + nx] > 0:
+			c += 1
+	return c
+
+
+func is_junction(i: int) -> bool:
+	return road[i] > 0 and ctrl[i] != 3 and nbr_count(i) >= 3
+
+
+func dir_between(a: int, b: int) -> int:
+	var ax := cell_x(a)
+	var ay := cell_y(a)
+	var bx := cell_x(b)
+	var by := cell_y(b)
+	if by == ay and bx == ax + 1:
+		return 0
+	if by == ay and bx == ax - 1:
+		return 1
+	if bx == ax and by == ay + 1:
+		return 2
+	if bx == ax and by == ay - 1:
+		return 3
+	return -1
+
+
+func hour() -> float:
+	var day: float = float(st["duration"]) if st["duration"] > 0 else 320.0
+	return 6.0 + 16.0 * (fposmod(time, day) / day)
+
+
+func rush_mult() -> float:
+	if not st["rush"]:
+		return 1.0
+	var h := hour()
+	var a := exp(-pow((h - 8.5) / 1.1, 2.0))
+	var b := exp(-pow((h - 17.5) / 1.3, 2.0))
+	return 1.0 + 0.5 * maxf(a, b)
+
+
+func ramp() -> float:
+	var day: float = float(st["duration"]) if st["duration"] > 0 else 600.0
+	return 1.0 + 0.4 * minf(time / day, 1.6)
+
+
+func is_blackout() -> bool:
+	return time < blackout_until
+
+
+func is_festival() -> bool:
+	return time < festival_until
+
+
+func signal_state(i: int) -> int:
+	# 0 = horizontal green, 1 = vertical green, 2 = all red
+	var ph := fposmod(time + float(i % 13) * 0.7, 9.0 + perk_green * 2.0)
+	if ph < 4.0 + perk_green:
+		return 0
+	if ph >= 4.5 + perk_green and ph < 8.5 + perk_green * 2.0:
+		return 1
+	return 2
+
+
+## Does the signal at this cell currently control traffic? (False during a power cut.)
+func signal_live(i: int) -> bool:
+	return ctrl[i] == 1 and time >= blackout_until
+
+
+func green(i: int, axis: int) -> bool:
+	return signal_state(i) == axis
+
+
+func avg_wait() -> float:
+	return wait_sum / float(served) if served > 0 else 0.0
+
+
+func stars() -> int:
+	if not win:
+		return 0
+	var s := 1
+	if accidents == 0 and angry <= 2:
+		s = 2
+		if avg_wait() <= float(st["star_wait"]):
+			s = 3
+	return s
+
+
+func garage_at_cell(x: int, y: int) -> Building:
+	if not inb(x, y):
+		return null
+	var bi := bld[idx(x, y)]
+	if bi < 0:
+		return null
+	var b: Building = buildings[bi]
+	return b if b.kind == "garage" and not b.removed else null
+
+
+func house_count() -> int:
+	return _house_count
+
+
+# ---------------------------------------------------------------- building actions
+## Returns "" on success, "skip" for a silent no-op, otherwise an error message.
+func build(tool: String, x: int, y: int) -> String:
+	if over or not inb(x, y):
+		return "skip"
+	match tool:
+		"road":
+			return _place_road(x, y, 1)
+		"avenue":
+			return _place_road(x, y, 2)
+		"signal":
+			return _place_ctrl(x, y, 1)
+		"round":
+			return _place_ctrl(x, y, 2)
+		"bridge":
+			return _place_bridge(x, y)
+		"erase":
+			return _erase(x, y)
+		"oneway":
+			return set_oneway(x, y, -1)
+		"bay":
+			return _upgrade(x, y, true)
+		"turbo":
+			return _upgrade(x, y, false)
+	if tool.begins_with("g"):
+		return _place_garage(int(tool.substr(1)), x, y)
+	return "skip"
+
+
+func _place_road(x: int, y: int, k: int) -> String:
+	var i := idx(x, y)
+	if bld[i] >= 0:
+		return "skip"
+	if terrain[i] == 2:
+		return "err.rock"
+	if terrain[i] == 1 and ctrl[i] != 3:
+		return "err.water"
+	if road[i] == k or ctrl[i] == 3:
+		return "skip"
+	if road[i] > 0 and k < road[i]:
+		return "skip"
+	var cost: int = D.TOOL_INFO["avenue"]["cost"] - 2 if road[i] > 0 else D.TOOL_INFO["road"]["cost"] if k == 1 else D.TOOL_INFO["avenue"]["cost"]
+	if money < cost:
+		return "err.money"
+	money -= cost
+	road[i] = k
+	net_ver += 1
+	return ""
+
+
+func _place_ctrl(x: int, y: int, c: int) -> String:
+	var i := idx(x, y)
+	if road[i] == 0:
+		return "err.junction_road"
+	if ctrl[i] == 3:
+		return "err.not_bridge"
+	if ctrl[i] == c:
+		return "skip"
+	if nbr_count(i) < 3:
+		return "err.junction_3"
+	var cost: int = D.TOOL_INFO["signal"]["cost"] if c == 1 else D.TOOL_INFO["round"]["cost"]
+	var free := c == 1 and free_signals > 0
+	if free:
+		cost = 0
+	var refund := 0
+	if ctrl[i] == 1:
+		refund = int(D.TOOL_INFO["signal"]["cost"] / 2)
+	elif ctrl[i] == 2:
+		refund = int(D.TOOL_INFO["round"]["cost"] / 2)
+	if money + refund < cost:
+		return "err.money"
+	if free:
+		free_signals -= 1
+	money += refund - cost
+	ctrl[i] = c
+	net_ver += 1
+	sfx.emit("place")
+	return ""
+
+
+func _place_bridge(x: int, y: int) -> String:
+	var i := idx(x, y)
+	if bld[i] >= 0:
+		return "skip"
+	if terrain[i] == 2:
+		return "err.rock"
+	if road[i] == 0 and terrain[i] == 0:
+		return "err.bridge_where"
+	if ctrl[i] == 3:
+		return "skip"
+	if road[i] > 0:
+		var n := nbr_count(i)
+		var hz := 0
+		var vt := 0
+		for d in 4:
+			var nx: int = x + DX[d]
+			var ny: int = y + DY[d]
+			if inb(nx, ny) and road[idx(nx, ny)] > 0:
+				if d < 2:
+					hz += 1
+				else:
+					vt += 1
+		if n <= 1 or (n == 2 and hz == 1 and vt == 1):
+			return "err.bridge_shape"
+	var cost: int = D.TOOL_INFO["bridge"]["cost"]
+	var refund := 0
+	if ctrl[i] == 1:
+		refund = int(D.TOOL_INFO["signal"]["cost"] / 2)
+	elif ctrl[i] == 2:
+		refund = int(D.TOOL_INFO["round"]["cost"] / 2)
+	if money + refund < cost:
+		return "err.money"
+	money += refund - cost
+	if road[i] == 0:
+		road[i] = 1
+	ctrl[i] = 3
+	net_ver += 1
+	sfx.emit("place")
+	return ""
+
+
+func _erase(x: int, y: int) -> String:
+	var i := idx(x, y)
+	var bi := bld[i]
+	if bi >= 0:
+		var b: Building = buildings[bi]
+		if b.kind != "garage":
+			return "err.house"
+		if b.used() + b.incoming > 0:
+			return "err.busy"
+		var worth: int = int(D.TYPES[b.type]["cost"]) + (b.bays - 1) * 60 + b.turbo * 70
+		money += int(worth / 2)
+		b.removed = true
+		for yy in range(b.y, b.y + b.h):
+			for xx in range(b.x, b.x + b.w):
+				bld[yy * COLS + xx] = -1
+		net_ver += 1
+		sfx.emit("place")
+		return ""
+	if road[i] == 0:
+		return "skip"
+	if fixed[i] == 1:
+		return "err.fixed"
+	var refund: int = 1 if road[i] == 1 else 2
+	if ctrl[i] == 1:
+		refund += int(D.TOOL_INFO["signal"]["cost"] / 2)
+	elif ctrl[i] == 2:
+		refund += int(D.TOOL_INFO["round"]["cost"] / 2)
+	elif ctrl[i] == 3:
+		refund += int(D.TOOL_INFO["bridge"]["cost"] / 2)
+	money += refund
+	for d in 4:
+		var c = slot_car[i * 4 + d]
+		if c != null:
+			_remove_car(c)
+	road[i] = 0
+	ctrl[i] = 0
+	oneway[i] = 0
+	net_ver += 1
+	return ""
+
+
+## Paint a one-way arrow on an existing road cell (dir 0..3), or clear it with dir < 0.
+func set_oneway(x: int, y: int, dir: int) -> String:
+	if not inb(x, y):
+		return "skip"
+	var i := idx(x, y)
+	if road[i] == 0 or ctrl[i] == 3:
+		return "skip"
+	if fixed[i] == 1:
+		return "err.fixed"
+	var v := 0 if dir < 0 else 1 + dir
+	if oneway[i] == v:
+		return "skip"
+	if v > 0 and money < 1:
+		return "err.money"
+	if v > 0:
+		money -= 1
+	oneway[i] = v
+	net_ver += 1
+	return ""
+
+
+func _upgrade(x: int, y: int, is_bay: bool) -> String:
+	var b := garage_at_cell(x, y)
+	if b == null:
+		return "err.tap_garage"
+	if is_bay:
+		if b.bays >= D.MAX_BAYS:
+			return "err.max_bays"
+		var cost: int = D.BAY_COST[b.bays - 1]
+		if money < cost:
+			return "err.money"
+		money -= cost
+		b.bays += 1
+	else:
+		if b.turbo >= D.MAX_TURBO:
+			return "err.max_turbo"
+		var cost2: int = D.TURBO_COST[b.turbo]
+		if money < cost2:
+			return "err.money"
+		money -= cost2
+		b.turbo += 1
+	b.flash = 1.0
+	sfx.emit("place")
+	return ""
+
+
+func can_place_garage(x: int, y: int) -> bool:
+	if x < 0 or y < 0 or x + 1 >= COLS or y + 1 >= ROWS:
+		return false
+	for yy in range(y, y + 2):
+		for xx in range(x, x + 2):
+			var i := idx(xx, yy)
+			if terrain[i] != 0 or road[i] != 0 or bld[i] >= 0:
+				return false
+	return true
+
+
+func _place_garage(type: int, x: int, y: int) -> String:
+	if not can_place_garage(x, y):
+		return "err.space"
+	var cost: int = D.TYPES[type]["cost"]
+	if money < cost:
+		return "err.money"
+	money -= cost
+	_add_garage(type, x, y)
+	sfx.emit("place")
+	popup.emit(Vector2((x + 1) * CELL, (y + 1) * CELL), "pop.newgarage", Color(1, 1, 1))
+	return ""
+
+
+# ---------------------------------------------------------------- doors / targets
+func doors_of(b: Building) -> PackedInt32Array:
+	if b.door_ver == net_ver:
+		return b.doors
+	var list := PackedInt32Array()
+	for yy in range(b.y, b.y + b.h):
+		for xx in range(b.x, b.x + b.w):
+			for d in 4:
+				var nx: int = xx + DX[d]
+				var ny: int = yy + DY[d]
+				if not inb(nx, ny):
+					continue
+				if nx >= b.x and nx < b.x + b.w and ny >= b.y and ny < b.y + b.h:
+					continue
+				var ni := idx(nx, ny)
+				if road[ni] > 0 and ctrl[ni] != 3 and not list.has(ni):
+					list.append(ni)
+	b.doors = list
+	b.door_ver = net_ver
+	return list
+
+
+func _garage_targets(type: int, strict: bool) -> Dictionary:
+	var t := {}
+	for b in buildings:
+		if b.removed or b.kind != "garage" or b.type != type:
+			continue
+		if strict:
+			if b.used() >= b.cap():
+				continue
+		elif b.used() + b.incoming >= b.cap() + 2:
+			continue
+		for dc in doors_of(b):
+			if t.has(dc):
+				t[dc].append(b)
+			else:
+				t[dc] = [b]
+	return t
+
+
+func _pick_garage(list: Array) -> Building:
+	var best: Building = list[0]
+	for g in list:
+		if g.used() + g.incoming < best.used() + best.incoming:
+			best = g
+	return best
+
+
+# ---------------------------------------------------------------- pathfinding
+func _hpush(k: int, v: int) -> void:
+	if _hn >= _hk.size():
+		_hk.resize(_hn * 2)
+		_hv.resize(_hn * 2)
+	var i := _hn
+	_hn += 1
+	while i > 0:
+		var p := (i - 1) >> 1
+		if _hk[p] <= k:
+			break
+		_hk[i] = _hk[p]
+		_hv[i] = _hv[p]
+		i = p
+	_hk[i] = k
+	_hv[i] = v
+
+
+func _hpop() -> void:
+	_pk = _hk[0]
+	_pv = _hv[0]
+	_hn -= 1
+	if _hn > 0:
+		var k := _hk[_hn]
+		var v := _hv[_hn]
+		var i := 0
+		while true:
+			var l := i * 2 + 1
+			if l >= _hn:
+				break
+			var r := l + 1
+			var m := l if (r >= _hn or _hk[l] <= _hk[r]) else r
+			if _hk[m] >= k:
+				break
+			_hk[i] = _hk[m]
+			_hv[i] = _hv[m]
+			i = m
+		_hk[i] = k
+		_hv[i] = v
+
+
+## starts: Array of states (cell*4 + incoming dir). targets: Dictionary cell -> garages.
+## Returns Array of cells to drive through (excluding the start cell), or null.
+func find_path(starts: Array, targets: Dictionary):
+	for s in starts:
+		if targets.has(s >> 2):
+			last_cost = 0
+			return []
+	_dist.fill(BIG)
+	_prev.fill(-1)
+	_hn = 0
+	for s in starts:
+		_dist[s] = 0
+		_hpush(0, s)
+	while _hn > 0:
+		_hpop()
+		var cost := _pk
+		var s := _pv
+		if cost > _dist[s]:
+			continue
+		var cell := s >> 2
+		var d := s & 3
+		if targets.has(cell):
+			var out: Array = []
+			var cur := s
+			while _prev[cur] != -1:
+				out.append(cur >> 2)
+				cur = _prev[cur]
+			out.reverse()
+			last_cost = cost
+			return out
+		var dead := nbr_count(cell) <= 1
+		var cx := cell_x(cell)
+		var cy := cell_y(cell)
+		var is_bridge := ctrl[cell] == 3
+		var ow := int(oneway[cell]) - 1
+		for nd in 4:
+			if nd == (d ^ 1) and not dead:
+				continue
+			if is_bridge and nd != d:
+				continue
+			if ow >= 0 and nd != ow:
+				continue
+			var nx: int = cx + DX[nd]
+			var ny: int = cy + DY[nd]
+			if nx < 0 or nx >= COLS or ny < 0 or ny >= ROWS:
+				continue
+			var ni := ny * COLS + nx
+			if road[ni] == 0 or blocked[ni] > time:
+				continue
+			if oneway[ni] > 0 and nd != int(oneway[ni]) - 1:
+				continue
+			var step := 10 if road[ni] == 1 else 6
+			if oneway[ni] > 0:
+				step -= 2
+			var ct := ctrl[ni]
+			if ct == 1:
+				step += 3 if time < blackout_until else 9
+			elif ct == 2:
+				step += 4
+			elif ct == 3:
+				step += 3
+			elif nbr_count(ni) >= 3:
+				step += 2
+			var base := ni * 4
+			for q in 4:
+				if slot_car[base + q] != null:
+					step += 4
+			var ns := base + nd
+			var nc := cost + step
+			if nc < _dist[ns]:
+				_dist[ns] = nc
+				_prev[ns] = s
+				_hpush(nc, ns)
+	return null
+
+
+# ---------------------------------------------------------------- update
+func update(dt: float) -> void:
+	if over:
+		return
+	time += dt
+	_update_events(dt)
+	_update_perks(dt)
+	_update_growth(dt)
+	_update_houses(dt)
+	_update_cars(dt)
+	_update_crashes()
+	_update_garages(dt)
+	_check_end()
+
+
+func _update_events(dt: float) -> void:
+	if not st["events"]:
+		return
+	_event_t -= dt
+	if _event_t > 0.0:
+		return
+	_event_t = rng.randf_range(38.0, 60.0)
+	var kinds: Array = ["works"]
+	if st.get("power_cut", false):
+		kinds.append("power")
+		kinds.append("power")
+	if st.get("festival", false):
+		kinds.append("festival")
+		kinds.append("festival")
+	var kind: String = kinds[rng.randi() % kinds.size()]
+	if kind == "power":
+		blackout_until = time + 16.0
+		toast.emit("toast.blackout")
+		popup.emit(Vector2(COLS * CELL * 0.5, 40.0), "pop.blackout", Color(1.0, 0.85, 0.3))
+		sfx.emit("angry")
+		return
+	if kind == "festival":
+		festival_until = time + 26.0
+		toast.emit("toast.festival")
+		popup.emit(Vector2(COLS * CELL * 0.5, 40.0), "pop.festival", Color(1.0, 0.5, 0.9))
+		return
+	var cands: Array = []
+	for i in NCELLS:
+		if road[i] > 0 and ctrl[i] == 0 and nbr_count(i) == 2:
+			cands.append(i)
+	if cands.is_empty():
+		return
+	var pick: int = cands[rng.randi() % cands.size()]
+	blocked[pick] = time + 22.0
+	net_ver += 1
+	toast.emit("toast.roadworks")
+	popup.emit(center(pick), "pop.roadworks", Color(1.0, 0.8, 0.2))
+
+
+# ---------------------------------------------------------------- perks (roguelite cards)
+func _perk_gap() -> float:
+	var day: float = float(st["duration"]) if st["duration"] > 0 else 0.0
+	return day * 0.22 if day > 0.0 else 85.0
+
+
+func _update_perks(dt: float) -> void:
+	if not st.get("perks", false) or not perk_choices.is_empty():
+		return
+	_perk_t -= dt
+	if _perk_t > 0.0:
+		return
+	_perk_t = _perk_gap()
+	_perk_n += 1
+	var pool: Array = D.PERKS.keys()
+	var choices: Array = []
+	while choices.size() < 3 and not pool.is_empty():
+		var k: String = pool[rng.randi() % pool.size()]
+		pool.erase(k)
+		if k == "pardon" and angry < 2:
+			continue
+		if k == "lot" and perks_taken.count("lot") >= 2:
+			continue
+		choices.append(k)
+	perk_choices = choices
+
+
+func apply_perk(id: String) -> void:
+	perk_choices = []
+	if not D.PERKS.has(id):
+		return
+	perks_taken.append(id)
+	match id:
+		"patience":
+			perk_patience *= 1.2
+		"wallet":
+			perk_pay *= 1.25
+		"hands":
+			perk_speed *= 1.2
+		"safety":
+			perk_crash *= 0.7
+		"cash":
+			money += 180
+		"signals":
+			free_signals += 3
+		"green":
+			perk_green += 1.0
+			net_ver += 0
+		"lot":
+			for b in buildings:
+				if not b.removed and b.kind == "garage":
+					b.lot += 1
+		"calm":
+			perk_calm *= 1.15
+		"insurance":
+			shields += 2
+		"pardon":
+			angry = maxi(0, angry - 2)
+	sfx.emit("place")
+
+
+func _update_growth(dt: float) -> void:
+	_grow_t -= dt
+	if _grow_t > 0.0:
+		return
+	_grow_t = float(st["grow"]["every"]) * rng.randf_range(0.85, 1.15)
+	if _house_count >= int(st["grow"]["max"]) + 3:
+		return
+	for _try in 80:
+		var x := rng.randi_range(1, COLS - 2)
+		var y := rng.randi_range(1, ROWS - 2)
+		var i := idx(x, y)
+		if terrain[i] != 0 or road[i] != 0 or bld[i] >= 0:
+			continue
+		var ok := true
+		for yy in range(maxi(0, y - 2), mini(ROWS, y + 3)):
+			for xx in range(maxi(0, x - 2), mini(COLS, x + 3)):
+				if bld[idx(xx, yy)] >= 0:
+					ok = false
+		if not ok:
+			continue
+		_add_house(x, y)
+		toast.emit("toast.newhouse")
+		popup.emit(center(i), "pop.newhouse", Color(1, 1, 1))
+		sfx.emit("place")
+		return
+
+
+func _update_houses(dt: float) -> void:
+	var rm := rush_mult()
+	var rp := ramp()
+	for b in buildings:
+		if b.removed or b.kind != "house":
+			continue
+		b.spawn_t -= dt
+		if b.spawn_t <= 0.0:
+			var fm := 1.7 if time < festival_until else 1.0
+			b.spawn_t = float(st["spawn"]) * perk_calm * rng.randf_range(0.8, 1.25) / (rp * rm * fm)
+			_spawn_req(b)
+		var i := 0
+		while i < b.pending.size():
+			var r: Req = b.pending[i]
+			r.p -= dt
+			if r.p <= 0.0:
+				b.pending.remove_at(i)
+				_angry(center(idx(b.x, b.y)), 2 if (r.em or r.vip) else 1)
+			else:
+				i += 1
+		b.disp_t -= dt
+		if b.disp_t <= 0.0 and not b.pending.is_empty():
+			b.disp_t = 0.45
+			_try_dispatch(b)
+
+
+func _spawn_req(h: Building) -> void:
+	if h.pending.size() >= 8:
+		return
+	var have := {}
+	for b in buildings:
+		if not b.removed and b.kind == "garage":
+			have[b.type] = true
+	var total := 0.0
+	for t in types:
+		if have.has(t):
+			total += float(st["weights"][t])
+	if total <= 0.0:
+		return
+	var roll := rng.randf() * total
+	var chosen: int = types[0]
+	for t in types:
+		if not have.has(t):
+			continue
+		roll -= float(st["weights"][t])
+		if roll <= 0.0:
+			chosen = t
+			break
+	var r := Req.new()
+	r.type = chosen
+	r.em = chosen == D.T_ER
+	r.pm = 26.0 if r.em else 56.0
+	if not r.em:
+		var vc: float = float(st.get("vip", 0.0)) * (2.0 if time < festival_until else 1.0)
+		if vc > 0.0 and rng.randf() < vc:
+			r.vip = true
+			r.pm = 40.0
+		var cc: float = float(st.get("combo", 0.0))
+		if cc > 0.0 and not r.vip and rng.randf() < cc:
+			var opts: Array = []
+			for t in types:
+				if t != chosen and t != D.T_ER and have.has(t):
+					opts.append(t)
+			if not opts.is_empty():
+				r.then = opts[rng.randi() % opts.size()]
+				r.pm = 70.0
+	r.pm *= perk_patience
+	r.p = r.pm
+	r.born = time
+	h.pending.append(r)
+	req_count += 1
+
+
+func _angry(pos: Vector2, n: int) -> void:
+	angry += n
+	popup.emit(pos, "pop.angry" if n == 1 else "pop.missed", Color(1.0, 0.35, 0.3))
+	sfx.emit("angry")
+
+
+func _try_dispatch(h: Building) -> void:
+	var doors := doors_of(h)
+	if doors.is_empty():
+		return
+	var req: Req = h.pending[0]
+	for r in h.pending:
+		if r.em:
+			req = r
+			break
+	var targets := _garage_targets(req.type, false)
+	if targets.is_empty():
+		return
+	var best_path = null
+	var best_cost := BIG
+	var best_door := -1
+	for door in doors:
+		if blocked[door] > time:
+			continue
+		var res = find_path([door * 4, door * 4 + 1, door * 4 + 2, door * 4 + 3], targets)
+		if res != null and last_cost < best_cost:
+			best_cost = last_cost
+			best_path = res
+			best_door = door
+	if best_path == null:
+		return
+	var fd := 0
+	if best_path.is_empty():
+		for q in 4:
+			if slot_car[best_door * 4 + q] == null:
+				fd = q
+				break
+	else:
+		fd = dir_between(best_door, best_path[0])
+	if slot_car[best_door * 4 + fd] != null:
+		return
+	var c := Car.new()
+	c.id = _next_id
+	_next_id += 1
+	c.type = req.type
+	c.em = req.em
+	c.vip = req.vip
+	c.then = req.then
+	c.cur = best_door
+	c.dir = fd
+	c.ndir = fd
+	c.path = best_path
+	c.p = req.p
+	c.pm = req.pm
+	c.born = req.born
+	c.ver = net_ver
+	c.off_from = lane_off(fd)
+	c.off_to = c.off_from
+	c.ang_from = dir_vec(fd).angle()
+	c.ang_to = c.ang_from
+	c.pos = center(best_door) + c.off_to
+	c.angle = c.ang_to
+	var final_cell: int = best_door if best_path.is_empty() else best_path.back()
+	if targets.has(final_cell):
+		c.garage = _pick_garage(targets[final_cell])
+		c.garage.incoming += 1
+	slot_car[best_door * 4 + fd] = c
+	cars.append(c)
+	h.pending.erase(req)
+
+
+# ---------------------------------------------------------------- cars
+func _remove_car(c: Car) -> void:
+	if c.nxt >= 0:
+		var k: int = c.nxt * 4 + c.ndir
+		if slot_car[k] == c:
+			slot_car[k] = null
+	var k2: int = c.cur * 4 + c.dir
+	if slot_car[k2] == c:
+		slot_car[k2] = null
+	if c.garage != null:
+		c.garage.incoming -= 1
+		c.garage = null
+	cars.erase(c)
+
+
+func _update_cars(dt: float) -> void:
+	var gone: Array = []
+	for c in cars:
+		if _update_car(c, dt):
+			gone.append(c)
+	for c in gone:
+		_remove_car(c)
+
+
+func _update_car(c: Car, dt: float) -> bool:
+	if c.crash_until >= 0.0:
+		return time >= c.crash_until
+	c.p -= dt
+	c.cd -= dt
+	if c.p <= 0.0:
+		_angry(c.pos, 2 if (c.em or c.vip) else 1)
+		return true
+	if c.nxt >= 0:
+		var spd := 2.3 * speed_mul
+		if c.em:
+			spd *= 1.3
+		if road[c.cur] == 2 and road[c.nxt] == 2:
+			spd *= 1.6
+		if ctrl[c.cur] == 2 or ctrl[c.nxt] == 2:
+			spd *= 0.75
+		if oneway[c.cur] > 0 and oneway[c.nxt] > 0:
+			spd *= 1.25
+		if c.vip:
+			spd *= 1.1
+		c.t += dt * spd
+		if c.t >= 0.5 and not c.released:
+			var k: int = c.cur * 4 + c.dir
+			if slot_car[k] == c:
+				slot_car[k] = null
+			c.released = true
+		if c.t >= 1.0:
+			c.cur = c.nxt
+			c.dir = c.ndir
+			c.nxt = -1
+			c.t = 0.0
+			c.released = false
+			c.off_from = c.off_to
+			c.ang_from = c.ang_to
+		_update_car_pos(c)
+		if c.nxt >= 0:
+			return false
+	# at rest on c.cur
+	if c.path.is_empty():
+		if _try_enter_garage(c, dt):
+			return true
+		_update_car_pos(c)
+		return false
+	if c.ver != net_ver and c.cd <= 0.0:
+		c.cd = 0.6 + rng.randf() * 0.6
+		_repath(c, false)
+		if c.path.is_empty():
+			return false
+	var nxt: int = c.path[0]
+	var nd := dir_between(c.cur, nxt)
+	if nd < 0 or road[nxt] == 0:
+		if c.cd <= 0.0:
+			c.cd = 1.0
+			_repath(c, false)
+		return false
+	if _can_enter(c, nxt, nd):
+		c.path.pop_front()
+		c.nxt = nxt
+		c.ndir = nd
+		c.t = 0.0
+		c.released = false
+		c.wait = 0.0
+		c.off_from = c.off_to
+		c.off_to = lane_off(nd)
+		c.ang_from = c.ang_to
+		c.ang_to = c.ang_from + angle_difference(c.ang_from, dir_vec(nd).angle())
+		slot_car[nxt * 4 + nd] = c
+		_update_car_pos(c)
+	else:
+		c.wait += dt
+		if c.wait > 3.5 and c.cd <= 0.0:
+			c.cd = 2.5
+			_repath(c, false)
+	return false
+
+
+func _update_car_pos(c: Car) -> void:
+	var a := center(c.cur)
+	if c.nxt >= 0:
+		var b := center(c.nxt)
+		var tt := clampf(c.t, 0.0, 1.0)
+		c.pos = a.lerp(b, tt) + c.off_from.lerp(c.off_to, clampf(tt * 2.5, 0.0, 1.0))
+		c.angle = lerpf(c.ang_from, c.ang_to, clampf(tt * 3.0, 0.0, 1.0))
+	else:
+		c.pos = a + c.off_to
+		c.angle = c.ang_to
+
+
+func _can_enter(c: Car, ni: int, nd: int) -> bool:
+	if slot_car[ni * 4 + nd] != null:
+		return false
+	if blocked[ni] > time:
+		return false
+	var ct := ctrl[ni]
+	var axis := nd >> 1
+	if ct == 1 and time >= blackout_until:
+		if not c.em and not green(ni, axis):
+			return false
+		for od in 4:
+			if (od >> 1) != axis and slot_car[ni * 4 + od] != null:
+				return false
+	elif ct == 2:
+		var n := 0
+		for od in 4:
+			if slot_car[ni * 4 + od] != null:
+				n += 1
+		if n >= 3:
+			return false
+	elif (ct == 0 or ct == 1) and nbr_count(ni) >= 3:
+		# never drive into a junction that holds a wrecked car
+		for od in 4:
+			var o = slot_car[ni * 4 + od]
+			if o != null and o.crash_until >= 0.0:
+				return false
+	return true
+
+
+func _adjacent_to(cell: int, g: Building) -> bool:
+	return doors_of(g).has(cell)
+
+
+func _repath(c: Car, strict: bool) -> bool:
+	var targets := _garage_targets(c.type, strict)
+	if targets.is_empty():
+		return false
+	var res = find_path([c.cur * 4 + c.dir], targets)
+	if res == null:
+		if not strict:
+			c.path = []
+			if c.garage != null:
+				c.garage.incoming -= 1
+				c.garage = null
+			c.ver = net_ver
+		return false
+	c.path = res
+	c.ver = net_ver
+	var final_cell: int = c.cur if res.is_empty() else res.back()
+	var g := _pick_garage(targets[final_cell])
+	if g != c.garage:
+		if c.garage != null:
+			c.garage.incoming -= 1
+		c.garage = g
+		g.incoming += 1
+	return true
+
+
+func _try_enter_garage(c: Car, dt: float) -> bool:
+	var g := c.garage
+	if g == null or g.removed or not _adjacent_to(c.cur, g):
+		if c.cd <= 0.0:
+			c.cd = 1.0
+			_repath(c, false)
+		return false
+	if g.used() < g.cap():
+		var k: int = c.cur * 4 + c.dir
+		if slot_car[k] == c:
+			slot_car[k] = null
+		g.incoming -= 1
+		c.garage = null
+		var entry := {"t": 0.0, "tot": float(D.TYPES[g.type]["time"]), "born": c.born, "em": c.em,
+			"vip": c.vip, "then": c.then, "stage2": c.stage2}
+		if g.active.size() < g.bays:
+			g.active.append(entry)
+		else:
+			g.parked.append(entry)
+		g.flash = 0.6
+		sfx.emit("enter")
+		return true
+	c.wait += dt
+	if c.wait > 2.5:
+		c.wait = 0.0
+		_repath(c, true)
+	return false
+
+
+func _update_garages(dt: float) -> void:
+	for b in buildings:
+		if b.removed or b.kind != "garage":
+			continue
+		b.flash = maxf(0.0, b.flash - dt * 2.0)
+		var spd := (1.0 + 0.3 * float(b.turbo)) * perk_speed
+		if not b.out.is_empty():
+			_release_combo(b, dt)
+		var i := 0
+		while i < b.active.size():
+			var a: Dictionary = b.active[i]
+			a["t"] += dt * spd
+			if a["t"] >= a["tot"]:
+				b.active.remove_at(i)
+				_finish_service(b, a)
+			else:
+				i += 1
+		while b.active.size() < b.bays and not b.parked.is_empty():
+			b.active.append(b.parked.pop_front())
+
+
+func _finish_service(b: Building, a: Dictionary) -> void:
+	b.flash = 1.0
+	var pos := Vector2((b.x + 1) * CELL, b.y * CELL)
+	var base: int = D.TYPES[b.type]["pay"]
+	if int(a.get("then", -1)) >= 0 and not bool(a.get("stage2", false)):
+		# combo: first stop done, the car comes out again and heads for its second garage
+		var pay1 := int(round(base * perk_pay))
+		money += pay1
+		popup.emit(pos, "+$%d" % pay1, Color(0.55, 1.0, 0.6))
+		sfx.emit("ding")
+		b.out.append(a)
+		_release_combo(b)
+		return
+	var mult := 1.0
+	if bool(a.get("vip", false)):
+		mult = 3.0
+		vip_served += 1
+	if bool(a.get("stage2", false)):
+		mult = 1.6
+		combo_served += 1
+	var pay: int = int(round(base * mult * perk_pay))
+	money += pay
+	served += 1
+	wait_sum += time - float(a["born"])
+	popup.emit(pos, "+$%d" % pay, Color(1.0, 0.9, 0.35) if mult > 1.0 else Color(0.55, 1.0, 0.6))
+	sfx.emit("ding")
+
+
+## Put waiting combo cars back on the road (needs a free door slot).
+func _release_combo(b: Building, dt: float = 0.0) -> void:
+	var doors := doors_of(b)
+	var i := 0
+	while i < b.out.size():
+		var a: Dictionary = b.out[i]
+		var then: int = int(a["then"])
+		var targets := _garage_targets(then, false)
+		var done := false
+		if not targets.is_empty():
+			for door in doors:
+				if blocked[door] > time:
+					continue
+				var res_v = find_path([door * 4, door * 4 + 1, door * 4 + 2, door * 4 + 3], targets)
+				if res_v == null:
+					continue
+				var res: Array = res_v
+				var fd := 0
+				if res.is_empty():
+					fd = -1
+					for q in 4:
+						if slot_car[door * 4 + q] == null:
+							fd = q
+							break
+					if fd < 0:
+						continue
+				else:
+					fd = dir_between(door, res[0])
+				if slot_car[door * 4 + fd] != null:
+					continue
+				var c := Car.new()
+				c.id = _next_id
+				_next_id += 1
+				c.type = then
+				c.stage2 = true
+				c.then = -1
+				c.cur = door
+				c.dir = fd
+				c.ndir = fd
+				c.path = res
+				c.pm = 40.0 * perk_patience
+				c.p = c.pm
+				c.born = float(a["born"])
+				c.ver = net_ver
+				c.off_from = lane_off(fd)
+				c.off_to = c.off_from
+				c.ang_from = dir_vec(fd).angle()
+				c.ang_to = c.ang_from
+				c.pos = center(door) + c.off_to
+				c.angle = c.ang_to
+				var final_cell: int = door if res.is_empty() else res.back()
+				if targets.has(final_cell):
+					c.garage = _pick_garage(targets[final_cell])
+					c.garage.incoming += 1
+				slot_car[door * 4 + fd] = c
+				cars.append(c)
+				done = true
+				break
+		if done:
+			b.out.remove_at(i)
+		else:
+			a["wait"] = float(a.get("wait", 0.0)) + dt
+			if float(a["wait"]) > 30.0:
+				# nowhere to go: the driver gives up and leaves unhappy
+				b.out.remove_at(i)
+				_angry(Vector2((b.x + 1) * CELL, b.y * CELL), 1)
+			else:
+				i += 1
+
+
+func _update_crashes() -> void:
+	var buckets := {}
+	for c in cars:
+		if c.crash_until >= 0.0:
+			continue
+		var cx := clampi(int(c.pos.x / CELL), 0, COLS - 1)
+		var cy := clampi(int(c.pos.y / CELL), 0, ROWS - 1)
+		var ci := cy * COLS + cx
+		var cct := ctrl[ci]
+		if road[ci] == 0 or cct >= 2 or (cct == 1 and time >= blackout_until) or nbr_count(ci) < 3:
+			continue
+		if buckets.has(ci):
+			buckets[ci].append(c)
+		else:
+			buckets[ci] = [c]
+	var r := 9.0 * crash_mul * perk_crash
+	for ci in buckets:
+		var list: Array = buckets[ci]
+		if list.size() < 2:
+			continue
+		var ctr := center(ci)
+		for i in list.size():
+			for j in range(i + 1, list.size()):
+				var a: Car = list[i]
+				var b: Car = list[j]
+				if a.crash_until >= 0.0 or b.crash_until >= 0.0:
+					continue
+				var aa: int = (a.ndir if a.nxt >= 0 else a.dir) >> 1
+				var ba: int = (b.ndir if b.nxt >= 0 else b.dir) >> 1
+				if aa == ba:
+					continue
+				if a.pos.distance_to(ctr) < r and b.pos.distance_to(ctr) < r:
+					_crash(a, b)
+
+
+func _crash(a: Car, b: Car) -> void:
+	a.crash_until = time + 7.5
+	b.crash_until = time + 7.5
+	var mid := (a.pos + b.pos) * 0.5
+	if shields > 0:
+		shields -= 1
+		popup.emit(mid, "pop.insured", Color(0.6, 0.9, 1.0))
+	else:
+		accidents += 1
+	crashed.emit(mid)
+	popup.emit(mid, "pop.crash", Color(1.0, 0.3, 0.2))
+	sfx.emit("crash")
+
+
+func _check_end() -> void:
+	if over:
+		return
+	if int(st["goal"]) > 0 and served >= int(st["goal"]):
+		_finish(true, "")
+	elif accidents >= int(st["max_acc"]):
+		_finish(false, "lose.acc")
+	elif angry >= int(st["max_angry"]):
+		_finish(false, "lose.angry")
+	elif cars.size() >= int(st["max_cars"]):
+		_finish(false, "lose.gridlock")
+	elif int(st["duration"]) > 0 and time >= float(st["duration"]):
+		if st.get("score_mode", false):
+			_finish(true, "")
+		else:
+			_finish(false, "lose.time")
+
+
+func _finish(w: bool, reason: String) -> void:
+	over = true
+	win = w
+	lose_reason = reason
+	ended.emit(w)
