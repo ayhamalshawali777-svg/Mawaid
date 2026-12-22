@@ -227,6 +227,8 @@ func _draw_buildings() -> void:
 			continue
 		if b.kind == "house":
 			_draw_house(b)
+		elif b.kind == "landmark":
+			_draw_landmark(b)
 		else:
 			_draw_garage(b)
 
@@ -254,14 +256,11 @@ func _rebuild_marks() -> void:
 		_marks[b] = list
 
 
-func _draw_house(b) -> void:
-	var x0: float = b.x * CELL
-	var y0: float = b.y * CELL
-	_door_marks(b, Color(1, 1, 1, 0.9))
+func _draw_pending(b, cx: float, top: float) -> void:
 	var n: int = mini(b.pending.size(), 6)
 	for k in n:
 		var r = b.pending[k]
-		var c := Vector2(x0 + CELL * 0.5 + (k - (n - 1) * 0.5) * 17.0, y0 - 9)
+		var c := Vector2(cx + (k - (n - 1) * 0.5) * 17.0, top)
 		var tc: Color = D.TYPES[r.type]["color"]
 		draw_colored_polygon(PackedVector2Array([c + Vector2(-3, 7), c + Vector2(3, 7), c + Vector2(0, 12)]), Color(1, 1, 1, 0.92))
 		draw_circle(c, 8.8, Color(0, 0, 0, 0.35))
@@ -282,11 +281,74 @@ func _draw_house(b) -> void:
 			draw_circle(c + Vector2(7, -7), 4.0, Color(0.9, 0.1, 0.1))
 			draw_rect(Rect2(c.x + 6.5, c.y - 9.5, 1, 5), Color.WHITE)
 			draw_rect(Rect2(c.x + 4.5, c.y - 7.5, 5, 1), Color.WHITE)
+
+
+func _draw_house(b) -> void:
+	var x0: float = b.x * CELL
+	var y0: float = b.y * CELL
+	_door_marks(b, Color(1, 1, 1, 0.9))
+	_draw_pending(b, x0 + CELL * 0.5, y0 - 9)
 	if sim.doors_of(b).is_empty():
 		var a := 0.6 + 0.4 * sin(anim_t * 5.0)
 		var c2 := Vector2(x0 + CELL - 4, y0 + 4)
 		draw_circle(c2, 7.5, Color(0.95, 0.25, 0.2, a))
 		_txt(c2 + Vector2(-5, 5), "!", 14, Color.WHITE, 10.0, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+func _draw_landmark(b) -> void:
+	var x0: float = b.x * CELL
+	var y0: float = b.y * CELL
+	var w: float = b.w * CELL
+	_door_marks(b, Color(1, 1, 1, 0.9))
+	var pulse: float = 0.5 + 0.5 * sin(anim_t * 4.0)
+	if b.flash > 0.0:
+		b.flash = maxf(0.0, b.flash - get_process_delta_time())
+		draw_arc(Vector2(x0 + w * 0.5, y0 + w * 0.5), 30.0 + (1.0 - b.flash) * 40.0, 0, TAU, 32, Color(1.0, 0.9, 0.4, b.flash), 3.0)
+	if b.lm == "clinic" and not b.unlocked:
+		# locked: dim the building, show the padlock, the requirement badge and the allowed zone for the garage
+		draw_rect(Rect2(x0 + 2, y0 + 2, w - 4, w - 4), Color(0.1, 0.12, 0.18, 0.5))
+		var zr := Rect2((b.x - sim.LM_RANGE) * CELL, (b.y - sim.LM_RANGE) * CELL, (sim.LM_RANGE * 2 + 2) * CELL, (sim.LM_RANGE * 2 + 2) * CELL).intersection(Rect2(0, 0, MAP_W, MAP_H))
+		var zc := Color(1.0, 0.85, 0.3, 0.35 + 0.3 * pulse)
+		var dash := 14.0
+		var tcol: Color = D.TYPES[b.need]["color"]
+		draw_rect(zr, Color(tcol.r, tcol.g, tcol.b, 0.07))
+		for k in int(zr.size.x / dash) + 1:
+			if k % 2 == 0:
+				var px: float = zr.position.x + k * dash
+				var ww: float = minf(dash, zr.end.x - px)
+				if ww > 0.0:
+					draw_line(Vector2(px, zr.position.y), Vector2(px + ww, zr.position.y), zc, 2.0)
+					draw_line(Vector2(px, zr.end.y), Vector2(px + ww, zr.end.y), zc, 2.0)
+		for k in int(zr.size.y / dash) + 1:
+			if k % 2 == 0:
+				var py: float = zr.position.y + k * dash
+				var hh: float = minf(dash, zr.end.y - py)
+				if hh > 0.0:
+					draw_line(Vector2(zr.position.x, py), Vector2(zr.position.x, py + hh), zc, 2.0)
+					draw_line(Vector2(zr.end.x, py), Vector2(zr.end.x, py + hh), zc, 2.0)
+		_lm_badge(Vector2(x0 + w * 0.5, y0 - 12), "lm.needs", tcol, "t%d" % b.need, true)
+		Icons.draw(self, "lock", Vector2(x0 + w * 0.5, y0 + w * 0.55), 12.0, Color(1, 1, 1, 0.95))
+		return
+	if b.lm == "depot" and sim.doors_of(b).is_empty():
+		_lm_badge(Vector2(x0 + w * 0.5, y0 - 12), "lm.avenue", Color(1.0, 0.72, 0.2), "avenue", true)
+	_draw_pending(b, x0 + w * 0.5, y0 - 10 - (22 if sim.doors_of(b).is_empty() else 0))
+
+
+## A small signboard floating over a landmark that states its road requirement.
+func _lm_badge(c: Vector2, key: String, col: Color, icon: String, show_icon: bool) -> void:
+	var txt: String = Tr.t(key)
+	var tw: float = _font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	var wd: float = 36.0 + tw
+	var r := Rect2(c.x - wd * 0.5, c.y - 11, wd, 22)
+	var bob: float = sin(anim_t * 3.0) * 1.5
+	r.position.y += bob
+	Icons.rr(self, Rect2(r.position + Vector2(1, 2), r.size), Color(0, 0, 0, 0.35), 8)
+	Icons.rr(self, r, Color(0.09, 0.11, 0.17, 0.95), 8)
+	Icons.rr(self, r.grow(-1.5), Color(0.14, 0.17, 0.25, 1.0), 7)
+	draw_circle(Vector2(r.position.x + 13, c.y + bob), 8.5, col)
+	if show_icon:
+		Icons.draw(self, icon, Vector2(r.position.x + 13, c.y + bob), 5.0, Color(0.1, 0.12, 0.18) if icon == "avenue" else Color.WHITE)
+	_txt(Vector2(r.position.x + 26, c.y + 5 + bob), txt, 13, Color(1, 0.95, 0.8), tw + 4.0)
 
 
 func _draw_garage(b) -> void:

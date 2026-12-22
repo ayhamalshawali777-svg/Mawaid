@@ -125,6 +125,12 @@ static func get_level(id: int, seed_override: int = -1) -> Dictionary:
 	s["max_angry"] = 8 if id < 15 else 9
 	s["star_wait"] = 28.0 + float(region_of(id)) * 1.5
 	s["grow"] = {"first": int(46 - id * 0.35), "every": int(38 - id * 0.3), "max": n_houses + 4 + id / 6}
+	# landmarks (special buildings with their own road requirement) appear only in advanced stages
+	if id >= 12:
+		s["landmarks"] = ["depot"]
+	if id >= 17:
+		s["landmarks"] = ["depot", "clinic"]
+	s["lm_max"] = 2 if id < 22 else 3
 	return s
 
 
@@ -151,6 +157,7 @@ static func _base(id: int, types: Array, weather: String, extra: Dictionary, map
 		"perks": bool(extra.get("perks", false)), "vip": float(extra.get("vip", 0.0)),
 		"combo": float(extra.get("combo", 0.0)), "power_cut": bool(extra.get("power_cut", false)),
 		"festival": bool(extra.get("festival", false)),
+		"landmarks": [], "lm_max": 2,
 		"types": types, "weights": _weights(types),
 		"houses": map["houses"], "garages": map["garages"], "water": map["water"], "rocks": map["rocks"],
 		"roads": map["roads"], "oneways": map["oneways"], "bridges": map["bridges"],
@@ -183,6 +190,8 @@ static func _endless(seed_override: int) -> Dictionary:
 	s["max_angry"] = 8
 	s["star_wait"] = 34.0
 	s["grow"] = {"first": 40, "every": 28, "max": 14}
+	s["landmarks"] = ["depot", "clinic"]
+	s["lm_max"] = 3
 	s["seed"] = sd
 	return s
 
@@ -229,6 +238,8 @@ static func _daily(seed_override: int) -> Dictionary:
 	s["max_angry"] = 9
 	s["star_wait"] = 34.0
 	s["grow"] = {"first": 36, "every": 30, "max": 13}
+	s["landmarks"] = ["depot", "clinic"]
+	s["lm_max"] = 3
 	s["seed"] = sd
 	s["modifier"] = mod
 	return s

@@ -27,10 +27,14 @@ class Req:
 	var p := 52.0
 	var pm := 52.0
 	var born := 0.0
+	var mult := 1.0     # pay multiplier (landmark fleet jobs)
 
 
 class Building:
-	var kind := "house"
+	var kind := "house"      # house | garage | landmark
+	var lm := ""             # landmark kind: depot | clinic
+	var need := -1            # clinic: garage type that must be built nearby
+	var unlocked := true      # landmark requirement met (roads may connect)
 	var x := 0
 	var y := 0
 	var w := 1
@@ -75,6 +79,7 @@ class Car:
 	var pm := 52.0
 	var born := 0.0
 	var wait := 0.0
+	var mult := 1.0
 	var ver := -1
 	var crash_until := -1.0
 	var pos := Vector2.ZERO
@@ -116,6 +121,8 @@ var speed_mul := 1.0
 var crash_mul := 1.0
 var _next_id := 1
 var _grow_t := 0.0
+var _lm_t := 0.0
+const LM_RANGE := 5               # clinic: a matching garage must sit within this many cells
 var _event_t := 40.0
 var _house_count := 0
 var req_count := 0
@@ -221,6 +228,7 @@ func setup(stage: Dictionary, seed_val: int = 7) -> void:
 	for h in st["houses"]:
 		_add_house(h[0], h[1])
 	_grow_t = float(st["grow"]["first"])
+	_lm_t = 55.0
 	_event_t = 45.0
 	_perk_t = _perk_gap()
 
@@ -253,6 +261,122 @@ func _add_house(x: int, y: int) -> Building:
 	_house_count += 1
 	net_ver += 1
 	return b
+
+
+func _add_landmark(kind: String, x: int, y: int, need: int = -1) -> Building:
+	var b := Building.new()
+	b.kind = "landmark"
+	b.lm = kind
+	b.need = need
+	b.unlocked = kind != "clinic"
+	b.x = x
+	b.y = y
+	b.w = 2
+	b.h = 2
+	b.spawn_t = rng.randf_range(6.0, 10.0)
+	buildings.append(b)
+	var bi := buildings.size() - 1
+	for yy in range(y, y + 2):
+		for xx in range(x, x + 2):
+			bld[yy * COLS + xx] = bi
+	net_ver += 1
+	return b
+
+
+## Is there a garage of `type` close enough to unlock a clinic at (x,y)?
+func garage_near(x: int, y: int, type: int) -> bool:
+	for g in buildings:
+		if g.removed or g.kind != "garage" or g.type != type:
+			continue
+		if absi(g.x - x) <= LM_RANGE and absi(g.y - y) <= LM_RANGE:
+			return true
+	return false
+
+
+## Roads touching a landmark must meet its requirement. Returns an error key or "".
+func landmark_block(x: int, y: int, k: int) -> String:
+	for d in 4:
+		var nx: int = x + DX[d]
+		var ny: int = y + DY[d]
+		if not inb(nx, ny):
+			continue
+		var bi := bld[idx(nx, ny)]
+		if bi < 0:
+			continue
+		var b: Building = buildings[bi]
+		if b.kind != "landmark" or b.removed:
+			continue
+		if b.lm == "depot" and k < 2:
+			return "err.need_avenue"
+		if b.lm == "clinic" and not b.unlocked:
+			return "err.need_garage"
+	return ""
+
+
+func landmark_count() -> int:
+	var n := 0
+	for b in buildings:
+		if b.kind == "landmark" and not b.removed:
+			n += 1
+	return n
+
+
+func _update_landmarks(dt: float) -> void:
+	var kinds: Array = st.get("landmarks", [])
+	if kinds.is_empty():
+		return
+	# a clinic opens for good as soon as a matching garage stands nearby
+	for b in buildings:
+		if b.kind == "landmark" and b.lm == "clinic" and not b.unlocked and not b.removed:
+			if garage_near(b.x, b.y, b.need):
+				b.unlocked = true
+				b.flash = 1.0
+				net_ver += 1
+				toast.emit("toast.clinic_open")
+				popup.emit(center(idx(b.x, b.y)), "pop.open", Color(0.5, 1.0, 0.6))
+				sfx.emit("ding")
+	_lm_t -= dt
+	if _lm_t > 0.0:
+		return
+	_lm_t = 75.0 * rng.randf_range(0.85, 1.2)
+	if landmark_count() >= int(st.get("lm_max", 2)):
+		return
+	var kind: String = kinds[rng.randi() % kinds.size()]
+	for _try in 120:
+		var x := rng.randi_range(2, COLS - 4)
+		var y := rng.randi_range(2, ROWS - 4)
+		var ok := true
+		for yy in range(y - 2, y + 4):
+			for xx in range(x - 2, x + 4):
+				if not inb(xx, yy):
+					ok = false
+					continue
+				var i := idx(xx, yy)
+				var inside: bool = xx >= x and xx < x + 2 and yy >= y and yy < y + 2
+				var ring1: bool = xx >= x - 1 and xx < x + 3 and yy >= y - 1 and yy < y + 3
+				if inside and (terrain[i] != 0 or road[i] != 0):
+					ok = false
+				if ring1 and road[i] != 0:
+					ok = false
+				if bld[i] >= 0:
+					ok = false
+		if not ok:
+			continue
+		var need := -1
+		if kind == "clinic":
+			var opts: Array = []
+			for t in types:
+				if not garage_near(x, y, t):
+					opts.append(t)
+			if opts.is_empty():
+				continue
+			need = opts[rng.randi() % opts.size()]
+		var b := _add_landmark(kind, x, y, need)
+		toast.emit("toast.landmark_" + kind)
+		popup.emit(center(idx(x, y)), "pop.landmark", Color(1.0, 0.85, 0.4))
+		sfx.emit("place")
+		b.flash = 1.0
+		return
 
 
 # ---------------------------------------------------------------- helpers
@@ -434,6 +558,9 @@ func _place_road(x: int, y: int, k: int) -> String:
 		return "skip"
 	if road[i] > 0 and k < road[i]:
 		return "skip"
+	var lb := landmark_block(x, y, k)
+	if lb != "":
+		return lb
 	var cost: int = D.TOOL_INFO["avenue"]["cost"] - 2 if road[i] > 0 else D.TOOL_INFO["road"]["cost"] if k == 1 else D.TOOL_INFO["avenue"]["cost"]
 	if money < cost:
 		return "err.money"
@@ -458,6 +585,9 @@ func plan_cell(x: int, y: int, k: int) -> Array:
 		return ["skip", 0]
 	if road[i] > 0 and k < road[i]:
 		return ["skip", 0]
+	var lb := landmark_block(x, y, k)
+	if lb != "":
+		return [lb, 0]
 	var cost: int = D.TOOL_INFO["avenue"]["cost"] - 2 if road[i] > 0 else D.TOOL_INFO["road"]["cost"] if k == 1 else D.TOOL_INFO["avenue"]["cost"]
 	return ["", cost]
 
@@ -472,6 +602,8 @@ func place_road_prepaid(x: int, y: int, k: int, bump: bool = true) -> bool:
 		return false
 	if road[i] >= k:
 		return true
+	if landmark_block(x, y, k) != "":
+		return false
 	road[i] = k
 	if bump:
 		net_ver += 1
@@ -833,6 +965,7 @@ func update(dt: float) -> void:
 	_update_events(dt)
 	_update_perks(dt)
 	_update_growth(dt)
+	_update_landmarks(dt)
 	_update_houses(dt)
 	_update_cars(dt)
 	_update_crashes()
@@ -971,12 +1104,15 @@ func _update_houses(dt: float) -> void:
 	var rm := rush_mult()
 	var rp := ramp()
 	for b in buildings:
-		if b.removed or b.kind != "house":
+		if b.removed or b.kind == "garage":
+			continue
+		if b.kind == "landmark" and not b.unlocked:
 			continue
 		b.spawn_t -= dt
 		if b.spawn_t <= 0.0:
 			var fm := 1.7 if time < festival_until else 1.0
-			b.spawn_t = float(st["spawn"]) * perk_calm * rng.randf_range(0.8, 1.25) / (rp * rm * fm)
+			var lmk := 1.8 if b.kind == "landmark" else 1.0
+			b.spawn_t = float(st["spawn"]) * lmk * perk_calm * rng.randf_range(0.8, 1.25) / (rp * rm * fm)
 			_spawn_req(b)
 		var i := 0
 		while i < b.pending.size():
@@ -1033,6 +1169,11 @@ func _spawn_req(h: Building) -> void:
 			if not opts.is_empty():
 				r.then = opts[rng.randi() % opts.size()]
 				r.pm = 70.0
+	if h.kind == "landmark":
+		r.vip = false
+		r.then = -1
+		r.mult = 2.5
+		r.pm = 80.0 if not r.em else 34.0
 	r.pm *= perk_patience
 	r.p = r.pm
 	r.born = time
@@ -1088,6 +1229,7 @@ func _try_dispatch(h: Building) -> void:
 	c.em = req.em
 	c.vip = req.vip
 	c.then = req.then
+	c.mult = req.mult
 	c.cur = best_door
 	c.dir = fd
 	c.ndir = fd
@@ -1295,7 +1437,7 @@ func _try_enter_garage(c: Car, dt: float) -> bool:
 		g.incoming -= 1
 		c.garage = null
 		var entry := {"t": 0.0, "tot": float(D.TYPES[g.type]["time"]), "born": c.born, "em": c.em,
-			"vip": c.vip, "then": c.then, "stage2": c.stage2}
+			"vip": c.vip, "then": c.then, "stage2": c.stage2, "mult": c.mult}
 		if g.active.size() < g.bays:
 			g.active.append(entry)
 		else:
@@ -1351,6 +1493,7 @@ func _finish_service(b: Building, a: Dictionary) -> void:
 	if bool(a.get("stage2", false)):
 		mult = 1.6
 		combo_served += 1
+	mult *= float(a.get("mult", 1.0))
 	var pay: int = int(round(base * mult * perk_pay))
 	money += pay
 	served += 1

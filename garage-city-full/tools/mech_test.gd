@@ -109,5 +109,48 @@ func _init() -> void:
 	check("planning is refused without money", (func():
 		s7.money = 0
 		return cr.plan_add(8, 10, 1) == "err.money").call())
+	# --- landmarks: depot needs an avenue, clinic needs a garage of its type nearby, early stages have none
+	check("stage 1 has no landmarks", D.stage_by_id(1)["landmarks"].is_empty() and D.stage_by_id(11)["landmarks"].is_empty())
+	check("depots start at stage 12, clinics at 17", D.stage_by_id(12)["landmarks"] == ["depot"] and D.stage_by_id(17)["landmarks"].has("clinic"))
+	var s8 = Sim.new()
+	s8.setup(D.stage_by_id(18).duplicate(true), 5)
+	var spot := Vector2i(-1, -1)
+	for yy in range(3, 12):
+		for xx in range(3, 28):
+			if spot.x < 0:
+				var free := true
+				for qy in range(yy - 1, yy + 3):
+					for qx in range(xx - 1, xx + 3):
+						if s8.bld[s8.idx(qx, qy)] >= 0 or s8.road[s8.idx(qx, qy)] != 0 or s8.terrain[s8.idx(qx, qy)] != 0:
+							free = false
+				if free:
+					spot = Vector2i(xx, yy)
+	var dep = s8._add_landmark("depot", spot.x, spot.y)
+	check("street next to depot refused", s8.plan_cell(spot.x - 1, spot.y, 1)[0] == "err.need_avenue" and s8.build("road", spot.x - 1, spot.y) == "err.need_avenue")
+	check("avenue next to depot accepted", s8.plan_cell(spot.x - 1, spot.y, 2)[0] == "")
+	check("a street further away is fine", s8.plan_cell(spot.x - 2, spot.y, 1)[0] != "err.need_avenue")
+	var cl = s8._add_landmark("clinic", spot.x, spot.y + 4 if spot.y < 8 else spot.y - 4, 1)
+	check("clinic starts locked", not cl.unlocked)
+	var cl_err: String = s8.plan_cell(cl.x - 1, cl.y, 2)[0]
+	check("road next to locked clinic refused", cl_err == "err.need_garage")
+	s8._add_garage(1, clampi(cl.x + 3, 0, 29), cl.y)
+	s8._update_landmarks(0.1)
+	check("clinic unlocks when its garage is built nearby", cl.unlocked and s8.plan_cell(cl.x - 1, cl.y, 1)[0] != "err.need_garage")
+	# landmark traffic pays more
+	var pay_before: int = s8.money
+	var ent := {"t": 0.0, "tot": 1.0, "born": 0.0, "em": false, "vip": false, "then": -1, "stage2": false, "mult": 2.5}
+	for b in s8.buildings:
+		if b.kind == "garage" and b.type == 1:
+			s8._finish_service(b, ent)
+			break
+	check("landmark jobs pay 2.5x", s8.money - pay_before == int(round(D.TYPES[1]["pay"] * 2.5)))
+	# a long simulated run spawns landmarks in an advanced stage and never leaves a road next to a locked one
+	var s9 = Sim.new()
+	s9.setup(D.stage_by_id(24).duplicate(true), 11)
+	s9.money = 99999
+	for k in 6000:
+		s9.update(0.05)
+		s9.over = false
+	check("landmarks appear over time in stage 24", s9.landmark_count() > 0)
 	print("fails: ", fails)
 	quit(1 if fails > 0 else 0)

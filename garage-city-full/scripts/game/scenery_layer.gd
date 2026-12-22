@@ -4,6 +4,7 @@ extends Node2D
 
 const D = preload("res://scripts/core/data.gd")
 const Art = preload("res://scripts/game/art.gd")
+const LandmarkArt = preload("res://scripts/game/landmark_art.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const CELL := D.CELL
 const COLS := D.COLS
@@ -46,6 +47,8 @@ func _draw() -> void:
 		if b.kind == "house":
 			var sd: int = (b.x * 7 + b.y * 13) % 5 + 5 * int(Art.hash2(b.x, b.y, 301) * 8.0) + 40 * int(Art.hash2(b.x, b.y, 302) * 6.0)
 			Art.house(self, b.x * CELL, b.y * CELL, CELL, sd, false, theme)
+		elif b.kind == "landmark":
+			LandmarkArt.draw(self, b.lm, b.x * CELL, b.y * CELL, b.w * CELL, theme, b.unlocked)
 		else:
 			Art.garage(self, b.x * CELL, b.y * CELL, b.w * CELL, D.TYPES[b.type]["color"], b.type, font, theme)
 	_collect_lamps()

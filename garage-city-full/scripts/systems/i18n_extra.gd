@@ -2,12 +2,18 @@ extends RefCounted
 ## Texts added for the main version: perks, one-way streets, VIP, combos, events, regions, daily challenge.
 
 const EN := {
+	"err.need_avenue": "Heavy trucks: the Depot needs an AVENUE", "err.need_garage": "Locked: build the garage it asks for nearby first",
+	"toast.landmark_depot": "A Depot opened - trucks need an AVENUE to reach it!", "toast.landmark_clinic": "A Clinic is planned - build the garage it asks for nearby!",
+	"toast.clinic_open": "The Clinic is open - connect it with a road!", "pop.landmark": "Landmark", "pop.open": "Open!",
+	"lm.depot": "Depot", "lm.clinic": "Clinic", "lm.avenue": "AVENUE ONLY", "lm.needs": "BUILD NEARBY", "chip.landmark": "Landmarks",
+	"stage.12.tip": "LANDMARKS appear: a Depot is a big building that pays 2.5x - but its trucks need an AVENUE all the way to its door. Streets next to it are refused.",
+	"stage.17.tip": "Clinics are locked until you build the garage they ask for NEARBY (inside the dashed square). Then connect them - they pay 2.5x.",
 	"plan.info": "%d tiles  -  $%d", "plan.build": "Build", "plan.cancel": "Cancel", "plan.crew": "The road crew is on its way!",
 	"set.symbols": "Symbols on cars", "set.vibrate": "Vibrate on crash",
 	"help.p7.t": "One-way streets, VIPs and combos",
 	"help.p7.b": "One-way streets: cars drive only in the arrow's direction, a bit faster. Paint your own with the One-way tool.\nVIP cars (gold crown) pay 3x but have little patience. Combo cars show a second colour: they visit both garages and pay a bonus.",
 	"help.p8.t": "Events and perk cards",
-	"help.p8.b": "Power cut: signals go dark for a while, so junctions can crash. Roundabouts and bridges stay safe.\nFestival: double traffic for a short time.\nPerk cards: now and then choose 1 of 3 boosts that last the whole level.",
+	"help.p8.b": "Power cut: signals go dark for a while, so junctions can crash. Roundabouts and bridges stay safe.\nFestival: double traffic for a short time.\nPerk cards: now and then choose 1 of 3 boosts that last the whole level.\nLandmarks (later stages): a Depot only connects with an AVENUE; a Clinic stays locked until you build the garage it asks for nearby. They pay 2.5x.",
 	"chip.oneway": "One-way", "chip.vip": "VIP", "chip.combo": "Combo", "chip.power": "Power cuts", "chip.festival": "Festivals", "chip.perks": "Perks",
 	"region.0.name": "Green Valley", "region.0.desc": "Learn the basics in a friendly suburb.",
 	"region.1.name": "Riverside", "region.1.desc": "Rivers split the city. Bridges and perk cards.",
@@ -80,12 +86,18 @@ const EN := {
 }
 
 const AR := {
+	"err.need_avenue": "شاحنات ثقيلة: المستودع يحتاج طريقاً سريعاً (Avenue)", "err.need_garage": "مقفل: ابنِ الكراج الذي يطلبه بالقرب منه أولاً",
+	"toast.landmark_depot": "افتُتح مستودع! شاحناته تحتاج طريقاً سريعاً للوصول إليه", "toast.landmark_clinic": "عيادة قيد التخطيط، ابنِ الكراج الذي تطلبه بالقرب منها!",
+	"toast.clinic_open": "فُتحت العيادة، صِلها بطريق!", "pop.landmark": "معلم", "pop.open": "مفتوح!",
+	"lm.depot": "مستودع", "lm.clinic": "عيادة", "lm.avenue": "طريق سريع فقط", "lm.needs": "ابنِ بالقرب", "chip.landmark": "معالم",
+	"stage.12.tip": "ظهرت المعالم: المستودع مبنى كبير يدفع 2.5 ضعف، لكن شاحناته تحتاج طريقاً سريعاً (Avenue) حتى بابه. الشوارع العادية بجانبه مرفوضة.",
+	"stage.17.tip": "العيادات مقفلة حتى تبني الكراج الذي تطلبه بالقرب منها (داخل المربع المتقطع). بعدها صِلها بطريق، فهي تدفع 2.5 ضعف.",
 	"plan.info": "%d مربع  -  $%d", "plan.build": "ابنِ", "plan.cancel": "إلغاء", "plan.crew": "طاقم الإنشاء في الطريق!",
 	"set.symbols": "رموز على السيارات", "set.vibrate": "اهتزاز عند الحادث",
 	"help.p7.t": "اتجاه واحد ومهمّون ومزدوجة",
 	"help.p7.b": "شوارع الاتجاه الواحد: تسير السيارات باتجاه السهم فقط وبسرعة أكبر قليلاً. ارسم شوارعك بأداة الاتجاه الواحد.\nالسيارات المهمة (تاج ذهبي) تدفع 3 أضعاف لكن صبرها قليل. السيارات المزدوجة بلون ثانٍ: تزور كراجين وتدفع مكافأة.",
 	"help.p8.t": "الأحداث وبطاقات المزايا",
-	"help.p8.b": "انقطاع الكهرباء: تنطفئ الإشارات لفترة فتصبح التقاطعات خطرة. الدوّارات والجسور تبقى آمنة.\nالمهرجان: زحام مضاعف لفترة قصيرة.\nبطاقات المزايا: من وقت لآخر اختر ميزة من ثلاث تدوم طوال المرحلة.",
+	"help.p8.b": "انقطاع الكهرباء: تنطفئ الإشارات لفترة فتصبح التقاطعات خطرة. الدوّارات والجسور تبقى آمنة.\nالمهرجان: زحام مضاعف لفترة قصيرة.\nبطاقات المزايا: من وقت لآخر اختر ميزة من ثلاث تدوم طوال المرحلة.\nالمعالم (مراحل متقدمة): المستودع يتصل بطريق سريع فقط، والعيادة مقفلة حتى تبني الكراج الذي تطلبه بالقرب منها. تدفع 2.5 ضعف.",
 	"chip.oneway": "اتجاه واحد", "chip.vip": "مهمّون", "chip.combo": "مزدوجة", "chip.power": "انقطاع كهرباء", "chip.festival": "مهرجانات", "chip.perks": "مزايا",
 	"region.0.name": "الوادي الأخضر", "region.0.desc": "تعلّم الأساسيات في ضاحية هادئة.",
 	"region.1.name": "ضفاف النهر", "region.1.desc": "أنهار تقسم المدينة. جسور وبطاقات مزايا.",

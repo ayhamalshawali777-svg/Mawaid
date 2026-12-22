@@ -366,6 +366,8 @@ func _mechanic_chips() -> Control:
 		list.append(["bolt", "chip.power"])
 	if bool(stage["festival"]):
 		list.append(["party", "chip.festival"])
+	if not stage.get("landmarks", []).is_empty():
+		list.append(["garage", "chip.landmark"])
 	if bool(stage["perks"]):
 		list.append(["star", "chip.perks"])
 	if list.is_empty():
