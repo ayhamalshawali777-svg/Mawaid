@@ -97,11 +97,12 @@ func _build_top() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(sp)
-	var icons := ["pause", "play", "ff2", "ff3"]
-	for i in 4:
+	# no pause button: the clock only runs at 1x, 2x or 3x
+	var icons := ["play", "ff2", "ff3"]
+	for i in 3:
 		var b := W.RoundBtn.new(icons[i], 48, 44)
 		b.toggle_mode = true
-		b.pressed.connect(func(): speed_pressed.emit(i))
+		b.pressed.connect(func(): speed_pressed.emit(i + 1))
 		hb.add_child(b)
 		speed_buttons.append(b)
 	# thin progress strips under the bar: served (green) and time used (amber)
@@ -303,7 +304,7 @@ func set_tool(tid: String) -> void:
 
 func set_speed(i: int) -> void:
 	for k in speed_buttons.size():
-		speed_buttons[k].set_pressed_no_signal(k == i)
+		speed_buttons[k].set_pressed_no_signal(k + 1 == i)
 
 
 func toast(text: String, secs: float = 2.6) -> void:

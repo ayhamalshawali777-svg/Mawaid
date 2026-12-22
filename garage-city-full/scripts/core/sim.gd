@@ -1243,7 +1243,7 @@ func _spawn_req(h: Building) -> void:
 	var r := Req.new()
 	r.type = chosen
 	r.em = chosen == D.T_ER
-	var pk: float = float(st.get("patience_k", 0.8))
+	var pk: float = float(st.get("patience_k", 1.15))
 	r.pm = (28.0 if r.em else 56.0) * pk
 	if not r.em:
 		var vc: float = float(st.get("vip", 0.0)) * (2.0 if time < festival_until else 1.0)

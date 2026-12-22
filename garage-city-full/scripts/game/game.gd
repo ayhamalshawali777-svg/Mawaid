@@ -231,7 +231,7 @@ func release_tool() -> void:
 
 
 func _set_speed(i: int) -> void:
-	if phase != "play":
+	if phase != "play" or i < 1:      # time cannot be stopped from the HUD
 		return
 	speed = i
 	hud.set_speed(i)
@@ -832,9 +832,6 @@ func _key(k: InputEventKey) -> void:
 	if not k.pressed or k.echo:
 		return
 	match k.keycode:
-		KEY_SPACE:
-			if phase == "play":
-				_set_speed(0 if speed != 0 else 1)
 		KEY_1:
 			_set_speed(1)
 		KEY_2:
