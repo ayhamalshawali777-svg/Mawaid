@@ -2,6 +2,7 @@ extends RefCounted
 ## Core simulation: grid, roads, cars, garages, accidents, win/lose rules.
 ## No rendering or input in here, so it can be driven headless by the test bot.
 
+const Venues = preload("res://scripts/core/venues.gd")
 const D = preload("res://scripts/core/data.gd")
 const COLS := D.COLS
 const ROWS := D.ROWS
@@ -32,7 +33,8 @@ class Req:
 
 class Building:
 	var kind := "house"      # house | garage | landmark
-	var lm := ""             # landmark kind: depot | clinic
+	var lm := ""             # landmark kind: depot | clinic | venue
+	var vid := 0             # venue: which featured building (1..30, see venues.gd)
 	var need := -1            # clinic: garage type that must be built nearby
 	var unlocked := true      # landmark requirement met (roads may connect)
 	var x := 0
@@ -122,6 +124,7 @@ var crash_mul := 1.0
 var _next_id := 1
 var _grow_t := 0.0
 var _lm_t := 0.0
+var _venue_t := -1.0              # the stage's featured building opens when this runs out
 const LM_RANGE := 5               # clinic: a matching garage must sit within this many cells
 var _event_t := 40.0
 var _house_count := 0
@@ -229,6 +232,7 @@ func setup(stage: Dictionary, seed_val: int = 7) -> void:
 		_add_house(h[0], h[1])
 	_grow_t = float(st["grow"]["first"])
 	_lm_t = 55.0
+	_venue_t = 14.0 if int(st.get("venue", 0)) > 0 else -1.0
 	_event_t = 45.0
 	_perk_t = _perk_gap()
 
@@ -268,7 +272,7 @@ func _add_landmark(kind: String, x: int, y: int, need: int = -1) -> Building:
 	b.kind = "landmark"
 	b.lm = kind
 	b.need = need
-	b.unlocked = kind != "clinic"
+	b.unlocked = kind == "depot"
 	b.x = x
 	b.y = y
 	b.w = 2
@@ -310,13 +314,21 @@ func landmark_block(x: int, y: int, k: int) -> String:
 			return "err.need_avenue"
 		if b.lm == "clinic" and not b.unlocked:
 			return "err.need_garage"
+		if b.lm == "venue":
+			var rule: String = Venues.def(b.vid)["rule"]
+			if not b.unlocked:
+				return "err.need_garage" if rule == "garage" else "err.need_served"
+			if rule == "avenue" and k < 2:
+				return "err.need_avenue"
+			if rule == "road" and k >= 2:
+				return "err.need_road"
 	return ""
 
 
 func landmark_count() -> int:
 	var n := 0
 	for b in buildings:
-		if b.kind == "landmark" and not b.removed:
+		if b.kind == "landmark" and b.lm != "venue" and not b.removed:
 			n += 1
 	return n
 
@@ -343,25 +355,11 @@ func _update_landmarks(dt: float) -> void:
 		return
 	var kind: String = kinds[rng.randi() % kinds.size()]
 	for _try in 120:
-		var x := rng.randi_range(2, COLS - 4)
-		var y := rng.randi_range(2, ROWS - 4)
-		var ok := true
-		for yy in range(y - 2, y + 4):
-			for xx in range(x - 2, x + 4):
-				if not inb(xx, yy):
-					ok = false
-					continue
-				var i := idx(xx, yy)
-				var inside: bool = xx >= x and xx < x + 2 and yy >= y and yy < y + 2
-				var ring1: bool = xx >= x - 1 and xx < x + 3 and yy >= y - 1 and yy < y + 3
-				if inside and (terrain[i] != 0 or road[i] != 0):
-					ok = false
-				if ring1 and road[i] != 0:
-					ok = false
-				if bld[i] >= 0:
-					ok = false
-		if not ok:
+		var spot := _landmark_spot()
+		if spot.x < 0:
 			continue
+		var x: int = spot.x
+		var y: int = spot.y
 		var need := -1
 		if kind == "clinic":
 			var opts: Array = []
@@ -377,6 +375,88 @@ func _update_landmarks(dt: float) -> void:
 		sfx.emit("place")
 		b.flash = 1.0
 		return
+
+
+## A random free 2x2 spot with a clear one-cell ring for roads, or (-1,-1).
+func _landmark_spot() -> Vector2i:
+	var cands: Array = []
+	for y in range(1, ROWS - 2):
+		for x in range(1, COLS - 2):
+			var ok := true
+			var open_edge := 0
+			for yy in range(y - 1, y + 3):
+				if not ok:
+					break
+				for xx in range(x - 1, x + 3):
+					var i := idx(xx, yy)
+					if bld[i] >= 0 or road[i] != 0:
+						ok = false
+						break
+					var inside: bool = xx >= x and xx < x + 2 and yy >= y and yy < y + 2
+					if inside:
+						if terrain[i] != 0:
+							ok = false
+							break
+					else:
+						var corner: bool = (xx < x or xx >= x + 2) and (yy < y or yy >= y + 2)
+						if not corner and terrain[i] == 0:
+							open_edge += 1
+			if ok and open_edge >= 4:
+				cands.append(Vector2i(x, y))
+	if cands.is_empty():
+		return Vector2i(-1, -1)
+	return cands[rng.randi() % cands.size()]
+
+
+## The stage's own featured building: opens soon after the start (and again at once if it was never placed).
+func _update_venue(dt: float) -> void:
+	var vid: int = int(st.get("venue", 0))
+	# venues that wait for something open for good as soon as it is met
+	for b in buildings:
+		if b.kind == "landmark" and b.lm == "venue" and not b.unlocked and not b.removed:
+			var rule: String = Venues.def(b.vid)["rule"]
+			if (rule == "garage" and garage_near(b.x, b.y, b.need)) or (rule == "served" and served >= b.need):
+				b.unlocked = true
+				b.flash = 1.0
+				net_ver += 1
+				toast.emit("toast.venue_open")
+				popup.emit(center(idx(b.x, b.y)), "pop.open", Color(0.5, 1.0, 0.6))
+				sfx.emit("ding")
+	if vid <= 0 or _venue_t < 0.0:
+		return
+	_venue_t -= dt
+	if _venue_t > 0.0:
+		return
+	for _try in 200:
+		var spot := _landmark_spot()
+		if spot.x < 0:
+			continue
+		var d: Dictionary = Venues.def(vid)
+		var rule: String = d["rule"]
+		var need := -1
+		var locked := false
+		if rule == "garage":
+			var opts: Array = []
+			for t in types:
+				if t != D.T_ER and not garage_near(spot.x, spot.y, t):
+					opts.append(t)
+			if not opts.is_empty():
+				need = opts[rng.randi() % opts.size()]
+				locked = true
+		elif rule == "served":
+			need = served + 6 + vid / 3
+			locked = true
+		var b := _add_landmark("venue", spot.x, spot.y, need)
+		b.vid = vid
+		b.unlocked = not locked
+		b.spawn_t = rng.randf_range(3.0, 6.0)
+		_venue_t = -1.0
+		toast.emit("toast.venue_new")
+		popup.emit(center(idx(spot.x, spot.y)), "pop.newvenue", Color(1.0, 0.85, 0.4))
+		sfx.emit("place")
+		b.flash = 1.0
+		return
+	_venue_t = 8.0       # no room just now: try again shortly
 
 
 # ---------------------------------------------------------------- helpers
@@ -966,6 +1046,7 @@ func update(dt: float) -> void:
 	_update_perks(dt)
 	_update_growth(dt)
 	_update_landmarks(dt)
+	_update_venue(dt)
 	_update_houses(dt)
 	_update_cars(dt)
 	_update_crashes()
@@ -1108,12 +1189,20 @@ func _update_houses(dt: float) -> void:
 			continue
 		if b.kind == "landmark" and not b.unlocked:
 			continue
+		if b.lm == "venue" and b.pending.is_empty() and doors_of(b).is_empty():
+			continue      # a featured venue only calls for service once a road reaches it (it is a bonus, not a trap)
 		b.spawn_t -= dt
 		if b.spawn_t <= 0.0:
 			var fm := 1.7 if time < festival_until else 1.0
 			var lmk := 1.8 if b.kind == "landmark" else 1.0
+			var burst := 1
+			if b.lm == "venue":
+				var vd: Dictionary = Venues.def(b.vid)
+				lmk = float(vd["gap"])
+				burst = int(vd["burst"])
 			b.spawn_t = float(st["spawn"]) * lmk * perk_calm * rng.randf_range(0.8, 1.25) / (rp * rm * fm)
-			_spawn_req(b)
+			for _k in burst:
+				_spawn_req(b)
 		var i := 0
 		while i < b.pending.size():
 			var r: Req = b.pending[i]
@@ -1170,7 +1259,13 @@ func _spawn_req(h: Building) -> void:
 			if not opts.is_empty():
 				r.then = opts[rng.randi() % opts.size()]
 				r.pm = 72.0 * pk
-	if h.kind == "landmark":
+	if h.kind == "landmark" and h.lm == "venue":
+		var vd: Dictionary = Venues.def(h.vid)
+		r.then = -1
+		r.vip = bool(vd.get("vip", false))
+		r.mult = 1.0 if r.vip else float(vd["mult"])
+		r.pm = ((40.0 if r.vip else 72.0) if not r.em else 30.0) * pk * float(vd["pat"])
+	elif h.kind == "landmark":
 		r.vip = false
 		r.then = -1
 		r.mult = 2.5

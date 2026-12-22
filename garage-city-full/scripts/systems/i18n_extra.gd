@@ -2,6 +2,11 @@ extends RefCounted
 ## Texts added for the main version: perks, one-way streets, VIP, combos, events, regions, daily challenge.
 
 const EN := {
+	"lm.road": "PLAIN ROAD ONLY", "lm.served": "OPENS AFTER %d CARS", "err.need_road": "Quiet zone: only plain roads may reach this building",
+	"err.need_served": "Not open yet: keep serving cars", "toast.venue_new": "A new building has opened in town!", "toast.venue_open": "It is open - connect it with a road!",
+	"pop.newvenue": "New building", "intro.venue": "New building: %s - %s",
+	"venue.rule.plain": "connect it for bigger pay", "venue.rule.avenue": "reach it with an AVENUE", "venue.rule.road": "quiet zone: plain roads only",
+	"venue.rule.garage": "opens once the garage it asks for is built nearby", "venue.rule.served": "opens after you serve some cars",
 	"hint.pointer": "Pick a tool below. Drag the map to move around - tap the tool again to put it back.",
 	"set.textsize": "Text size", "set.text.0": "Normal", "set.text.1": "Large", "set.text.2": "Extra large",
 	"err.need_avenue": "Heavy trucks: the Depot needs an AVENUE", "err.need_garage": "Locked: build the garage it asks for nearby first",
@@ -88,6 +93,11 @@ const EN := {
 }
 
 const AR := {
+	"lm.road": "طريق عادي فقط", "lm.served": "يفتح بعد %d سيارة", "err.need_road": "منطقة هادئة: يُسمح بالطرق العادية فقط للوصول إلى هذا المبنى",
+	"err.need_served": "لم يفتح بعد: تابع خدمة السيارات", "toast.venue_new": "افتُتح مبنى جديد في المدينة!", "toast.venue_open": "فُتح المبنى، صِله بطريق!",
+	"pop.newvenue": "مبنى جديد", "intro.venue": "مبنى جديد: %s - %s",
+	"venue.rule.plain": "صِله بطريق لتحصل على أجر أكبر", "venue.rule.avenue": "صِله بطريق سريع (Avenue)", "venue.rule.road": "منطقة هادئة: طرق عادية فقط",
+	"venue.rule.garage": "يفتح عند بناء الكراج الذي يطلبه بالقرب منه", "venue.rule.served": "يفتح بعد أن تخدم عدداً من السيارات",
 	"hint.pointer": "اختر أداة من الأسفل. اسحب الخريطة للتنقل، واضغط الأداة مرة أخرى لإعادتها.",
 	"set.textsize": "حجم الخط", "set.text.0": "عادي", "set.text.1": "كبير", "set.text.2": "كبير جداً",
 	"err.need_avenue": "شاحنات ثقيلة: المستودع يحتاج طريقاً سريعاً (Avenue)", "err.need_garage": "مقفل: ابنِ الكراج الذي يطلبه بالقرب منه أولاً",

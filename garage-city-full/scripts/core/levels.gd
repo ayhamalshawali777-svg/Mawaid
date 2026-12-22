@@ -135,6 +135,7 @@ static func get_level(id: int, seed_override: int = -1) -> Dictionary:
 	if id >= 17:
 		s["landmarks"] = ["depot", "clinic"]
 	s["lm_max"] = 2 if id < 22 else 3
+	s["venue"] = id          # every stage opens its own featured building (see venues.gd)
 	return s
 
 
@@ -196,6 +197,7 @@ static func _endless(seed_override: int) -> Dictionary:
 	s["grow"] = {"first": 40, "every": 28, "max": 14}
 	s["landmarks"] = ["depot", "clinic"]
 	s["lm_max"] = 3
+	s["venue"] = 1 + int(rng.randi() % 30)
 	s["seed"] = sd
 	return s
 
@@ -245,5 +247,6 @@ static func _daily(seed_override: int) -> Dictionary:
 	s["landmarks"] = ["depot", "clinic"]
 	s["lm_max"] = 3
 	s["seed"] = sd
+	s["venue"] = 1 + sd % 30
 	s["modifier"] = mod
 	return s

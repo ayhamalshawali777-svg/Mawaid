@@ -152,5 +152,61 @@ func _init() -> void:
 		s9.update(0.05)
 		s9.over = false
 	check("landmarks appear over time in stage 24", s9.landmark_count() > 0)
+	# featured venues: every stage opens its own building, with its own road rule
+	const V = preload("res://scripts/core/venues.gd")
+	var seen := {}
+	var rules_ok := 0
+	for id in range(1, 31):
+		var sv = Sim.new()
+		var stg: Dictionary = D.stage_by_id(id).duplicate(true)
+		check("stage %d points at venue %d" % [id, id], int(stg["venue"]) == id)
+		sv.setup(stg, 5)
+		sv.money = 99999
+		for k in 400:
+			sv.update(0.05)
+			sv.over = false
+		var vb = null
+		for b in sv.buildings:
+			if b.kind == "landmark" and b.lm == "venue":
+				vb = b
+		if vb == null:
+			check("stage %d venue opened" % id, false)
+			continue
+		seen[vb.vid] = true
+		var rule: String = V.def(id)["rule"]
+		var e1: String = sv.landmark_block(vb.x - 1, vb.y, 1)
+		var e2: String = sv.landmark_block(vb.x - 1, vb.y, 2)
+		var good := false
+		match rule:
+			"plain":
+				good = e1 == "" and e2 == ""
+			"avenue":
+				good = e1 == "err.need_avenue" and e2 == ""
+			"road":
+				good = e1 == "" and e2 == "err.need_road"
+			"garage":
+				good = (e1 == "err.need_garage" and not vb.unlocked) or (vb.unlocked and e1 == "")
+			"served":
+				good = (e1 == "err.need_served" and not vb.unlocked) or (vb.unlocked and e1 == "")
+		if good:
+			rules_ok += 1
+		else:
+			print("   venue rule mismatch stage ", id, " rule ", rule, " e1=", e1, " e2=", e2, " unlocked=", vb.unlocked)
+	check("30 different venues opened", seen.size() == 30)
+	check("every venue enforces its road rule", rules_ok == 30)
+	# a venue that waits for served cars opens once they are served
+	var sv5 = Sim.new()
+	sv5.setup(D.stage_by_id(5).duplicate(true), 5)
+	for k in 400:
+		sv5.update(0.05)
+		sv5.over = false
+	var vb5 = null
+	for b in sv5.buildings:
+		if b.lm == "venue":
+			vb5 = b
+	check("boat rental starts locked", vb5 != null and not vb5.unlocked)
+	sv5.served = vb5.need
+	sv5._update_venue(0.1)
+	check("boat rental opens after enough cars", vb5.unlocked)
 	print("fails: ", fails)
 	quit(1 if fails > 0 else 0)

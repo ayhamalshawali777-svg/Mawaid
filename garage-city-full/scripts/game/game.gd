@@ -3,6 +3,7 @@ extends Node2D
 ## Drawing lives in terrain_layer.gd / world_view.gd, the HUD in ui/hud.gd.
 
 const D = preload("res://scripts/core/data.gd")
+const Venues = preload("res://scripts/core/venues.gd")
 const Sim = preload("res://scripts/core/sim.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
@@ -353,6 +354,10 @@ func _intro_extra(full: bool = true) -> Control:
 		v.add_child(_row_icon("flag", Tr.t("intro.goal_endless"), Ui.C_GOOD))
 	v.add_child(_row_icon("crash", Tr.t("intro.crash", [int(stage["max_acc"])])))
 	v.add_child(_row_icon("angry", Tr.t("intro.angry", [int(stage["max_angry"])])))
+	var vid: int = int(stage.get("venue", 0))
+	if vid > 0 and full:
+		var vd: Dictionary = Venues.def(vid)
+		v.add_child(_row_icon("house", Tr.t("intro.venue", [Venues.name_of(vid, Tr.is_ar()), Tr.t("venue.rule." + str(vd["rule"]))]), Color(1.0, 0.85, 0.45)))
 	if not full:
 		v.add_child(_row_icon("car", Tr.t("intro.gridlock", [int(stage["max_cars"])]), Ui.C_DIM))
 		return v

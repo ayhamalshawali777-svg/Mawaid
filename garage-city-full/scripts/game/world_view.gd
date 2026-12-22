@@ -7,6 +7,7 @@ const Tr = preload("res://scripts/systems/i18n.gd")
 const Art = preload("res://scripts/game/art.gd")
 const Life = preload("res://scripts/game/life.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
+const Venues = preload("res://scripts/core/venues.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const CELL := D.CELL
 const COLS := D.COLS
@@ -304,7 +305,16 @@ func _draw_landmark(b) -> void:
 	if b.flash > 0.0:
 		b.flash = maxf(0.0, b.flash - get_process_delta_time())
 		draw_arc(Vector2(x0 + w * 0.5, y0 + w * 0.5), 30.0 + (1.0 - b.flash) * 40.0, 0, TAU, 32, Color(1.0, 0.9, 0.4, b.flash), 3.0)
-	if b.lm == "clinic" and not b.unlocked:
+	var vrule := ""
+	if b.lm == "venue":
+		vrule = str(Venues.def(b.vid)["rule"])
+		_venue_plate(b, x0 + w * 0.5, y0 + w + 4.0)
+	if vrule == "served" and not b.unlocked:
+		draw_rect(Rect2(x0 + 2, y0 + 2, w - 4, w - 4), Color(0.1, 0.12, 0.18, 0.5))
+		_lm_badge(Vector2(x0 + w * 0.5, y0 - 12), "", Color(0.45, 0.8, 1.0), "car", true, Tr.t("lm.served", [maxi(0, b.need - sim.served)]))
+		Icons.draw(self, "lock", Vector2(x0 + w * 0.5, y0 + w * 0.55), 12.0, Color(1, 1, 1, 0.95))
+		return
+	if not b.unlocked and (b.lm == "clinic" or vrule == "garage"):
 		# locked: dim the building, show the padlock, the requirement badge and the allowed zone for the garage
 		draw_rect(Rect2(x0 + 2, y0 + 2, w - 4, w - 4), Color(0.1, 0.12, 0.18, 0.5))
 		var zr := Rect2((b.x - sim.LM_RANGE) * CELL, (b.y - sim.LM_RANGE) * CELL, (sim.LM_RANGE * 2 + 2) * CELL, (sim.LM_RANGE * 2 + 2) * CELL).intersection(Rect2(0, 0, MAP_W, MAP_H))
@@ -329,16 +339,28 @@ func _draw_landmark(b) -> void:
 		_lm_badge(Vector2(x0 + w * 0.5, y0 - 12), "lm.needs", tcol, "t%d" % b.need, true)
 		Icons.draw(self, "lock", Vector2(x0 + w * 0.5, y0 + w * 0.55), 12.0, Color(1, 1, 1, 0.95))
 		return
-	if b.lm == "depot" and sim.doors_of(b).is_empty():
+	if (b.lm == "depot" or vrule == "avenue") and sim.doors_of(b).is_empty():
 		_lm_badge(Vector2(x0 + w * 0.5, y0 - 12), "lm.avenue", Color(1.0, 0.72, 0.2), "avenue", true)
+	elif vrule == "road" and sim.doors_of(b).is_empty():
+		_lm_badge(Vector2(x0 + w * 0.5, y0 - 12), "lm.road", Color(0.5, 0.85, 0.6), "road", true)
 	_draw_pending(b, x0 + w * 0.5, y0 - 10 - (22 if sim.doors_of(b).is_empty() else 0))
 
 
+## Name plate under a featured venue.
+func _venue_plate(b, cx: float, y: float) -> void:
+	var nm: String = Venues.name_of(b.vid, Tr.is_ar())
+	var tw: float = _font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	var r := Rect2(cx - tw * 0.5 - 7.0, y - 2.0, tw + 14.0, 19.0)
+	Icons.rr(self, Rect2(r.position + Vector2(1, 2), r.size), Color(0, 0, 0, 0.3), 7)
+	Icons.rr(self, r, Color(0.09, 0.11, 0.17, 0.9), 7)
+	_txt(Vector2(r.position.x + 7.0, r.position.y + 14.0), nm, 14, Color(1, 0.93, 0.7), tw + 4.0)
+
+
 ## A small signboard floating over a landmark that states its road requirement.
-func _lm_badge(c: Vector2, key: String, col: Color, icon: String, show_icon: bool) -> void:
-	var txt: String = Tr.t(key)
+func _lm_badge(c: Vector2, key: String, col: Color, icon: String, show_icon: bool, text_override: String = "") -> void:
+	var txt: String = text_override if text_override != "" else Tr.t(key)
 	var tw: float = _font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-	var wd: float = 36.0 + tw
+	var wd: float = 42.0 + tw
 	var r := Rect2(c.x - wd * 0.5, c.y - 11, wd, 22)
 	var bob: float = sin(anim_t * 3.0) * 1.5
 	r.position.y += bob
