@@ -369,30 +369,45 @@ class HelpArt extends Control:
 
 	func _p6() -> void:
 		# left: pinch
-		Icons.rr(self, Rect2(8, 8, 258, 160), Color(0.2, 0.3, 0.2), 14)
-		var pr := Rect2(30, 28, 214, 120)
+		# left: pinch with two fingers to zoom
+		Icons.rr(self, Rect2(8, 8, 168, 160), Color(0.2, 0.3, 0.2), 14)
+		var pr := Rect2(22, 26, 140, 100)
 		draw_rect(pr, Color(0.26, 0.42, 0.22))
-		for x in range(0, 6):
-			draw_line(pr.position + Vector2(x * 38 + 10, 0), pr.position + Vector2(x * 38 + 10, pr.size.y), ROAD, 12.0)
+		for x in range(0, 4):
+			draw_line(pr.position + Vector2(x * 38 + 10, 0), pr.position + Vector2(x * 38 + 10, pr.size.y), ROAD, 10.0)
 		for y in range(0, 3):
-			draw_line(pr.position + Vector2(0, y * 44 + 16), pr.position + Vector2(pr.size.x, y * 44 + 16), ROAD, 12.0)
+			draw_line(pr.position + Vector2(0, y * 38 + 14), pr.position + Vector2(pr.size.x, y * 38 + 14), ROAD, 10.0)
 		var s := 0.5 + 0.5 * sin(t * 2.0)
-		var cen := Vector2(137, 88)
-		var d := 14.0 + s * 38.0
+		var cen := Vector2(92, 76)
+		var d := 10.0 + s * 28.0
 		draw_line(cen + Vector2(-d, d) * 0.7, cen + Vector2(d, -d) * 0.7, Color(1, 1, 1, 0.5), 2.0)
-		Icons.draw(self, "finger", cen + Vector2(-d, d) * 0.7, 20.0)
-		Icons.draw(self, "finger", cen + Vector2(d, -d) * 0.7, 20.0)
-		Icons.draw(self, "zoom_in", Vector2(236, 30), 13.0)
-		# right: mouse wheel
-		Icons.rr(self, Rect2(274, 8, 258, 160), Color(0.2, 0.3, 0.2), 14)
-		var mc := Vector2(403, 90)
-		Icons.rr(self, Rect2(mc.x - 28, mc.y - 44, 56, 88), Color(0.88, 0.9, 0.95), 26)
-		draw_line(mc + Vector2(-28, -8), mc + Vector2(28, -8), Color(0.5, 0.55, 0.65), 2.0)
-		draw_line(mc + Vector2(0, -44), mc + Vector2(0, -8), Color(0.5, 0.55, 0.65), 2.0)
+		Icons.draw(self, "finger", cen + Vector2(-d, d) * 0.7, 17.0)
+		Icons.draw(self, "finger", cen + Vector2(d, -d) * 0.7, 17.0)
+		Icons.draw(self, "pinch", Vector2(92, 146), 12.0, Color(0.85, 0.95, 0.85))
+		# middle: mouse wheel
+		Icons.rr(self, Rect2(182, 8, 168, 160), Color(0.2, 0.3, 0.2), 14)
+		var mc := Vector2(266, 88)
+		Icons.rr(self, Rect2(mc.x - 24, mc.y - 40, 48, 78), Color(0.88, 0.9, 0.95), 22)
+		draw_line(mc + Vector2(-24, -8), mc + Vector2(24, -8), Color(0.5, 0.55, 0.65), 2.0)
+		draw_line(mc + Vector2(0, -40), mc + Vector2(0, -8), Color(0.5, 0.55, 0.65), 2.0)
 		var wy := sin(t * 3.0) * 4.0
-		Icons.rr(self, Rect2(mc.x - 4, mc.y - 36 + wy, 8, 18), Color(1.0, 0.75, 0.2), 4)
-		Icons.draw(self, "zoom_in", mc + Vector2(-90, -30), 14.0)
-		Icons.draw(self, "zoom_out", mc + Vector2(-90, 30), 14.0)
+		Icons.rr(self, Rect2(mc.x - 4, mc.y - 32 + wy, 8, 16), Color(1.0, 0.75, 0.2), 4)
+		Icons.draw(self, "zoom_in", mc + Vector2(-48, -18), 11.0)
+		Icons.draw(self, "zoom_out", mc + Vector2(-48, 22), 11.0)
+		# right: drag the empty map to move the camera in every direction
+		Icons.rr(self, Rect2(356, 8, 168, 160), Color(0.2, 0.3, 0.2), 14)
+		var gc := Vector2(440, 88)
+		var a_ := t * 1.6
+		var off := Vector2(cos(a_), sin(a_ * 1.3)) * 14.0
+		draw_rect(Rect2(gc.x - 44 + off.x, gc.y - 36 + off.y, 88, 72), Color(0.26, 0.42, 0.22))
+		draw_rect(Rect2(gc.x - 44 + off.x, gc.y - 36 + off.y, 88, 72), Color(1, 1, 1, 0.5), false, 2.0)
+		draw_line(Vector2(gc.x - 44 + off.x, gc.y + off.y), Vector2(gc.x + 44 + off.x, gc.y + off.y), ROAD, 9.0)
+		draw_line(Vector2(gc.x + off.x, gc.y - 36 + off.y), Vector2(gc.x + off.x, gc.y + 36 + off.y), ROAD, 9.0)
+		for dd in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			var tip: Vector2 = gc + dd * 62.0
+			var perp := Vector2(-dd.y, dd.x)
+			draw_colored_polygon(PackedVector2Array([tip + dd * 8.0, tip - dd * 4.0 + perp * 7.0, tip - dd * 4.0 - perp * 7.0]), Color(1.0, 0.8, 0.3))
+		Icons.draw(self, "finger", gc + off + Vector2(10, 16), 17.0)
 		# bottom: stars
 		Icons.rr(self, Rect2(8, 174, 524, 80), Color(0.2, 0.3, 0.2), 14)
 		for k in 3:

@@ -149,6 +149,19 @@ func _process(_d: float) -> bool:
 		game._select_tool("road")
 		game._select_tool("road")
 		print("second tap on the same tool puts it back: ", game.tool == "", " (expect true)")
+		# double-tap on the empty map toggles between the whole map and a close-up
+		game.release_tool()
+		game.zoom = 1.5
+		game._press_now(Vector2(640, 300), "")
+		game._release()
+		game._press_now(Vector2(640, 300), "")
+		game._release()
+		print("double-tap fits the map: ", is_equal_approx(game.zoom, game.ZOOM_MIN), " (expect true)")
+		game._press_now(Vector2(640, 300), "")
+		game._release()
+		game._press_now(Vector2(640, 300), "")
+		game._release()
+		print("second double-tap zooms in: ", game.zoom > 1.2, " (expect true)")
 		# good garage placement releases the tool
 		game.zoom = 1.0
 		game.pan = Vector2.ZERO

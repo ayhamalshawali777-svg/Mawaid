@@ -45,6 +45,8 @@ var drag_tool := ""
 var _drag_primary := false   # the drag started with the selected tool (not the right-click eraser)
 var _ptr_pan := false        # pointer mode: dragging the map
 var _ptr_last := Vector2.ZERO
+var _tap_t := -10000
+var _tap_p := Vector2.ZERO
 var last_cell := Vector2i(-1, -1)
 var popups: Array = []
 var fx: Array = []
@@ -868,6 +870,7 @@ func _press_now(p: Vector2, override: String) -> void:
 	if tool == "" and override == "":
 		_ptr_pan = true
 		_ptr_last = p
+		_ptr_tap(p)
 		return
 	if not sim.inb(c.x, c.y):
 		return
@@ -888,6 +891,24 @@ func _press_now(p: Vector2, override: String) -> void:
 		dragging = false
 		if _drag_primary and r == "":
 			release_tool()
+
+
+## Double-tap / double-click on the empty map: switch between the whole map and a close-up there.
+func _ptr_tap(p: Vector2) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _tap_t < 380 and p.distance_to(_tap_p) < 30.0:
+		_tap_t = -10000
+		_ptr_pan = false
+		Snd.sfx("click")
+		if zoom > ZOOM_MIN + 0.08:
+			zoom = ZOOM_MIN
+			pan = Vector2.ZERO
+			_clamp_pan()
+		else:
+			zoom_at(DEFAULT_ZOOM / zoom, p)
+		return
+	_tap_t = now
+	_tap_p = p
 
 
 func _motion(p: Vector2) -> void:

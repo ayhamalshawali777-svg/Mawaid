@@ -45,7 +45,6 @@ func setup(stage_def: Dictionary) -> void:
 	theme = Ui.theme()
 	_build_top()
 	_build_bottom()
-	_build_zoom()
 	_build_overlays()
 
 
@@ -196,19 +195,6 @@ func _on_tool_scroll_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and (ev.button_index == MOUSE_BUTTON_WHEEL_UP or ev.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 		tool_scroll.scroll_horizontal += (-140 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 140)
 		tool_scroll.accept_event()
-
-
-func _build_zoom() -> void:
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 6)
-	col.position = Vector2(1180, 70)
-	add_child(col)
-	var defs := [["zoom_in", 1], ["zoom_out", -1], ["fit", 0]]
-	for d in defs:
-		var b := W.RoundBtn.new(d[0], 56, 52)
-		var dir: int = d[1]
-		b.pressed.connect(func(): zoom_pressed.emit(dir))
-		col.add_child(b)
 
 
 func _build_overlays() -> void:
