@@ -69,7 +69,7 @@ class Backdrop extends Node2D:
 		# link roads between the rings
 		for seg in [[Vector2(640, 50), Vector2(640, 210)], [Vector2(60, 360), Vector2(300, 360)], [Vector2(980, 360), Vector2(1220, 360)], [Vector2(640, 510), Vector2(640, 670)]]:
 			draw_line(seg[0], seg[1], Color(0.6, 0.6, 0.58), 34.0)
-			draw_line(seg[0], seg[1], Color(0.17, 0.18, 0.21), 28.0)
+			draw_line(seg[0], seg[1], Color(0.288, 0.309, 0.336), 28.0)
 			draw_dashed_line(seg[0], seg[1], Color(1, 1, 1, 0.4), 1.8, 8.0)
 		for rc in LoopPath.RINGS:
 			var pts := PackedVector2Array()
@@ -78,7 +78,7 @@ class Backdrop extends Node2D:
 			for i in n + 1:
 				pts.append(LoopPath.at(rc, per * float(i) / float(n))[0])
 			draw_polyline(pts, Color(0.6, 0.6, 0.58), 36.0, true)
-			draw_polyline(pts, Color(0.17, 0.18, 0.21), 30.0, true)
+			draw_polyline(pts, Color(0.288, 0.309, 0.336), 30.0, true)
 			draw_polyline(pts, Color(1, 1, 1, 0.35), 1.8, true)
 		# scenery in the gaps
 		for h in [[96, 150], [190, 60], [310, 70], [1140, 140], [1000, 62], [880, 70], [100, 520], [200, 630], [1160, 520], [1050, 640], [520, 60], [760, 640], [190, 250], [1070, 440], [400, 640]]:
@@ -103,6 +103,7 @@ class Backdrop extends Node2D:
 			if ok:
 				Art.tree(self, p + Vector2(0, 14), 12.0 + Art.hash2(i, 3, 77) * 6.0, Art.hash2(i, 4, 77))
 		draw_rect(Rect2(0, 0, 1280, 720), Color(0.03, 0.05, 0.16, 0.38))
+		draw_rect(Rect2(0, 0, 1280, 720), Color(0.36, 0.5, 0.72, 0.26))     # slate-blue tint
 		# lit windows and garage glow
 		for h in [[96, 150], [190, 60], [310, 70], [1140, 140], [1000, 62], [880, 70], [100, 520], [200, 630], [1160, 520], [1050, 640], [520, 60], [760, 640], [190, 250], [1070, 440], [400, 640]]:
 			draw_rect(Rect2(h[0] + 9, h[1] + 24, 6, 4), Color(1.0, 0.82, 0.4, 0.95))
@@ -282,7 +283,7 @@ func _show_world() -> void:
 const THEME_COL := {
 	"meadow": [Color(0.36, 0.62, 0.3), Color(0.25, 0.46, 0.22)],
 	"autumn": [Color(0.62, 0.5, 0.25), Color(0.46, 0.32, 0.16)],
-	"oldtown": [Color(0.38, 0.42, 0.52), Color(0.24, 0.27, 0.36)],
+	"oldtown": [Color(0.38, 0.42, 0.52), Color(0.431, 0.494, 0.576)],
 	"desert": [Color(0.84, 0.68, 0.4), Color(0.7, 0.5, 0.26)],
 	"snow": [Color(0.82, 0.88, 0.95), Color(0.6, 0.7, 0.82)],
 }
@@ -296,12 +297,12 @@ func _region_card(r: int) -> Control:
 	b.custom_minimum_size = Vector2(236, 412)
 	b.focus_mode = Control.FOCUS_NONE
 	b.disabled = not unlocked
-	var base := Ui.box(Color(0.1, 0.13, 0.2, 0.94), 18, Color(1, 1, 1, 0.12), 2)
-	var hov := Ui.box(Color(0.15, 0.19, 0.3, 0.97), 18, cols[0], 3)
+	var base := Ui.box(Color(0.200, 0.252, 0.320, 0.94), 18, Color(1, 1, 1, 0.12), 2)
+	var hov := Ui.box(Color(0.300, 0.378, 0.480, 0.97), 18, cols[0], 3)
 	b.add_theme_stylebox_override("normal", base)
 	b.add_theme_stylebox_override("hover", hov)
 	b.add_theme_stylebox_override("pressed", hov)
-	b.add_theme_stylebox_override("disabled", Ui.box(Color(0.08, 0.1, 0.15, 0.9), 18, Color(1, 1, 1, 0.06), 2))
+	b.add_theme_stylebox_override("disabled", Ui.box(Color(0.155, 0.192, 0.240, 0.9), 18, Color(1, 1, 1, 0.06), 2))
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -315,22 +316,22 @@ func _region_card(r: int) -> Control:
 	var theme_key: String = reg["theme"]
 	var art := W.Painter.new(func(ci: Control):
 		var rc := Rect2(Vector2.ZERO, ci.size)
-		Icons.rr(ci, rc, cols[0] if unlocked else Color(0.2, 0.23, 0.3), 12.0)
+		Icons.rr(ci, rc, cols[0] if unlocked else Color(0.359, 0.411, 0.480), 12.0)
 		# a tiny landscape: river band, roads, little houses
 		var w := ci.size.x
 		var h := ci.size.y
-		var dark: Color = cols[1] if unlocked else Color(0.16, 0.18, 0.24)
+		var dark: Color = cols[1] if unlocked else Color(0.287, 0.329, 0.384)
 		ci.draw_rect(Rect2(0, h * 0.62, w, h * 0.38), dark.lerp(cols[0], 0.3))
 		if r == 1 or r == 4:
-			ci.draw_rect(Rect2(w * 0.55, 0, w * 0.18, h), Color(0.3, 0.55, 0.85, 0.9) if unlocked else Color(0.2, 0.25, 0.33))
-		ci.draw_rect(Rect2(0, h * 0.5, w, 7), Color(0.28, 0.3, 0.36) if theme_key != "desert" else Color(0.32, 0.28, 0.25))
-		ci.draw_rect(Rect2(w * 0.3, h * 0.2, 7, h * 0.7), Color(0.28, 0.3, 0.36))
+			ci.draw_rect(Rect2(w * 0.55, 0, w * 0.18, h), Color(0.3, 0.55, 0.85, 0.9) if unlocked else Color(0.371, 0.439, 0.528))
+		ci.draw_rect(Rect2(0, h * 0.5, w, 7), Color(0.479, 0.521, 0.576) if theme_key != "desert" else Color(0.32, 0.28, 0.25))
+		ci.draw_rect(Rect2(w * 0.3, h * 0.2, 7, h * 0.7), Color(0.479, 0.521, 0.576))
 		for k in 4:
 			var hx := w * (0.12 + 0.22 * k)
 			var hy := h * (0.26 if k % 2 == 0 else 0.7)
 			var hc: Color = [Color(0.85, 0.4, 0.35), Color(0.35, 0.6, 0.9), Color(0.95, 0.75, 0.3), Color(0.5, 0.8, 0.5)][k]
-			ci.draw_rect(Rect2(hx, hy, 18, 16), hc if unlocked else Color(0.3, 0.33, 0.4))
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(hx - 2, hy), Vector2(hx + 9, hy - 9), Vector2(hx + 20, hy)]), (hc.darkened(0.3)) if unlocked else Color(0.25, 0.28, 0.35))
+			ci.draw_rect(Rect2(hx, hy, 18, 16), hc if unlocked else Color(0.519, 0.571, 0.640))
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(hx - 2, hy), Vector2(hx + 9, hy - 9), Vector2(hx + 20, hy)]), (hc.darkened(0.3)) if unlocked else Color(0.439, 0.491, 0.560))
 		if not unlocked:
 			Icons.draw(ci, "lock", ci.size * 0.5, 22.0, Color(0.7, 0.75, 0.85)))
 	art.custom_minimum_size = Vector2(0, 110)
@@ -385,12 +386,12 @@ func _stage_card(s: Dictionary) -> Control:
 	b.custom_minimum_size = Vector2(390, 124)
 	b.focus_mode = Control.FOCUS_NONE
 	b.disabled = not unlocked
-	var base := Ui.box(Color(0.1, 0.13, 0.2, 0.94), 16, Color(1, 1, 1, 0.12), 2)
-	var hov := Ui.box(Color(0.15, 0.19, 0.3, 0.97), 16, accent, 2)
+	var base := Ui.box(Color(0.200, 0.252, 0.320, 0.94), 16, Color(1, 1, 1, 0.12), 2)
+	var hov := Ui.box(Color(0.300, 0.378, 0.480, 0.97), 16, accent, 2)
 	b.add_theme_stylebox_override("normal", base)
 	b.add_theme_stylebox_override("hover", hov)
 	b.add_theme_stylebox_override("pressed", hov)
-	b.add_theme_stylebox_override("disabled", Ui.box(Color(0.08, 0.1, 0.15, 0.9), 16, Color(1, 1, 1, 0.06), 2))
+	b.add_theme_stylebox_override("disabled", Ui.box(Color(0.155, 0.192, 0.240, 0.9), 16, Color(1, 1, 1, 0.06), 2))
 	var rtl := Tr.is_ar()
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -407,8 +408,8 @@ func _stage_card(s: Dictionary) -> Control:
 	var badge := W.Painter.new(func(ci: Control):
 		var c := ci.size * 0.5
 		ci.draw_circle(c + Vector2(0, 3), 34.0, Color(0, 0, 0, 0.35))
-		ci.draw_circle(c, 34.0, accent.darkened(0.35) if unlocked else Color(0.2, 0.23, 0.3))
-		ci.draw_arc(c, 31.0, 0, TAU, 32, accent if unlocked else Color(0.3, 0.34, 0.42), 3.0)
+		ci.draw_circle(c, 34.0, accent.darkened(0.35) if unlocked else Color(0.359, 0.411, 0.480))
+		ci.draw_arc(c, 31.0, 0, TAU, 32, accent if unlocked else Color(0.527, 0.590, 0.672), 3.0)
 		if not unlocked:
 			Icons.draw(ci, "lock", c, 17.0, Color(0.6, 0.65, 0.75))
 		elif id == 0:
@@ -439,7 +440,7 @@ func _stage_card(s: Dictionary) -> Control:
 	row.add_theme_constant_override("separation", 5)
 	for ti in s["types"]:
 		var ink := Color(0.1, 0.12, 0.18) if ti == D.T_WASH else (Color(0.9, 0.12, 0.12) if ti == D.T_ER else Color.WHITE)
-		var iv := W.IconView.new("t%d" % ti, 24, ink if unlocked else Color(0.5, 0.55, 0.65), D.TYPES[ti]["color"] if unlocked else Color(0.2, 0.23, 0.3))
+		var iv := W.IconView.new("t%d" % ti, 24, ink if unlocked else Color(0.5, 0.55, 0.65), D.TYPES[ti]["color"] if unlocked else Color(0.359, 0.411, 0.480))
 		row.add_child(iv)
 	var wicon := ""
 	match str(s["weather"]):

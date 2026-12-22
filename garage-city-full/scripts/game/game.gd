@@ -246,7 +246,7 @@ func _set_speed(i: int) -> void:
 func _modal(title: String, body: String, buttons: Array, extra: Control = null, icon: String = "") -> void:
 	_close_modal()
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.62)
+	dim.color = Color(0.07, 0.1, 0.17, 0.6)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	var center := CenterContainer.new()
@@ -339,7 +339,7 @@ func _intro_extra(full: bool = true) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
 	var tip := PanelContainer.new()
-	tip.add_theme_stylebox_override("panel", Ui.box(Color(0.16, 0.2, 0.3, 0.9), 12, Color(1, 1, 1, 0.1), 1))
+	tip.add_theme_stylebox_override("panel", Ui.box(Color(0.311, 0.384, 0.480, 0.9), 12, Color(1, 1, 1, 0.1), 1))
 	var tl := Ui.label(Tr.t("stage.%d.tip" % stage["id"]), 17, Ui.C_TEXT)
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tl.custom_minimum_size = Vector2(600, 0)
@@ -460,7 +460,7 @@ func _open_settings() -> void:
 	Snd.sfx("click")
 	_close_modal()
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.6)
+	dim.color = Color(0.07, 0.1, 0.17, 0.58)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -477,7 +477,7 @@ func _open_help() -> void:
 	Snd.sfx("click")
 	_close_modal()
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.62)
+	dim.color = Color(0.07, 0.1, 0.17, 0.6)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -526,8 +526,8 @@ func _perk_card(pid: String) -> Control:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(214, 300)
 	b.focus_mode = Control.FOCUS_NONE
-	var base := Ui.box(Color(0.12, 0.16, 0.25, 0.97), 16, col.darkened(0.2), 3)
-	var hov := Ui.box(Color(0.18, 0.24, 0.38, 1.0), 16, col, 4)
+	var base := Ui.box(Color(0.250, 0.315, 0.400, 0.97), 16, col.darkened(0.2), 3)
+	var hov := Ui.box(Color(0.381, 0.479, 0.608, 1.0), 16, col, 4)
 	b.add_theme_stylebox_override("normal", base)
 	b.add_theme_stylebox_override("hover", hov)
 	b.add_theme_stylebox_override("pressed", hov)
@@ -1119,4 +1119,4 @@ func _keyboard_pan(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1280, 720), Color(0.106, 0.129, 0.188))
+	draw_rect(Rect2(0, 0, 1280, 720), Color(0.202, 0.245, 0.301))

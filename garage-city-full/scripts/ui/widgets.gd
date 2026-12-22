@@ -82,9 +82,9 @@ class ToolBtn extends Button:
 		custom_minimum_size = Vector2(w, 82)
 		focus_mode = Control.FOCUS_NONE
 		toggle_mode = true
-		add_theme_stylebox_override("normal", Ui.box(Color(0.12, 0.15, 0.22, 0.96), 12, Color(1, 1, 1, 0.08), 1))
-		add_theme_stylebox_override("hover", Ui.box(Color(0.17, 0.21, 0.31, 0.98), 12, Color(1, 1, 1, 0.18), 1))
-		var sel := Ui.box(Color(0.2, 0.25, 0.38, 1.0), 12, accent_col, 3)
+		add_theme_stylebox_override("normal", Ui.box(Color(0.231, 0.283, 0.352, 0.96), 12, Color(1, 1, 1, 0.08), 1))
+		add_theme_stylebox_override("hover", Ui.box(Color(0.327, 0.400, 0.496, 0.98), 12, Color(1, 1, 1, 0.18), 1))
+		var sel := Ui.box(Color(0.390, 0.485, 0.608, 1.0), 12, accent_col, 3)
 		add_theme_stylebox_override("pressed", sel)
 		add_theme_stylebox_override("hover_pressed", sel)
 		var fs: int = Ui.hs(13) if w >= 88.0 else Ui.hs(12)
@@ -132,8 +132,8 @@ class RoundBtn extends Button:
 		icon_col = col
 		custom_minimum_size = Vector2(w, h)
 		focus_mode = Control.FOCUS_NONE
-		add_theme_stylebox_override("normal", Ui.box(Color(0.14, 0.17, 0.25, 0.92), 10, Color(1, 1, 1, 0.1), 1))
-		add_theme_stylebox_override("hover", Ui.box(Color(0.2, 0.25, 0.37, 0.96), 10, Color(1, 1, 1, 0.22), 1))
+		add_theme_stylebox_override("normal", Ui.box(Color(0.267, 0.325, 0.400, 0.92), 10, Color(1, 1, 1, 0.1), 1))
+		add_theme_stylebox_override("hover", Ui.box(Color(0.386, 0.476, 0.592, 0.96), 10, Color(1, 1, 1, 0.22), 1))
 		var p := Ui.box(Color(0.27, 0.34, 0.54, 1.0), 10, Ui.C_ACCENT, 2)
 		add_theme_stylebox_override("pressed", p)
 		add_theme_stylebox_override("hover_pressed", p)

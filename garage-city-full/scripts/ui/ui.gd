@@ -1,10 +1,10 @@
 extends RefCounted
 ## Shared UI helpers: theme, styled buttons, star rows.
 
-const C_BG := Color(0.106, 0.129, 0.188)
-const C_PANEL := Color(0.118, 0.141, 0.2)
-const C_BTN := Color(0.165, 0.2, 0.3)
-const C_BTN_H := Color(0.22, 0.27, 0.41)
+const C_BG := Color(0.202, 0.245, 0.301)
+const C_PANEL := Color(0.221, 0.264, 0.320)
+const C_BTN := Color(0.317, 0.388, 0.480)
+const C_BTN_H := Color(0.426, 0.526, 0.656)
 const C_BTN_P := Color(0.29, 0.36, 0.56)
 const C_TEXT := Color(0.96, 0.97, 1.0)
 const C_DIM := Color(0.76, 0.82, 0.92)
@@ -62,7 +62,7 @@ static func box(bg: Color, radius: int = 10, border: Color = Color(0, 0, 0, 0), 
 
 ## Glassy dark panel with soft shadow, used for modals, cards and the HUD.
 static func panel_box(radius: int = 18, alpha: float = 0.96, shadow: int = 18) -> StyleBoxFlat:
-	var s := box(Color(0.09, 0.115, 0.17, alpha), radius, Color(0.45, 0.55, 0.8, 0.35), 2)
+	var s := box(Color(0.175, 0.215, 0.272, alpha), radius, Color(0.62, 0.74, 0.95, 0.42), 2)
 	s.shadow_size = shadow
 	s.shadow_color = Color(0, 0, 0, 0.5)
 	s.shadow_offset = Vector2(0, 6)
@@ -82,7 +82,7 @@ static func theme() -> Theme:
 		t.set_stylebox("hover", cls, box(C_BTN_H))
 		t.set_stylebox("pressed", cls, box(C_BTN_P, 10, C_ACCENT, 2))
 		t.set_stylebox("hover_pressed", cls, box(C_BTN_P, 10, C_ACCENT, 2))
-		t.set_stylebox("disabled", cls, box(Color(0.14, 0.17, 0.24)))
+		t.set_stylebox("disabled", cls, box(Color(0.263, 0.315, 0.384)))
 		t.set_stylebox("focus", cls, StyleBoxEmpty.new())
 		t.set_color("font_color", cls, C_TEXT)
 		t.set_color("font_hover_color", cls, Color.WHITE)
@@ -90,7 +90,7 @@ static func theme() -> Theme:
 		t.set_color("font_disabled_color", cls, Color(0.45, 0.5, 0.6))
 	t.set_stylebox("panel", "PanelContainer", panel_box())
 	t.set_stylebox("panel", "Panel", panel_box())
-	for pair in [["slider", Color(0.2, 0.25, 0.37)], ["grabber_area", Ui_ACCENT_FILL], ["grabber_area_highlight", Ui_ACCENT_FILL.lightened(0.15)]]:
+	for pair in [["slider", Color(0.386, 0.476, 0.592)], ["grabber_area", Ui_ACCENT_FILL], ["grabber_area_highlight", Ui_ACCENT_FILL.lightened(0.15)]]:
 		var sb := box(pair[1], 6)
 		sb.content_margin_left = 0
 		sb.content_margin_right = 0
@@ -181,4 +181,4 @@ class StarRow extends Control:
 			if i < count:
 				draw_colored_polygon(pts, Color(1.0, 0.82, 0.25))
 			else:
-				draw_colored_polygon(pts, Color(0.22, 0.27, 0.38))
+				draw_colored_polygon(pts, Color(0.415, 0.498, 0.608))

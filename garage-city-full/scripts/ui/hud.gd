@@ -49,7 +49,7 @@ func setup(stage_def: Dictionary) -> void:
 
 
 func _bar_style(top: bool) -> StyleBoxFlat:
-	var s := Ui.box(Color(0.075, 0.095, 0.145, 0.97), 0)
+	var s := Ui.box(Color(0.165, 0.205, 0.265, 0.97), 0)
 	s.border_color = Color(0.4, 0.5, 0.75, 0.3)
 	if top:
 		s.border_width_bottom = 2
@@ -172,8 +172,8 @@ func _scroll_arrow(dir: int) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(46, 82)
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_stylebox_override("normal", Ui.box(Color(0.16, 0.2, 0.32, 0.95), 12, Color(1, 1, 1, 0.18), 2))
-	b.add_theme_stylebox_override("hover", Ui.box(Color(0.24, 0.3, 0.46, 1.0), 12, Color(1, 1, 1, 0.4), 2))
+	b.add_theme_stylebox_override("normal", Ui.box(Color(0.321, 0.403, 0.512, 0.95), 12, Color(1, 1, 1, 0.18), 2))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(0.470, 0.585, 0.736, 1.0), 12, Color(1, 1, 1, 0.4), 2))
 	b.add_theme_stylebox_override("pressed", Ui.box(Color(0.3, 0.38, 0.58, 1.0), 12, Color(1, 1, 1, 0.5), 2))
 	b.add_child(W.Painter.new(func(ci: Control) -> void:
 		var c: Vector2 = ci.size * 0.5
@@ -200,7 +200,7 @@ func _on_tool_scroll_input(ev: InputEvent) -> void:
 func _build_overlays() -> void:
 	hint_panel = PanelContainer.new()
 	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hint_panel.add_theme_stylebox_override("panel", Ui.box(Color(0.04, 0.06, 0.1, 0.78), 14, Color(1, 1, 1, 0.12), 1))
+	hint_panel.add_theme_stylebox_override("panel", Ui.box(Color(0.100, 0.126, 0.160, 0.78), 14, Color(1, 1, 1, 0.12), 1))
 	lbl_hint = Ui.label("", Ui.hs(15), Color(0.96, 0.98, 1.0), HORIZONTAL_ALIGNMENT_CENTER, false)
 	lbl_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_panel.add_child(lbl_hint)
