@@ -131,6 +131,7 @@ func _build_bottom() -> void:
 	bh.add_theme_constant_override("separation", 5)
 	bottom.add_child(bh)
 	var group := ButtonGroup.new()
+	group.allow_unpress = true     # tapping the chosen tool again puts it back
 	var n: int = stage["tools"].size()
 	var bw: float = clampf((1250.0 - float(n - 1) * 5.0) / float(maxi(n, 1)), 76.0, 104.0)
 	for tid in stage["tools"]:
@@ -231,6 +232,12 @@ static func tool_money(tid: String) -> int:
 
 
 func set_tool(tid: String) -> void:
+	if tid == "":
+		for k in tool_buttons:
+			tool_buttons[k].set_pressed_no_signal(false)
+		lbl_hint.text = Tr.t("hint.pointer")
+		_hint_t = 4.0
+		return
 	if tool_buttons.has(tid):
 		tool_buttons[tid].set_pressed_no_signal(true)
 	var info := tool_info(tid)

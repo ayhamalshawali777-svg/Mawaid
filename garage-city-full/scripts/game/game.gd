@@ -35,12 +35,15 @@ const FINGER_LIFT := 30.0   # logical px the build point is moved above a finger
 var stage_id := 1
 var stage: Dictionary = {}
 var sim
-var tool := "road"
+var tool := ""          # "" = plain pointer; a tool is picked from the bar and released after one use
 var speed := 1
 var phase := "intro"   # intro | play | paused | result
 var hover := Vector2i(-1, -1)
 var dragging := false
 var drag_tool := ""
+var _drag_primary := false   # the drag started with the selected tool (not the right-click eraser)
+var _ptr_pan := false        # pointer mode: dragging the map
+var _ptr_last := Vector2.ZERO
 var last_cell := Vector2i(-1, -1)
 var popups: Array = []
 var fx: Array = []
@@ -99,7 +102,7 @@ func _ready() -> void:
 	rain = w == "rain" or w == "storm"
 	snow = w == "snow"
 	sand = w == "sand"
-	tool = stage["tools"][0]
+	tool = ""
 
 	build = Construction.new()
 	build.setup(sim)
@@ -212,9 +215,18 @@ func _toast(text: String, secs: float = 2.6) -> void:
 
 
 func _select_tool(tid: String) -> void:
-	tool = tid
-	hud.set_tool(tid)
+	# tapping the selected tool again puts it back (pointer mode)
+	tool = "" if tid == tool else tid
+	hud.set_tool(tool)
 	Snd.sfx("click")
+
+
+## After one use the tool lets go of the mouse: it is a normal pointer again until another tool is picked.
+func release_tool() -> void:
+	if tool == "":
+		return
+	tool = ""
+	hud.set_tool("")
 
 
 func _set_speed(i: int) -> void:
@@ -601,6 +613,9 @@ func on_back() -> void:
 	if phase == "play" and not build.plan.is_empty():
 		cancel_plan()
 		return
+	if phase == "play" and tool != "":
+		release_tool()
+		return
 	if phase == "perk":
 		return
 	if phase == "play":
@@ -795,6 +810,7 @@ func _pinch_update() -> void:
 
 
 func _cancel_build() -> void:
+	_ptr_pan = false
 	dragging = false
 	drag_tool = ""
 
@@ -847,22 +863,39 @@ func _press(p: Vector2, override: String) -> void:
 func _press_now(p: Vector2, override: String) -> void:
 	var c := cell_at(_lift(p))
 	hover = c
+	if tool == "" and override == "":
+		_ptr_pan = true
+		_ptr_last = p
+		return
 	if not sim.inb(c.x, c.y):
 		return
 	var t := override if override != "" else tool
+	if t == "":
+		# plain pointer: dragging moves the map
+		_ptr_pan = true
+		_ptr_last = p
+		return
 	drag_tool = t
+	_drag_primary = override == ""
 	dragging = true
 	last_cell = c
 	if t.begins_with("g"):
 		return
-	_apply(t, c, true)
+	var r := _apply(t, c, true)
 	if not DRAG_TOOLS.has(t):
 		dragging = false
+		if _drag_primary and r == "":
+			release_tool()
 
 
 func _motion(p: Vector2) -> void:
 	var c := cell_at(_lift(p))
 	hover = c
+	if _ptr_pan:
+		pan += p - _ptr_last
+		_ptr_last = p
+		_clamp_pan()
+		return
 	if not dragging or not DRAG_TOOLS.has(drag_tool):
 		return
 	if not sim.inb(c.x, c.y) or c == last_cell:
@@ -896,23 +929,32 @@ func _motion(p: Vector2) -> void:
 
 
 func _release() -> void:
+	_ptr_pan = false
 	if dragging and drag_tool.begins_with("g"):
 		var tl := ghost_top_left()
-		_report(sim.build(drag_tool, tl.x, tl.y))
+		var r: String = sim.build(drag_tool, tl.x, tl.y)
+		_report(r)
+		if r == "" and _drag_primary:
+			release_tool()
+	elif dragging and _drag_primary and drag_tool != "road" and drag_tool != "avenue":
+		release_tool()      # erase / bridge / one-way: one stroke, then the pointer is back
 	dragging = false
 
 
-func _apply(t: String, c: Vector2i, first: bool) -> void:
+func _apply(t: String, c: Vector2i, first: bool) -> String:
 	if t == "road" or t == "avenue":
 		# roads are *planned* first; a crew builds them once the player approves the plan
-		_report(build.plan_add(c.x, c.y, 1 if t == "road" else 2))
-		return
+		var pr: String = build.plan_add(c.x, c.y, 1 if t == "road" else 2)
+		_report(pr)
+		return pr
 	if t == "erase" and build.plan_has(c.x, c.y):
 		build.plan_remove(c.x, c.y)
-		return
+		return ""
 	if t == "erase" and not first and sim.bld[sim.idx(c.x, c.y)] >= 0:
-		return
-	_report(sim.build(t, c.x, c.y))
+		return "skip"
+	var r: String = sim.build(t, c.x, c.y)
+	_report(r)
+	return r
 
 
 # ------------------------------------------------------------------ road plan: approve / cancel
@@ -960,6 +1002,7 @@ func confirm_plan() -> void:
 		return
 	var r := build.confirm()
 	if r == "":
+		release_tool()      # the crew takes over: the pointer is free again
 		Snd.sfx("place")
 		_toast(Tr.t("plan.crew"), 2.2)
 	else:
@@ -968,6 +1011,7 @@ func confirm_plan() -> void:
 
 func cancel_plan() -> void:
 	build.plan_clear()
+	release_tool()
 	Snd.sfx("click")
 
 

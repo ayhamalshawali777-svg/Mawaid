@@ -515,6 +515,8 @@ func _draw_ghost() -> void:
 	if game.phase != "play" or not sim.inb(game.hover.x, game.hover.y):
 		return
 	var t: String = game.drag_tool if game.dragging else game.tool
+	if t == "":
+		return
 	if t.begins_with("g"):
 		var tl: Vector2i = game.ghost_top_left()
 		var type := int(t.substr(1))

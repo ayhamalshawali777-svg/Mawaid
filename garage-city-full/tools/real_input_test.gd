@@ -65,6 +65,8 @@ func _process(_d: float) -> bool:
 			_drag(_cp(x, 12))
 		_touch(false, _cp(11, 12))
 		print("TOUCH roads added: ", _roads() - b)
+		print("tool released after the plan was built: ", game.tool == "", " (expect true)")
+		game._select_tool("road")
 		var b2 := _roads()
 		var e := InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT
@@ -104,6 +106,8 @@ func _process(_d: float) -> bool:
 		var cell0: Vector2i = game.cell_at(Vector2(640, 300))
 		var sp := func(cx: int, cy: int) -> Vector2:
 			return game.map_pos() + Vector2((cx + 0.5) * 38, (cy + 0.5) * 38) * game.zoom
+		print("tool released after the mouse plan: ", game.tool == "", " (expect true)")
+		game._select_tool("road")
 		var b4 := _roads()
 		_touch(true, sp.call(cell0.x, cell0.y))
 		_drag(sp.call(cell0.x + 3, cell0.y))
@@ -118,5 +122,47 @@ func _process(_d: float) -> bool:
 		_touch(false, Vector2(560, 340), 0)
 		_touch(false, Vector2(640, 340), 1)
 		print("pan moved: ", game.pan != p0)
+		# plain pointer: a one-finger / mouse drag moves the map and builds nothing
+		print("tool after zoomed build: '", game.tool, "' (expect '')")
+		game.zoom = 2.0
+		game.pan = Vector2(-100, -100)
+		game._clamp_pan()
+		var p1: Vector2 = game.pan
+		var br := _roads()
+		_touch(true, Vector2(600, 300))
+		_drag(Vector2(500, 260))
+		_drag(Vector2(450, 240))
+		_touch(false, Vector2(450, 240))
+		print("pointer drag moved map: ", game.pan != p1, " roads added: ", _roads() - br, " (expect true and 0)")
+		# a single-use tool puts itself back after a good placement, but stays after a failed one
+		game._select_tool("signal")
+		var rd := -1
+		for i in game.sim.NCELLS:
+			if game.sim.road[i] > 0:
+				rd = i
+				break
+		game.sim.money = 500
+		var bad: Vector2i = Vector2i(0, 0)
+		game._apply("signal", bad, true)
+		print("failed placement keeps tool: ", game.tool == "signal", " (expect true)")
+		game.release_tool()
+		game._select_tool("road")
+		game._select_tool("road")
+		print("second tap on the same tool puts it back: ", game.tool == "", " (expect true)")
+		# good garage placement releases the tool
+		game.zoom = 1.0
+		game.pan = Vector2.ZERO
+		game._clamp_pan()
+		game.sim.money = 900
+		var spot := Vector2i(-1, -1)
+		for yy in range(2, 14):
+			for xx in range(2, 30):
+				if spot.x < 0 and game.sim.can_place_garage(xx, yy - 1):
+					spot = Vector2i(xx, yy)
+		game._select_tool("g0")
+		var nb: int = game.sim.buildings.size()
+		game._press_now(_cp(spot.x, spot.y), "")
+		game._release()
+		print("garage placed: ", game.sim.buildings.size() > nb, " tool released: ", game.tool == "", " (expect true true)")
 		quit()
 	return false
