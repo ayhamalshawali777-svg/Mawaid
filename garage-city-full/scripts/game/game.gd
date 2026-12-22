@@ -23,7 +23,9 @@ const Lv = preload("res://scripts/core/levels.gd")
 signal exit_menu
 signal go_stage(id: int)
 
-const MAP_OFF := Vector2(32, 48)
+const MAP_OFF := Vector2(32, 60)          # top-left of the map window (between the HUD bars)
+const VIEW := Vector2(1216, 566)          # size of the map window
+const ZOOM_MIN := 0.93                    # whole map fits in the window
 const CELL := D.CELL
 const DRAG_TOOLS := ["road", "avenue", "erase", "bridge", "oneway"]
 const ZOOM_MAX := 3.2
@@ -132,8 +134,9 @@ func _ready() -> void:
 	_build_hud()
 	_make_plan_bar()
 	zoom = DEFAULT_ZOOM
-	var base_sz := Vector2(D.COLS * CELL, D.ROWS * CELL)
-	pan = (base_sz - base_sz * zoom) * 0.5
+	pan = Vector2.ZERO
+	_clamp_pan()
+	pan = (VIEW - Vector2(D.COLS * CELL, D.ROWS * CELL) * zoom) * 0.5
 	_clamp_pan()
 	_show_intro()
 
@@ -166,11 +169,11 @@ func _make_vignette() -> TextureRect:
 func _make_frame() -> Control:
 	var fr := W.Painter.new(func(ci: Control):
 		var bg := Ui.C_BG
-		ci.draw_rect(Rect2(0, 0, 1280, 48), bg)
-		ci.draw_rect(Rect2(0, 654, 1280, 66), bg)
-		ci.draw_rect(Rect2(0, 48, 32, 606), bg)
-		ci.draw_rect(Rect2(1248, 48, 32, 606), bg)
-		ci.draw_rect(Rect2(31, 47, 1218, 608), Color(0.4, 0.5, 0.75, 0.35), false, 2.0))
+		ci.draw_rect(Rect2(0, 0, 1280, MAP_OFF.y), bg)
+		ci.draw_rect(Rect2(0, MAP_OFF.y + VIEW.y, 1280, 720.0 - MAP_OFF.y - VIEW.y), bg)
+		ci.draw_rect(Rect2(0, MAP_OFF.y, MAP_OFF.x, VIEW.y), bg)
+		ci.draw_rect(Rect2(MAP_OFF.x + VIEW.x, MAP_OFF.y, 1280.0 - MAP_OFF.x - VIEW.x, VIEW.y), bg)
+		ci.draw_rect(Rect2(MAP_OFF.x - 1, MAP_OFF.y - 1, VIEW.x + 2, VIEW.y + 2), Color(0.4, 0.5, 0.75, 0.35), false, 2.0))
 	return fr
 
 
@@ -500,7 +503,7 @@ func _perk_card(pid: String) -> Control:
 	var info: Dictionary = D.PERKS[pid]
 	var col: Color = info["color"]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(196, 210)
+	b.custom_minimum_size = Vector2(214, 300)
 	b.focus_mode = Control.FOCUS_NONE
 	var base := Ui.box(Color(0.12, 0.16, 0.25, 0.97), 16, col.darkened(0.2), 3)
 	var hov := Ui.box(Color(0.18, 0.24, 0.38, 1.0), 16, col, 4)
@@ -619,15 +622,21 @@ func map_pos() -> Vector2:
 
 
 func _clamp_pan() -> void:
-	var base := Vector2(D.COLS * CELL, D.ROWS * CELL)
-	var sz := base * zoom
-	pan.x = clampf(pan.x, base.x - sz.x, 0.0)
-	pan.y = clampf(pan.y, base.y - sz.y, 0.0)
+	var sz := Vector2(D.COLS * CELL, D.ROWS * CELL) * zoom
+	# smaller than the window: centred; larger: the map edge may not leave the window
+	if sz.x <= VIEW.x:
+		pan.x = (VIEW.x - sz.x) * 0.5
+	else:
+		pan.x = clampf(pan.x, VIEW.x - sz.x, 0.0)
+	if sz.y <= VIEW.y:
+		pan.y = (VIEW.y - sz.y) * 0.5
+	else:
+		pan.y = clampf(pan.y, VIEW.y - sz.y, 0.0)
 
 
 ## Zooms by `factor` keeping the map point under `focus` (screen coordinates) fixed.
 func zoom_at(factor: float, focus: Vector2) -> void:
-	var nz := clampf(zoom * factor, 1.0, ZOOM_MAX)
+	var nz := clampf(zoom * factor, ZOOM_MIN, ZOOM_MAX)
 	if is_equal_approx(nz, zoom):
 		return
 	var m := (focus - map_pos()) / zoom
@@ -638,10 +647,11 @@ func zoom_at(factor: float, focus: Vector2) -> void:
 
 func _on_zoom_button(dir: int) -> void:
 	Snd.sfx("click")
-	var centre := MAP_OFF + Vector2(D.COLS * CELL, D.ROWS * CELL) * 0.5
+	var centre := MAP_OFF + VIEW * 0.5
 	if dir == 0:
-		zoom = 1.0
+		zoom = ZOOM_MIN
 		pan = Vector2.ZERO
+		_clamp_pan()
 	else:
 		zoom_at(1.35 if dir > 0 else 1.0 / 1.35, centre)
 
@@ -916,14 +926,14 @@ func _make_plan_bar() -> void:
 	var ic := Control.new()
 	ic.custom_minimum_size = Vector2(4, 4)
 	hb.add_child(ic)
-	plan_lbl = Ui.label("", 18, Ui.C_TEXT)
-	plan_lbl.custom_minimum_size = Vector2(200, 0)
+	plan_lbl = Ui.label("", 22, Ui.C_TEXT)
+	plan_lbl.custom_minimum_size = Vector2(240, 0)
 	plan_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hb.add_child(plan_lbl)
-	plan_ok = Ui.button("", Vector2(150, 46), Color(0.3, 0.8, 0.45))
+	plan_ok = Ui.button("", Vector2(180, 56), Color(0.3, 0.8, 0.45))
 	plan_ok.pressed.connect(confirm_plan)
 	hb.add_child(plan_ok)
-	plan_no = Ui.button("", Vector2(120, 46), Color(0.9, 0.35, 0.3))
+	plan_no = Ui.button("", Vector2(150, 56), Color(0.9, 0.35, 0.3))
 	plan_no.pressed.connect(cancel_plan)
 	hb.add_child(plan_no)
 	plan_bar.visible = false
@@ -934,6 +944,7 @@ func _refresh_plan_bar() -> void:
 	var show := phase == "play" and not build.plan.is_empty()
 	if plan_bar.visible != show:
 		plan_bar.visible = show
+	hud.hint_panel.visible = not show     # the plan bar takes the hint's place, keeping the map free
 	if not show:
 		return
 	plan_lbl.text = Tr.t("plan.info", [build.plan.size(), build.plan_total()])
@@ -941,7 +952,7 @@ func _refresh_plan_bar() -> void:
 	plan_no.text = "✖ " + Tr.t("plan.cancel")
 	plan_ok.disabled = build.plan_total() > sim.money
 	plan_bar.reset_size()
-	plan_bar.position = Vector2((1280.0 - plan_bar.size.x) * 0.5, 572.0)
+	plan_bar.position = Vector2((1280.0 - plan_bar.size.x) * 0.5, MAP_OFF.y + VIEW.y - plan_bar.size.y - 6.0)
 
 
 func confirm_plan() -> void:
@@ -1022,7 +1033,7 @@ func _flush_if_due() -> void:
 
 
 func _keyboard_pan(delta: float) -> void:
-	if phase != "play" or zoom <= 1.001:
+	if phase != "play" or Vector2(D.COLS * CELL, D.ROWS * CELL).x * zoom <= VIEW.x and Vector2(D.COLS * CELL, D.ROWS * CELL).y * zoom <= VIEW.y:
 		return
 	var v := Vector2.ZERO
 	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):

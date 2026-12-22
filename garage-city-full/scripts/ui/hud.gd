@@ -61,30 +61,34 @@ func _bar_style(top: bool) -> StyleBoxFlat:
 
 
 func _build_top() -> void:
-	var top := PanelContainer.new()
+	var top := Panel.new()          # fixed height: a tall font (Arabic) must never push the bar taller
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top.custom_minimum_size = Vector2(0, 46)
+	top.offset_bottom = 56
+	top.clip_contents = true
 	top.add_theme_stylebox_override("panel", _bar_style(true))
 	add_child(top)
 	var hb := HBoxContainer.new()
+	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hb.offset_left = 10
+	hb.offset_right = -10
 	hb.add_theme_constant_override("separation", 8)
 	top.add_child(hb)
-	var bmenu := W.RoundBtn.new("menu", 48, 36)
+	var bmenu := W.RoundBtn.new("menu", 52, 44)
 	bmenu.pressed.connect(func(): menu_pressed.emit())
 	hb.add_child(bmenu)
-	lbl_name = Ui.label("", 17, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_LEFT)
-	lbl_name.custom_minimum_size = Vector2(150, 0)
+	lbl_name = Ui.label("", Ui.hs(18), Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_LEFT, false)
+	lbl_name.custom_minimum_size = Vector2(176, 0)
 	lbl_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl_name.clip_text = true
 	var sid: int = stage["id"]
 	lbl_name.text = ("%d  %s" % [sid, Tr.t("stage.%d.name" % sid)]) if sid > 0 else Tr.t("stage.0.name")
 	hb.add_child(lbl_name)
-	chip_time = W.Chip.new("clock", Tr.t("hud.cap.time"), 112, Color(0.75, 0.85, 1.0))
-	chip_served = W.Chip.new("flag", Tr.t("hud.cap.served"), 96, Ui.C_GOOD)
-	chip_money = W.Chip.new("coin", Tr.t("hud.cap.money"), 88)
-	chip_crash = W.Chip.new("crash", Tr.t("hud.cap.crash"), 78)
-	chip_angry = W.Chip.new("angry", Tr.t("hud.cap.angry"), 78)
-	chip_cars = W.Chip.new("car", Tr.t("hud.cap.cars"), 82, Color(0.55, 0.8, 1.0))
+	chip_time = W.Chip.new("clock", Tr.t("hud.cap.time"), 134, Color(0.75, 0.85, 1.0))
+	chip_served = W.Chip.new("flag", Tr.t("hud.cap.served"), 118, Ui.C_GOOD)
+	chip_money = W.Chip.new("coin", Tr.t("hud.cap.money"), 106)
+	chip_crash = W.Chip.new("crash", Tr.t("hud.cap.crash"), 96)
+	chip_angry = W.Chip.new("angry", Tr.t("hud.cap.angry"), 96)
+	chip_cars = W.Chip.new("car", Tr.t("hud.cap.cars"), 104, Color(0.55, 0.8, 1.0))
 	for c in [chip_time, chip_served, chip_money, chip_crash, chip_angry, chip_cars]:
 		hb.add_child(c)
 	var sp := Control.new()
@@ -93,7 +97,7 @@ func _build_top() -> void:
 	hb.add_child(sp)
 	var icons := ["pause", "play", "ff2", "ff3"]
 	for i in 4:
-		var b := W.RoundBtn.new(icons[i], 46, 36)
+		var b := W.RoundBtn.new(icons[i], 48, 44)
 		b.toggle_mode = true
 		b.pressed.connect(func(): speed_pressed.emit(i))
 		hb.add_child(b)
@@ -101,8 +105,8 @@ func _build_top() -> void:
 	# thin progress strips under the bar: served (green) and time used (amber)
 	strip = W.Painter.new(_paint_strip)
 	strip.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	strip.offset_top = 46
-	strip.offset_bottom = 50
+	strip.offset_top = 56
+	strip.offset_bottom = 60
 	add_child(strip)
 
 
@@ -118,17 +122,17 @@ func _paint_strip(ci: Control) -> void:
 func _build_bottom() -> void:
 	var bottom := PanelContainer.new()
 	bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.custom_minimum_size = Vector2(0, 66)
+	bottom.custom_minimum_size = Vector2(0, 94)
 	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	bottom.add_theme_stylebox_override("panel", _bar_style(false))
 	add_child(bottom)
 	var bh := HBoxContainer.new()
 	bh.alignment = BoxContainer.ALIGNMENT_CENTER
-	bh.add_theme_constant_override("separation", 6)
+	bh.add_theme_constant_override("separation", 5)
 	bottom.add_child(bh)
 	var group := ButtonGroup.new()
 	var n: int = stage["tools"].size()
-	var bw := 92.0 if n <= 10 else 82.0
+	var bw: float = clampf((1250.0 - float(n - 1) * 5.0) / float(maxi(n, 1)), 76.0, 104.0)
 	for tid in stage["tools"]:
 		var info := tool_info(tid)
 		var b := W.ToolBtn.new(tid, info["icon"], info["label"], info["cost"], info["color"], bw)
@@ -141,11 +145,11 @@ func _build_bottom() -> void:
 func _build_zoom() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 6)
-	col.position = Vector2(1188, 62)
+	col.position = Vector2(1180, 70)
 	add_child(col)
 	var defs := [["zoom_in", 1], ["zoom_out", -1], ["fit", 0]]
 	for d in defs:
-		var b := W.RoundBtn.new(d[0], 48, 44)
+		var b := W.RoundBtn.new(d[0], 56, 52)
 		var dir: int = d[1]
 		b.pressed.connect(func(): zoom_pressed.emit(dir))
 		col.add_child(b)
@@ -155,33 +159,33 @@ func _build_overlays() -> void:
 	hint_panel = PanelContainer.new()
 	hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_panel.add_theme_stylebox_override("panel", Ui.box(Color(0.04, 0.06, 0.1, 0.78), 14, Color(1, 1, 1, 0.12), 1))
-	lbl_hint = Ui.label("", 15, Color(0.92, 0.95, 1.0), HORIZONTAL_ALIGNMENT_CENTER)
+	lbl_hint = Ui.label("", Ui.hs(15), Color(0.96, 0.98, 1.0), HORIZONTAL_ALIGNMENT_CENTER, false)
 	lbl_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hint_panel.add_child(lbl_hint)
 	var cc := CenterContainer.new()
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cc.position = Vector2(0, 618)
-	cc.size = Vector2(1280, 30)
+	cc.position = Vector2(0, 586)
+	cc.size = Vector2(1280, 36)
 	cc.add_child(hint_panel)
 	add_child(cc)
 
-	lbl_toast = Ui.label("", 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER)
-	lbl_toast.position = Vector2(240, 60)
-	lbl_toast.size = Vector2(800, 30)
+	lbl_toast = Ui.label("", Ui.hs(23), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, false)
+	lbl_toast.position = Vector2(200, 70)
+	lbl_toast.size = Vector2(880, 34)
 	lbl_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl_toast.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	lbl_toast.add_theme_constant_override("outline_size", 7)
 	lbl_toast.modulate.a = 0.0
 	add_child(lbl_toast)
-	lbl_event = Ui.label("", 22, Color(1.0, 0.85, 0.3), HORIZONTAL_ALIGNMENT_CENTER)
-	lbl_event.position = Vector2(340, 88)
-	lbl_event.size = Vector2(600, 30)
+	lbl_event = Ui.label("", Ui.hs(24), Color(1.0, 0.85, 0.3), HORIZONTAL_ALIGNMENT_CENTER, false)
+	lbl_event.position = Vector2(290, 106)
+	lbl_event.size = Vector2(700, 34)
 	lbl_event.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lbl_event.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	lbl_event.add_theme_constant_override("outline_size", 7)
 	add_child(lbl_event)
-	lbl_fps = Ui.label("", 14, Color(1, 1, 1, 0.8))
-	lbl_fps.position = Vector2(40, 56)
+	lbl_fps = Ui.label("", 16, Color(1, 1, 1, 0.8), -1, false)
+	lbl_fps.position = Vector2(40, 66)
 	lbl_fps.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(lbl_fps)
 

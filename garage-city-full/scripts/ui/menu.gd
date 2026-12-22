@@ -179,7 +179,7 @@ func _center_box(sep: int = 14) -> VBoxContainer:
 ## Big menu button with an icon on its start side.
 func _menu_button(icon: String, text: String, size: Vector2, accent: Color = Color(0, 0, 0, 0), font_size: int = 22) -> Button:
 	var b := Ui.button(text, size, accent)
-	b.add_theme_font_size_override("font_size", font_size)
+	b.add_theme_font_size_override("font_size", Ui.ts(font_size))
 	var ar := Tr.is_ar()
 	b.add_child(W.Painter.new(func(ci: Control):
 		var x: float = ci.size.x - 34.0 if ar else 34.0
@@ -293,7 +293,7 @@ func _region_card(r: int) -> Control:
 	var unlocked: bool = Save.unlocked(r * Lv.PER_REGION + 1)
 	var cols: Array = THEME_COL[reg["theme"]]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(232, 360)
+	b.custom_minimum_size = Vector2(236, 412)
 	b.focus_mode = Control.FOCUS_NONE
 	b.disabled = not unlocked
 	var base := Ui.box(Color(0.1, 0.13, 0.2, 0.94), 18, Color(1, 1, 1, 0.12), 2)
@@ -333,7 +333,7 @@ func _region_card(r: int) -> Control:
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(hx - 2, hy), Vector2(hx + 9, hy - 9), Vector2(hx + 20, hy)]), (hc.darkened(0.3)) if unlocked else Color(0.25, 0.28, 0.35))
 		if not unlocked:
 			Icons.draw(ci, "lock", ci.size * 0.5, 22.0, Color(0.7, 0.75, 0.85)))
-	art.custom_minimum_size = Vector2(0, 130)
+	art.custom_minimum_size = Vector2(0, 110)
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(art)
 	var nm := Ui.label(Tr.t("region.%d.name" % r), 25, Ui.C_TEXT if unlocked else Color(0.5, 0.55, 0.65), HORIZONTAL_ALIGNMENT_CENTER)

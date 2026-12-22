@@ -14,7 +14,7 @@ signal closed
 const PAGES := 8
 const ART_W := 540.0
 const ART_H := 260.0
-const SCALE := 1.18
+const SCALE := 1.06
 
 var page := 0
 var art
@@ -27,7 +27,7 @@ var dots: Control
 
 func _ready() -> void:
 	theme = Ui.theme()
-	custom_minimum_size = Vector2(700, 0)
+	custom_minimum_size = Vector2(780, 0)
 	var m := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
 		m.add_theme_constant_override("margin_" + side, 18)
@@ -50,10 +50,15 @@ func _ready() -> void:
 	art = HelpArt.new()
 	art.scale = Vector2(SCALE, SCALE)
 	holder.add_child(art)
-	lbl_body = Ui.label("", 18, Ui.C_TEXT)
+	lbl_body = Ui.label("", 17, Ui.C_TEXT)
 	lbl_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl_body.custom_minimum_size = Vector2(ART_W * SCALE, 100)
-	v.add_child(lbl_body)
+	lbl_body.custom_minimum_size = Vector2(720, 0)
+	# the text scrolls if a long page (or a large font) needs more room, so the buttons never leave the screen
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(740, 232)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.add_child(lbl_body)
+	v.add_child(sc)
 	var nav := HBoxContainer.new()
 	nav.alignment = BoxContainer.ALIGNMENT_CENTER
 	nav.add_theme_constant_override("separation", 14)

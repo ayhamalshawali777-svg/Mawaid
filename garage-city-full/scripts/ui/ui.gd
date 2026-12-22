@@ -6,16 +6,44 @@ const C_PANEL := Color(0.118, 0.141, 0.2)
 const C_BTN := Color(0.165, 0.2, 0.3)
 const C_BTN_H := Color(0.22, 0.27, 0.41)
 const C_BTN_P := Color(0.29, 0.36, 0.56)
-const C_TEXT := Color(0.91, 0.93, 0.97)
-const C_DIM := Color(0.62, 0.68, 0.8)
+const C_TEXT := Color(0.96, 0.97, 1.0)
+const C_DIM := Color(0.76, 0.82, 0.92)
 const C_ACCENT := Color(1.0, 0.78, 0.25)
 const C_GOOD := Color(0.4, 0.88, 0.55)
 const C_BAD := Color(1.0, 0.4, 0.35)
 
 const Ui_ACCENT_FILL := Color(0.98, 0.74, 0.22)
 const Tr = preload("res://scripts/systems/i18n.gd")
+const Save = preload("res://scripts/systems/save.gd")
 
 static var _theme: Theme = null
+
+
+## Player-chosen text size: 0 normal, 1 large (default), 2 extra large.
+static func text_scale() -> float:
+	match int(Save.get_setting("text_size")):
+		0:
+			return 1.0
+		2:
+			return 1.4
+	return 1.2
+
+
+## Like ts() but capped, for the crowded in-game bars so they never overflow the screen.
+static func hs(size: int) -> int:
+	var k := minf(text_scale(), 1.25)
+	if Tr.is_ar():
+		k *= 0.8      # the Arabic face is visually larger and taller
+	return int(round(float(size) * k))
+
+
+## Scales a font size by the text-size setting; small captions never drop below 15 px when enlarged.
+static func ts(size: int) -> int:
+	var sc := text_scale()
+	var v: int = int(round(float(size) * sc))
+	if sc > 1.01:
+		v = maxi(v, 15)
+	return v
 
 
 static func box(bg: Color, radius: int = 10, border: Color = Color(0, 0, 0, 0), bw: int = 0) -> StyleBoxFlat:
@@ -47,7 +75,7 @@ static func theme() -> Theme:
 	if _theme != null:
 		return _theme
 	var t := Theme.new()
-	t.default_font_size = 18
+	t.default_font_size = ts(18)
 	t.set_color("font_color", "Label", C_TEXT)
 	for cls in ["Button", "CheckButton"]:
 		t.set_stylebox("normal", cls, box(C_BTN))
@@ -78,6 +106,7 @@ static func theme() -> Theme:
 static func refresh_font() -> void:
 	if _theme == null:
 		return
+	_theme.default_font_size = ts(18)
 	if Tr.is_ar():
 		_theme.default_font = Tr.font()
 	else:
@@ -106,7 +135,7 @@ static func button(text: String, min_size: Vector2 = Vector2(0, 48), accent: Col
 	return b
 
 
-static func label(text: String, size: int = 18, color: Color = C_TEXT, align: int = -1) -> Label:
+static func label(text: String, size: int = 18, color: Color = C_TEXT, align: int = -1, scaled: bool = true) -> Label:
 	if align < 0:
 		align = Tr.start_align()
 	var l := Label.new()
@@ -114,7 +143,7 @@ static func label(text: String, size: int = 18, color: Color = C_TEXT, align: in
 	l.text_direction = Tr.text_dir() as Control.TextDirection
 	if Tr.is_ar():
 		l.language = "ar"
-	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_font_size_override("font_size", ts(size) if scaled else size)
 	l.add_theme_color_override("font_color", color)
 	l.horizontal_alignment = align as HorizontalAlignment
 	return l

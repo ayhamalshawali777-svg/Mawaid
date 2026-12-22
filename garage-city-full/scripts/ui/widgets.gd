@@ -49,18 +49,18 @@ class Chip extends HBoxContainer:
 		add_theme_constant_override("separation", 6)
 		custom_minimum_size = Vector2(min_w, 0)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon_view = IconView.new(icon_id, 26.0, icon_col)
+		icon_view = IconView.new(icon_id, 30.0, icon_col)
 		icon_view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		add_child(icon_view)
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", -3)
+		v.add_theme_constant_override("separation", -2)
 		v.alignment = BoxContainer.ALIGNMENT_CENTER
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(v)
-		cap = Ui.label(caption, 11, Ui.C_DIM, HORIZONTAL_ALIGNMENT_LEFT)
+		cap = Ui.label(caption, Ui.hs(12), Ui.C_DIM, HORIZONTAL_ALIGNMENT_LEFT, false)
 		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(cap)
-		val = Ui.label("", 18, Ui.C_TEXT, HORIZONTAL_ALIGNMENT_LEFT)
+		val = Ui.label("", Ui.hs(19), Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, false)
 		val.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(val)
 	func set_value(text: String, col: Color = Color(0.93, 0.95, 1.0)) -> void:
@@ -79,7 +79,7 @@ class ToolBtn extends Button:
 		tool_id = tid
 		icon_id = icon_name
 		accent = accent_col
-		custom_minimum_size = Vector2(w, 64)
+		custom_minimum_size = Vector2(w, 82)
 		focus_mode = Control.FOCUS_NONE
 		toggle_mode = true
 		add_theme_stylebox_override("normal", Ui.box(Color(0.12, 0.15, 0.22, 0.96), 12, Color(1, 1, 1, 0.08), 1))
@@ -87,22 +87,30 @@ class ToolBtn extends Button:
 		var sel := Ui.box(Color(0.2, 0.25, 0.38, 1.0), 12, accent_col, 3)
 		add_theme_stylebox_override("pressed", sel)
 		add_theme_stylebox_override("hover_pressed", sel)
-		lbl = Ui.label(label_text, 13, Ui.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		var fs: int = Ui.hs(13) if w >= 88.0 else Ui.hs(12)
+		lbl = Ui.label(label_text, fs, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, false)
 		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		lbl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-		lbl.offset_top = -30
-		lbl.offset_bottom = -14
+		lbl.offset_top = -41
+		lbl.offset_bottom = -20
 		lbl.clip_text = true
 		add_child(lbl)
-		cost = Ui.label(cost_text, 12, accent_col.lightened(0.25), HORIZONTAL_ALIGNMENT_CENTER)
+		cost = Ui.label(cost_text, Ui.hs(12), accent_col.lightened(0.35), HORIZONTAL_ALIGNMENT_CENTER, false)
 		cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cost.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-		cost.offset_top = -16
-		cost.offset_bottom = -1
+		cost.offset_top = -20
+		cost.offset_bottom = -2
 		add_child(cost)
 		add_child(Painter.new(_paint))
+	func _ready() -> void:
+		# shrink the caption until the whole word fits the button
+		var f: Font = lbl.get_theme_font("font")
+		var fs: int = lbl.get_theme_font_size("font_size")
+		while fs > 11 and f.get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > custom_minimum_size.x - 6.0:
+			fs -= 1
+		lbl.add_theme_font_size_override("font_size", fs)
 	func _paint(ci: Control) -> void:
-		var c := Vector2(ci.size.x * 0.5, 22.0)
+		var c := Vector2(ci.size.x * 0.5, 23.0)
 		if icon_id.begins_with("t"):
 			if icon_id == "t5":
 				Icons.rr(ci, Rect2(c.x - 17, c.y - 17, 34, 34), Color(0.96, 0.96, 0.98), 9)

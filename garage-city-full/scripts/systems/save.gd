@@ -15,6 +15,7 @@ const DEFAULT_SETTINGS := {
 	"fx": true,
 	"symbols": false,     # draw the service symbol on cars (helps colour-blind players)
 	"vibrate": true,
+	"text_size": 1,       # 0 normal, 1 large, 2 extra large
 }
 
 static var data := {"stars": {}, "best_endless": 0, "settings": {}}

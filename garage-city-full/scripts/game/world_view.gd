@@ -337,7 +337,7 @@ func _draw_landmark(b) -> void:
 ## A small signboard floating over a landmark that states its road requirement.
 func _lm_badge(c: Vector2, key: String, col: Color, icon: String, show_icon: bool) -> void:
 	var txt: String = Tr.t(key)
-	var tw: float = _font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	var tw: float = _font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	var wd: float = 36.0 + tw
 	var r := Rect2(c.x - wd * 0.5, c.y - 11, wd, 22)
 	var bob: float = sin(anim_t * 3.0) * 1.5
@@ -348,7 +348,7 @@ func _lm_badge(c: Vector2, key: String, col: Color, icon: String, show_icon: boo
 	draw_circle(Vector2(r.position.x + 13, c.y + bob), 8.5, col)
 	if show_icon:
 		Icons.draw(self, icon, Vector2(r.position.x + 13, c.y + bob), 5.0, Color(0.1, 0.12, 0.18) if icon == "avenue" else Color.WHITE)
-	_txt(Vector2(r.position.x + 26, c.y + 5 + bob), txt, 13, Color(1, 0.95, 0.8), tw + 4.0)
+	_txt(Vector2(r.position.x + 26, c.y + 5 + bob), txt, 15, Color(1, 0.95, 0.8), tw + 4.0)
 
 
 func _draw_garage(b) -> void:
@@ -467,10 +467,10 @@ func _draw_popups() -> void:
 		var t: float = p["age"] / 1.3
 		var col: Color = p["color"]
 		col.a = 1.0 - t * t
-		var pos: Vector2 = p["pos"] + Vector2(-60, -18 - t * 26.0)
+		var pos: Vector2 = p["pos"] + Vector2(-70, -18 - t * 26.0)
 		var txt: String = Tr.t(p["text"])
-		draw_string_outline(_font, pos, txt, HORIZONTAL_ALIGNMENT_CENTER, 120.0, 18, 5, Color(0, 0, 0, col.a * 0.8))
-		draw_string(_font, pos, txt, HORIZONTAL_ALIGNMENT_CENTER, 120.0, 18, col)
+		draw_string_outline(_font, pos, txt, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 22, 6, Color(0, 0, 0, col.a * 0.8))
+		draw_string(_font, pos, txt, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 22, col)
 
 
 func _draw_fog() -> void:

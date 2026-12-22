@@ -2,6 +2,7 @@ extends RefCounted
 ## Texts added for the main version: perks, one-way streets, VIP, combos, events, regions, daily challenge.
 
 const EN := {
+	"set.textsize": "Text size", "set.text.0": "Normal", "set.text.1": "Large", "set.text.2": "Extra large",
 	"err.need_avenue": "Heavy trucks: the Depot needs an AVENUE", "err.need_garage": "Locked: build the garage it asks for nearby first",
 	"toast.landmark_depot": "A Depot opened - trucks need an AVENUE to reach it!", "toast.landmark_clinic": "A Clinic is planned - build the garage it asks for nearby!",
 	"toast.clinic_open": "The Clinic is open - connect it with a road!", "pop.landmark": "Landmark", "pop.open": "Open!",
@@ -86,6 +87,7 @@ const EN := {
 }
 
 const AR := {
+	"set.textsize": "حجم الخط", "set.text.0": "عادي", "set.text.1": "كبير", "set.text.2": "كبير جداً",
 	"err.need_avenue": "شاحنات ثقيلة: المستودع يحتاج طريقاً سريعاً (Avenue)", "err.need_garage": "مقفل: ابنِ الكراج الذي يطلبه بالقرب منه أولاً",
 	"toast.landmark_depot": "افتُتح مستودع! شاحناته تحتاج طريقاً سريعاً للوصول إليه", "toast.landmark_clinic": "عيادة قيد التخطيط، ابنِ الكراج الذي تطلبه بالقرب منها!",
 	"toast.clinic_open": "فُتحت العيادة، صِلها بطريق!", "pop.landmark": "معلم", "pop.open": "مفتوح!",

@@ -14,7 +14,7 @@ var _reset_armed := false
 
 func _ready() -> void:
 	theme = Ui.theme()
-	custom_minimum_size = Vector2(760, 0)
+	custom_minimum_size = Vector2(900, 0)
 	_build()
 
 
@@ -27,8 +27,15 @@ func _build() -> void:
 		m.add_theme_constant_override("margin_" + side, 16)
 	add_child(m)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 5)
-	m.add_child(v)
+	v.add_theme_constant_override("separation", 6)
+	var scroll := ScrollContainer.new()      # rows scroll if too tall (big font / Arabic); buttons stay fixed
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.add_child(v)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 8)
+	outer.add_child(scroll)
+	m.add_child(outer)
 	v.add_child(Ui.label(Tr.t("set.title"), 34, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
 
 	# language
@@ -50,6 +57,12 @@ func _build() -> void:
 	for i in 3:
 		trow.add_child(_choice(Tr.t("set.tune.%d" % i), track == i, Callable(self, "_set_track").bind(i)))
 
+	# text size
+	var srow := _row(v, Tr.t("set.textsize"))
+	var tsz: int = int(Save.get_setting("text_size"))
+	for i in 3:
+		srow.add_child(_choice(Tr.t("set.text.%d" % i), tsz == i, Callable(self, "_set_text_size").bind(i)))
+
 	# switches (two per line to keep the panel short)
 	var grid := GridContainer.new()
 	grid.columns = 4
@@ -62,9 +75,9 @@ func _build() -> void:
 	_pair(grid, Tr.t("set.symbols"), "symbols")
 	_pair(grid, Tr.t("set.vibrate"), "vibrate")
 	_pair(grid, Tr.t("set.fps"), "show_fps")
-	var hint := Ui.label(Tr.t("set.finger_hint"), 14, Ui.C_DIM)
+	var hint := Ui.label(Tr.t("set.finger_hint"), 15, Ui.C_DIM)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(700, 0)
+	hint.custom_minimum_size = Vector2(840, 0)
 	v.add_child(hint)
 
 	var bottom := HBoxContainer.new()
@@ -76,14 +89,15 @@ func _build() -> void:
 	var close := Ui.button(Tr.t("set.close"), Vector2(180, 48), Ui.C_GOOD)
 	close.pressed.connect(func(): Snd.sfx("click"); closed.emit())
 	bottom.add_child(close)
-	v.add_child(bottom)
+	outer.add_child(bottom)
+	scroll.custom_minimum_size = Vector2(0, minf(v.get_combined_minimum_size().y, 560.0))
 
 
 func _row(parent: Control, title: String) -> HBoxContainer:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	var l := Ui.label(title, 20, Ui.C_TEXT)
-	l.custom_minimum_size = Vector2(230, 0)
+	l.custom_minimum_size = Vector2(260, 0)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	h.add_child(l)
 	parent.add_child(h)
@@ -92,17 +106,17 @@ func _row(parent: Control, title: String) -> HBoxContainer:
 
 func _pair(grid: GridContainer, title: String, key: String) -> void:
 	var l := Ui.label(title, 17, Ui.C_TEXT)
-	l.custom_minimum_size = Vector2(170, 0)
+	l.custom_minimum_size = Vector2(200, 0)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	grid.add_child(l)
 	var b := _onoff(key)
-	b.custom_minimum_size = Vector2(110, 42)
+	b.custom_minimum_size = Vector2(120, 48)
 	grid.add_child(b)
 
 
 func _choice(text: String, selected: bool, cb: Callable) -> Button:
-	var b := Ui.button(text, Vector2(150, 42), Ui.C_ACCENT if selected else Color(0, 0, 0, 0))
+	var b := Ui.button(text, Vector2(160, 48), Ui.C_ACCENT if selected else Color(0, 0, 0, 0))
 	b.toggle_mode = true
 	b.set_pressed_no_signal(selected)
 	b.pressed.connect(cb)
@@ -111,7 +125,7 @@ func _choice(text: String, selected: bool, cb: Callable) -> Button:
 
 func _onoff(key: String) -> Button:
 	var on: bool = Save.get_setting(key)
-	var b := Ui.button(Tr.t("set.on") if on else Tr.t("set.off"), Vector2(150, 42), Ui.C_GOOD if on else Ui.C_BAD)
+	var b := Ui.button(Tr.t("set.on") if on else Tr.t("set.off"), Vector2(150, 48), Ui.C_GOOD if on else Ui.C_BAD)
 	b.pressed.connect(func():
 		Save.set_setting(key, not bool(Save.get_setting(key)))
 		Snd.apply()
@@ -140,6 +154,14 @@ func _toggle_with_slider(parent: Control, title: String, on_key: String, vol_key
 
 func _set_lang(code: String) -> void:
 	Save.set_setting("lang", code)
+	Ui.refresh_font()
+	Snd.sfx("click")
+	language_changed.emit()
+	_build()
+
+
+func _set_text_size(i: int) -> void:
+	Save.set_setting("text_size", i)
 	Ui.refresh_font()
 	Snd.sfx("click")
 	language_changed.emit()
