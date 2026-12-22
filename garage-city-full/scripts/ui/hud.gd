@@ -15,6 +15,8 @@ signal zoom_pressed(dir: int)   # +1 in, -1 out, 0 = fit whole map
 
 var stage: Dictionary = {}
 var tool_buttons := {}
+var tool_scroll: ScrollContainer
+var tool_arrows: Array = []
 var lbl_event: Label
 var speed_buttons: Array = []
 var chip_time
@@ -127,20 +129,72 @@ func _build_bottom() -> void:
 	bottom.add_theme_stylebox_override("panel", _bar_style(false))
 	add_child(bottom)
 	var bh := HBoxContainer.new()
-	bh.alignment = BoxContainer.ALIGNMENT_CENTER
-	bh.add_theme_constant_override("separation", 5)
+	bh.add_theme_constant_override("separation", 4)
 	bottom.add_child(bh)
 	var group := ButtonGroup.new()
 	group.allow_unpress = true     # tapping the chosen tool again puts it back
 	var n: int = stage["tools"].size()
-	var bw: float = clampf((1250.0 - float(n - 1) * 5.0) / float(maxi(n, 1)), 76.0, 104.0)
+	# 90..104 px per tool; when they do not all fit, the bar scrolls sideways (drag, wheel or the arrows)
+	var fit_w: float = (1236.0 - float(n - 1) * 5.0) / float(maxi(n, 1))
+	var bw: float = clampf(fit_w, 90.0, 104.0)
+	var scrolls: bool = fit_w < 90.0
+	tool_arrows.clear()
+	if scrolls:
+		var al := _scroll_arrow(-1)
+		bh.add_child(al)
+		tool_arrows.append(al)
+	tool_scroll = ScrollContainer.new()
+	tool_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	tool_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tool_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tool_scroll.custom_minimum_size = Vector2(0, 88)
+	tool_scroll.gui_input.connect(_on_tool_scroll_input)
+	bh.add_child(tool_scroll)
+	var inner := HBoxContainer.new()
+	inner.alignment = BoxContainer.ALIGNMENT_CENTER
+	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inner.add_theme_constant_override("separation", 5)
+	tool_scroll.add_child(inner)
 	for tid in stage["tools"]:
 		var info := tool_info(tid)
 		var b := W.ToolBtn.new(tid, info["icon"], info["label"], info["cost"], info["color"], bw)
 		b.button_group = group
 		b.pressed.connect(func(): tool_pressed.emit(tid))
-		bh.add_child(b)
+		inner.add_child(b)
 		tool_buttons[tid] = b
+	if scrolls:
+		var ar := _scroll_arrow(1)
+		bh.add_child(ar)
+		tool_arrows.append(ar)
+
+
+func _scroll_arrow(dir: int) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(46, 82)
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_stylebox_override("normal", Ui.box(Color(0.16, 0.2, 0.32, 0.95), 12, Color(1, 1, 1, 0.18), 2))
+	b.add_theme_stylebox_override("hover", Ui.box(Color(0.24, 0.3, 0.46, 1.0), 12, Color(1, 1, 1, 0.4), 2))
+	b.add_theme_stylebox_override("pressed", Ui.box(Color(0.3, 0.38, 0.58, 1.0), 12, Color(1, 1, 1, 0.5), 2))
+	b.add_child(W.Painter.new(func(ci: Control) -> void:
+		var c: Vector2 = ci.size * 0.5
+		var d: float = float(dir) * 7.0
+		ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-d * 0.6, -13), c + Vector2(-d * 0.6, 13), c + Vector2(d * 1.3, 0)]), Color(1, 1, 1, 0.95))))
+	b.get_child(0).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	b.get_child(0).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.pressed.connect(func(): _scroll_tools(dir))
+	return b
+
+
+func _scroll_tools(dir: int) -> void:
+	var target: float = clampf(float(tool_scroll.scroll_horizontal) + float(dir) * 360.0, 0.0, maxf(0.0, tool_scroll.get_h_scroll_bar().max_value - tool_scroll.get_h_scroll_bar().page))
+	var tw := create_tween()
+	tw.tween_property(tool_scroll, "scroll_horizontal", int(target), 0.22).set_trans(Tween.TRANS_SINE)
+
+
+func _on_tool_scroll_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.pressed and (ev.button_index == MOUSE_BUTTON_WHEEL_UP or ev.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		tool_scroll.scroll_horizontal += (-140 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 140)
+		tool_scroll.accept_event()
 
 
 func _build_zoom() -> void:
@@ -240,6 +294,8 @@ func set_tool(tid: String) -> void:
 		return
 	if tool_buttons.has(tid):
 		tool_buttons[tid].set_pressed_no_signal(true)
+		if tool_scroll != null and not tool_arrows.is_empty():
+			tool_scroll.ensure_control_visible.call_deferred(tool_buttons[tid])
 	var info := tool_info(tid)
 	lbl_hint.text = "%s  -  %s" % [info["label"], info["tip"]]
 	_hint_t = 5.0
@@ -281,6 +337,10 @@ func update_hud(sim, delta: float) -> void:
 	chip_cars.set_value("%d/%d" % [sim.cars.size(), stage["max_cars"]], Ui.C_BAD if hot_k else Ui.C_DIM)
 	for tid in tool_buttons:
 		tool_buttons[tid].modulate = Color(1, 1, 1, 1) if sim.money >= tool_money(tid) else Color(1, 1, 1, 0.5)
+	if tool_arrows.size() == 2:
+		var hb: HScrollBar = tool_scroll.get_h_scroll_bar()
+		tool_arrows[0].modulate.a = 1.0 if tool_scroll.scroll_horizontal > 2 else 0.35
+		tool_arrows[1].modulate.a = 1.0 if tool_scroll.scroll_horizontal < hb.max_value - hb.page - 2.0 else 0.35
 	if toast_t > 0.0:
 		toast_t -= delta
 		lbl_toast.modulate.a = clampf(toast_t * 2.0, 0.0, 1.0)
