@@ -12,7 +12,7 @@ const DEFAULT_SETTINGS := {
 	"music_track": 0,
 	"finger_offset": true,
 	"show_fps": false,
-	"fx": true,
+	"fx": false,         # cinematic look is opt-in (lighting, moving water and trees)
 	"symbols": false,     # draw the service symbol on cars (helps colour-blind players)
 	"vibrate": true,
 	"text_size": 1,       # 0 normal, 1 large, 2 extra large
