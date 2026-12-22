@@ -130,6 +130,10 @@ const CABIN_ROOFS := [Color(0.5, 0.33, 0.2), Color(0.62, 0.4, 0.2), Color(0.42, 
 const ADOBE := [Color(0.9, 0.78, 0.58), Color(0.86, 0.68, 0.5), Color(0.94, 0.84, 0.66), Color(0.82, 0.62, 0.46), Color(0.92, 0.8, 0.62)]
 
 
+static func sd_of(v: int) -> int:
+	return v * 3 + 17
+
+
 static func _shingles(ci: CanvasItem, r: Rect2, col: Color, rows: int, vertical: bool = false) -> void:
 	# rows of shingle ticks give the roof its texture
 	for k in rows:
@@ -157,24 +161,36 @@ static func _chimney(ci: CanvasItem, p: Vector2, snow: bool) -> void:
 
 
 static func _window(ci: CanvasItem, r: Rect2, shutters: bool = false, wall: Color = Color.WHITE, curtain: Color = Color(0, 0, 0, 0)) -> void:
-	ci.draw_rect(Rect2(r.position - Vector2(1, 1), r.size + Vector2(2, 2)), wall.darkened(0.25))
-	ci.draw_rect(r, Color(0.32, 0.48, 0.62))
-	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * 0.45)), Color(0.62, 0.8, 0.92))
-	ci.draw_line(Vector2(r.position.x + r.size.x * 0.5, r.position.y), Vector2(r.position.x + r.size.x * 0.5, r.end.y), wall.lightened(0.2), 0.8)
-	ci.draw_rect(Rect2(r.position.x - 1.5, r.end.y, r.size.x + 3, 1.4), wall.lightened(0.3))
+	ci.draw_rect(Rect2(r.position - Vector2(1, 1), r.size + Vector2(2, 2)), wall.darkened(0.28))         # reveal
+	# glass: sky at the top fading to the dark room below, with a diagonal glare
+	ci.draw_polygon(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]),
+		PackedColorArray([Color(0.66, 0.84, 0.95), Color(0.6, 0.8, 0.93), Color(0.16, 0.24, 0.34), Color(0.16, 0.24, 0.34)]))
+	ci.draw_colored_polygon(PackedVector2Array([r.position + Vector2(r.size.x * 0.12, 0), r.position + Vector2(r.size.x * 0.55, 0), r.position + Vector2(r.size.x * 0.2, r.size.y), r.position + Vector2(0, r.size.y), r.position + Vector2(0, r.size.y * 0.4)]), Color(1, 1, 1, 0.26))
+	# frame: cross mullions
+	ci.draw_line(Vector2(r.position.x + r.size.x * 0.5, r.position.y), Vector2(r.position.x + r.size.x * 0.5, r.end.y), wall.lightened(0.3), 0.9)
+	ci.draw_line(Vector2(r.position.x, r.position.y + r.size.y * 0.5), Vector2(r.end.x, r.position.y + r.size.y * 0.5), wall.lightened(0.3), 0.9)
+	ci.draw_rect(r, wall.lightened(0.25), false, 0.8)
+	ci.draw_rect(Rect2(r.position.x - 1.5, r.end.y, r.size.x + 3, 1.5), wall.lightened(0.35))               # sill
+	ci.draw_rect(Rect2(r.position.x - 1.0, r.end.y + 1.5, r.size.x + 2, 1.0), Color(0, 0, 0, 0.22))          # its shadow
 	if curtain.a > 0.0:
 		ci.draw_colored_polygon(PackedVector2Array([r.position, r.position + Vector2(2.2, 0), r.position + Vector2(1.2, r.size.y), r.position + Vector2(0, r.size.y)]), curtain)
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(r.end.x, r.position.y), Vector2(r.end.x - 2.2, r.position.y), Vector2(r.end.x - 1.2, r.end.y), Vector2(r.end.x, r.end.y)]), curtain)
 	if shutters:
-		ci.draw_rect(Rect2(r.position.x - 2.6, r.position.y, 2.0, r.size.y), Color(0.25, 0.4, 0.3))
-		ci.draw_rect(Rect2(r.end.x + 0.6, r.position.y, 2.0, r.size.y), Color(0.25, 0.4, 0.3))
+		for sx in [r.position.x - 2.8, r.end.x + 0.8]:
+			ci.draw_rect(Rect2(sx, r.position.y - 0.4, 2.0, r.size.y + 0.8), Color(0.25, 0.4, 0.3))
+			for q in 3:
+				ci.draw_line(Vector2(sx, r.position.y + 0.8 + float(q) * r.size.y * 0.3), Vector2(sx + 2.0, r.position.y + 0.8 + float(q) * r.size.y * 0.3), Color(0, 0, 0, 0.3), 0.6)
 
 
 static func _door(ci: CanvasItem, r: Rect2, col: Color) -> void:
 	ci.draw_rect(Rect2(r.position - Vector2(1, 1), r.size + Vector2(2, 1)), col.darkened(0.45))
 	ci.draw_rect(r, col)
 	ci.draw_rect(Rect2(r.position.x + 0.8, r.position.y + 0.8, r.size.x - 1.6, 2.6), col.lightened(0.25))
+	ci.draw_rect(Rect2(r.position.x + 1.0, r.position.y + 4.0, r.size.x - 2.0, 2.2), col.darkened(0.22))
+	ci.draw_rect(Rect2(r.position.x + 1.0, r.position.y + 7.0, r.size.x - 2.0, maxf(r.size.y - 8.0, 1.0)), col.darkened(0.14))
+	ci.draw_rect(Rect2(r.position.x + 1.3, r.position.y + 1.2, r.size.x - 2.6, 2.4), Color(0.7, 0.85, 0.95, 0.9))     # glazed top light
 	ci.draw_circle(Vector2(r.end.x - 1.3, r.position.y + r.size.y * 0.55), 0.7, Color(0.95, 0.85, 0.4))
+	ci.draw_rect(Rect2(r.position.x - 1.5, r.end.y, r.size.x + 3.0, 1.2), Color(0.72, 0.72, 0.7))                      # doorstep
 
 
 ## House seen from a tilted camera: lawn on the ground, a front wall with door and windows, a pitched roof above.
@@ -231,8 +247,16 @@ static func house(ci: CanvasItem, x0: float, y0: float, cell: float, seed_i: int
 		for k in 5:
 			ci.draw_line(Vector2(wx, wy + 2.5 + float(k) * 2.6), Vector2(wx + ww, wy + 2.5 + float(k) * 2.6), wall.darkened(0.25), 0.9)
 	elif theme == "oldtown":
-		for k in 3:
-			ci.draw_line(Vector2(wx, wy + 4.0 + float(k) * 4.0), Vector2(wx + ww, wy + 4.0 + float(k) * 4.0), wall.darkened(0.12), 0.7)
+		for k in 9:
+			var by: float = wy + 1.0 + float(k) * 2.0
+			ci.draw_line(Vector2(wx, by), Vector2(wx + ww, by), wall.lightened(0.16), 0.6)
+			var bxx: float = wx + (0.0 if k % 2 == 0 else 2.0)
+			while bxx < wx + ww:
+				ci.draw_line(Vector2(bxx, by), Vector2(bxx, by + 2.0), wall.lightened(0.12), 0.5)
+				bxx += 4.0
+	elif theme == "desert":
+		for k in 22:
+			ci.draw_rect(Rect2(wx + hash2(sd_of(seed_i), k, 331) * ww, wy + hash2(sd_of(seed_i), k, 332) * wh, 1.2, 1.2), Color(0, 0, 0, 0.07))
 	# door + windows (the windows are at the same spots the night glow uses)
 	var shut: bool = theme == "oldtown" or (theme == "meadow" and si % 2 == 0)
 	var dcol: Color = [Color(0.55, 0.3, 0.2), Color(0.25, 0.4, 0.55), Color(0.35, 0.5, 0.3), Color(0.6, 0.45, 0.2), Color(0.5, 0.25, 0.4)][si]
@@ -314,7 +338,7 @@ static func house(ci: CanvasItem, x0: float, y0: float, cell: float, seed_i: int
 		# back slope (tilted away, seen from above): lighter
 		ci.draw_colored_polygon(PackedVector2Array([Vector2(rx0 + 2, back), Vector2(rx1 - 2, back), Vector2(rx1, ridge), Vector2(rx0, ridge)]), rc.lightened(0.14))
 		# front slope: facing us, the main colour
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(rx0, ridge), Vector2(rx1, ridge), Vector2(rx1 + 1.0, ey + 1.5), Vector2(rx0 - 1.0, ey + 1.5)]), rc)
+		ci.draw_polygon(PackedVector2Array([Vector2(rx0, ridge), Vector2(rx1, ridge), Vector2(rx1 + 1.0, ey + 1.5), Vector2(rx0 - 1.0, ey + 1.5)]), PackedColorArray([rc.lightened(0.1), rc.lightened(0.1), rc.darkened(0.14), rc.darkened(0.14)]))
 		# roofing texture
 		if theme == "oldtown":
 			for k in 3:
@@ -333,7 +357,19 @@ static func house(ci: CanvasItem, x0: float, y0: float, cell: float, seed_i: int
 				ci.draw_line(Vector2(tx, ridge + 1), Vector2(tx, ey + 1), rc.darkened(0.1), 0.6)
 				tx += 5.0 + float(kk % 2)
 				kk += 1
+		# individual shingles / tiles: each a slightly different tone, plus a streak of moss and the odd missing-looking dark one
+		if theme != "oldtown":
+			for kr in 4:
+				var sy2: float = ridge + 1.2 + float(kr) * 2.7
+				var sx2: float = rx0 + 1.0 + (0.0 if kr % 2 == 0 else 2.5)
+				var kq := 0
+				while sx2 < rx1 - 3.0:
+					var tn: float = hash2(si * 31 + kr, kq, 340 + sj)
+					ci.draw_rect(Rect2(sx2, sy2, 4.6, 2.5), Color(1, 1, 1, 0.07) if tn > 0.6 else (Color(0, 0, 0, 0.1) if tn < 0.28 else Color(0, 0, 0, 0)))
+					sx2 += 5.0
+					kq += 1
 		ci.draw_line(Vector2(rx0 + 1, ridge), Vector2(rx1 - 1, ridge), rc.lightened(0.5), 1.6)         # ridge cap
+		ci.draw_line(Vector2(rx0 + 1, ridge + 1.3), Vector2(rx1 - 1, ridge + 1.3), Color(0, 0, 0, 0.18), 0.9)
 		ci.draw_line(Vector2(rx0 - 1.0, ey + 1.5), Vector2(rx1 + 1.0, ey + 1.5), rc.darkened(0.45), 1.6)  # eave edge
 		ci.draw_rect(Rect2(rx0, ey + 2.2, rx1 - rx0, 2.0), Color(0, 0, 0, 0.25))                         # shadow of the eave on the wall
 		# chimney on the back slope
@@ -373,6 +409,18 @@ static func house(ci: CanvasItem, x0: float, y0: float, cell: float, seed_i: int
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(rx0 + 0.5, ridge), Vector2(rx1 - 0.5, ridge), Vector2(rx1 + 0.5, ey - 1.0), Vector2(rx0 - 0.5, ey - 1.0)]), Color(0.93, 0.96, 1.0, 0.95))
 			ci.draw_line(Vector2(rx0, ey - 1.0), Vector2(rx1, ey - 1.0), Color(0.72, 0.82, 0.94), 1.2)
 			ci.draw_rect(Rect2(rx1 - 12.5, back - 4.0, 6, 2.4), Color(0.97, 0.98, 1.0))
+	# white picket fence along the front of the plot (with a gap for the garden path)
+	if theme != "desert" and sj % 3 != 0:
+		var fcol := Color(0.94, 0.94, 0.9) if theme != "oldtown" else Color(0.3, 0.32, 0.36)
+		var fyy: float = y0 + cell - 5.2
+		ci.draw_line(Vector2(x0 + 3.0, fyy + 1.2), Vector2(x0 + 15.0, fyy + 1.2), fcol.darkened(0.2), 0.8)
+		ci.draw_line(Vector2(x0 + 23.0, fyy + 1.2), Vector2(x0 + cell - 3.0, fyy + 1.2), fcol.darkened(0.2), 0.8)
+		var fxx: float = x0 + 3.0
+		while fxx < x0 + cell - 3.0:
+			if fxx < x0 + 15.0 or fxx > x0 + 22.5:
+				ci.draw_rect(Rect2(fxx + 0.6, fyy + 0.2, 1.1, 3.8), Color(0, 0, 0, 0.2))
+				ci.draw_rect(Rect2(fxx, fyy, 1.1, 3.8), fcol)
+			fxx += 2.4
 	# garden bits in front: bushes and flowers
 	var bush := Color(0.2, 0.45, 0.2)
 	if theme == "snow":
@@ -474,6 +522,35 @@ static func garage(ci: CanvasItem, x0: float, y0: float, w: float, tcol: Color, 
 
 # ------------------------------------------------------------------ trees
 const AUTUMN_LEAVES := [Color(0.85, 0.4, 0.1), Color(0.78, 0.2, 0.12), Color(0.92, 0.68, 0.15), Color(0.7, 0.45, 0.1), Color(0.55, 0.5, 0.15)]
+
+
+## A realistic leafy crown: many overlapping lobes sorted back-to-front, lit from the upper left,
+## with a dark underside, tiny leaf clusters and a few bright sun-catching leaves.
+static func _broad_crown(ci: CanvasItem, c: Vector2, r: float, col: Color, seed_f: float, sd: int, spread: float) -> void:
+	# deep shadow core + the soft shade the crown throws on its own trunk
+	ci.draw_circle(c + Vector2(0, r * 0.06), r * 0.98, col.darkened(0.5))
+	var lobes: Array = []
+	for k in 26:
+		var a: float = hash2(sd, k, 201) * TAU
+		var d: float = sqrt(hash2(sd, k, 202)) * r * 0.62 * spread
+		lobes.append(Vector3(c.x + cos(a) * d * 1.08, c.y + sin(a) * d * 0.84, 0.36 + hash2(sd, k, 203) * 0.2))
+	lobes.sort_custom(func(p: Vector3, q: Vector3) -> bool: return p.y < q.y)
+	for k in lobes.size():
+		var l: Vector3 = lobes[k]
+		var p := Vector2(l.x, l.y)
+		var lr: float = l.z * r
+		var lit: float = clampf(0.6 + (c.y - p.y) / (r * 1.5) - (p.x - c.x) / (r * 3.0), 0.0, 1.0)
+		var cc: Color = Color.from_hsv(fposmod(col.h - 0.012 + lit * 0.03, 1.0), clampf(col.s * (1.12 - 0.22 * lit), 0.0, 1.0), clampf(col.v * (0.58 + 0.72 * lit), 0.0, 1.0))
+		ci.draw_circle(p + Vector2(r * 0.05, r * 0.09), lr, cc.darkened(0.38))
+		ci.draw_circle(p, lr, cc)
+		for q in 9:
+			var lp: Vector2 = p + Vector2((hash2(sd, k * 11 + q, 204) - 0.5) * lr * 1.5, (hash2(sd, k * 11 + q, 205) - 0.5) * lr * 1.3)
+			var bright: bool = hash2(sd, k * 11 + q, 206) > 0.45
+			ci.draw_circle(lp, r * (0.045 + hash2(sd, k, 207) * 0.03), Color.from_hsv(cc.h, cc.s * 0.9, minf(cc.v * 1.3, 1.0)) if bright else Color.from_hsv(cc.h, minf(cc.s * 1.1, 1.0), cc.v * 0.62))
+	# a few leaves catching the sun on the upper left rim
+	for k in 7:
+		var ra: float = PI + 0.25 + hash2(sd, k, 208) * 1.5
+		ci.draw_circle(c + Vector2(cos(ra), sin(ra)) * r * (0.62 + hash2(sd, k, 209) * 0.25), r * 0.06, col.lightened(0.5))
 
 
 ## Which kind of plant to draw for a theme / random value: "broad", "conifer", "palm", "cactus", "shrub", "bare", "bush".
@@ -612,11 +689,7 @@ static func tree(ci: CanvasItem, base: Vector2, r: float, seed_f: float, theme: 
 			_trunk(ci, base, th6, r * 0.3, Color(0.35, 0.24, 0.2))
 			ci.draw_line(base + Vector2(-r * 0.2, -th6 * 0.6), base + Vector2(-r * 0.6, -th6 * 1.1), Color(0.35, 0.24, 0.2), 1.6)
 			var cc2 := base + Vector2(0, -th6 - r * 0.45)
-			ci.draw_circle(cc2, r, pink.darkened(0.45))
-			_lobes(ci, cc2, r * 0.58, r * 0.5, 8, pink.darkened(0.3), seed_f * 6.0, 0.05, sd)
-			_lobes(ci, cc2 + Vector2(-r * 0.04, -r * 0.06), r * 0.4, r * 0.46, 6, pink.darkened(0.12), seed_f * 5.0, 0.06, sd + 2)
-			ci.draw_circle(cc2 + Vector2(-r * 0.3, -r * 0.35), r * 0.38, pink.lightened(0.1))
-			ci.draw_circle(cc2 + Vector2(-r * 0.4, -r * 0.45), r * 0.16, Color(1, 0.95, 0.97))
+			_broad_crown(ci, cc2, r, pink, seed_f, sd, 0.9)
 			for k in 16:
 				var a6: float = hash2(sd, k, 83) * TAU
 				var d6: float = hash2(sd, k, 84) * r * 0.85
@@ -642,6 +715,14 @@ static func tree(ci: CanvasItem, base: Vector2, r: float, seed_f: float, theme: 
 				for k in 5:
 					var sx: float = base.x - hw + hw * 2.0 * (float(k) + 0.5) / 5.0
 					ci.draw_circle(Vector2(sx, ty), hw * 0.2, lc.darkened(0.25 if k % 2 == 0 else 0.12))
+				# needle sprays drooping from both slopes of the tier
+				for q in 9:
+					var f2: float = (float(q) + 0.6) / 9.5
+					var pl: Vector2 = apex.lerp(Vector2(base.x - hw, ty), f2)
+					var pr: Vector2 = apex.lerp(Vector2(base.x + hw, ty), f2)
+					ci.draw_line(pl, pl + Vector2(-1.6, 3.2), lc.darkened(0.3), 0.9)
+					ci.draw_line(pr, pr + Vector2(1.6, 3.4), lc.darkened(0.5), 0.9)
+					ci.draw_line(pl + Vector2(1.5, 1.5), pl + Vector2(0.4, 4.2), lc.lightened(0.25), 0.8)
 				if snowy:
 					ci.draw_colored_polygon(PackedVector2Array([apex, Vector2(base.x - hw * 0.62, ty - tier_h * 0.38), Vector2(base.x - hw * 0.25, ty - tier_h * 0.22), Vector2(base.x, ty - tier_h * 0.4), Vector2(base.x + hw * 0.3, ty - tier_h * 0.22), Vector2(base.x + hw * 0.62, ty - tier_h * 0.38)]), Color(0.96, 0.98, 1.0, 0.92))
 		"palm":
@@ -741,17 +822,7 @@ static func tree(ci: CanvasItem, base: Vector2, r: float, seed_f: float, theme: 
 			ci.draw_set_transform(c + Vector2(0, r * 0.55), 0.0, Vector2(1.0, 0.45))
 			ci.draw_circle(Vector2.ZERO, r * 0.8, Color(0, 0, 0, 0.22))
 			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			ci.draw_circle(c, r, base_c.darkened(0.45))
-			_lobes(ci, c, r * 0.58, r * 0.5, 8, base_c.darkened(0.3), seed_f * 6.0, 0.07, sd)
-			_lobes(ci, c + Vector2(-r * 0.04, -r * 0.06), r * 0.4, r * 0.46, 6, base_c.darkened(0.1), seed_f * 5.0, 0.09, sd + 2)
-			_lobes(ci, c + Vector2(-r * 0.1, -r * 0.14), r * 0.2, r * 0.36, 4, base_c.lightened(0.05), seed_f * 3.0, 0.1, sd + 4)
-			ci.draw_circle(c + Vector2(-r * 0.32, -r * 0.36), r * 0.3, base_c.lightened(0.2))
-			ci.draw_circle(c + Vector2(-r * 0.4, -r * 0.45), r * 0.14, base_c.lightened(0.38))
-			for k in 9:
-				var a2: float = hash2(sd, k, 3) * TAU
-				var d3: float = hash2(sd, k, 4) * r * 0.8
-				ci.draw_circle(c + Vector2(cos(a2), sin(a2)) * d3, r * 0.07, base_c.lightened(0.25) if k % 2 == 0 else base_c.darkened(0.3))
-			ci.draw_arc(c, r * 0.96, 0.2, 1.4, 10, base_c.darkened(0.55), 1.4)
+			_broad_crown(ci, c, r, base_c, seed_f, sd, 1.0)
 			# individual leaves along the rim, so the crown has a ragged outline
 			for k in 14:
 				var a7: float = hash2(sd, k, 85) * TAU

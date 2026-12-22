@@ -10,6 +10,7 @@ const SettingsView = preload("res://scripts/ui/settings_view.gd")
 const TerrainLayer = preload("res://scripts/game/terrain_layer.gd")
 const GroundLayer = preload("res://scripts/game/ground_layer.gd")
 const SceneryLayer = preload("res://scripts/game/scenery_layer.gd")
+const TreeLayer = preload("res://scripts/game/tree_layer.gd")
 const Construction = preload("res://scripts/game/construction.gd")
 const WorldView = preload("res://scripts/game/world_view.gd")
 const Save = preload("res://scripts/systems/save.gd")
@@ -53,6 +54,7 @@ var hud: Hud
 var terrain: TerrainLayer
 var ground: GroundLayer
 var scenery: SceneryLayer
+var trees: TreeLayer
 var build: Construction
 var plan_bar: PanelContainer
 var plan_lbl: Label
@@ -109,6 +111,10 @@ func _ready() -> void:
 	scenery.setup(sim)
 	scenery.build_ref = build
 	add_child(scenery)
+	trees = TreeLayer.new()
+	trees.setup(sim)
+	trees.build_ref = build
+	add_child(trees)
 	world = WorldView.new()
 	world.setup(self)
 	add_child(world)
@@ -1001,7 +1007,7 @@ func _process(delta: float) -> void:
 	_flush_if_due()
 	_keyboard_pan(delta)
 	var zs := Vector2(zoom, zoom)
-	for lay in [ground, terrain, scenery]:
+	for lay in [ground, terrain, scenery, trees]:
 		lay.position = map_pos() + shake_off
 		lay.scale = zs
 	world.position = map_pos() + shake_off

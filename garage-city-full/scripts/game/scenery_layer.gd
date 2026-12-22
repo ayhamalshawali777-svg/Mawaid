@@ -5,6 +5,7 @@ extends Node2D
 const D = preload("res://scripts/core/data.gd")
 const Art = preload("res://scripts/game/art.gd")
 const LandmarkArt = preload("res://scripts/game/landmark_art.gd")
+const TreeLayer = preload("res://scripts/game/tree_layer.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const CELL := D.CELL
 const COLS := D.COLS
@@ -88,7 +89,6 @@ func _collect_lamps() -> void:
 
 
 func _draw_nature() -> void:
-	var dens: float = DENSITY.get(theme, 0.88)
 	for y in ROWS:
 		for x in COLS:
 			var i: int = y * COLS + x
@@ -98,15 +98,10 @@ func _draw_nature() -> void:
 				continue
 			if _near_building(x, y):
 				continue
-			# forests: a slow wave raises the density in patches
-			var patch: float = 0.5 + 0.5 * sin(float(x) * 0.37 + 1.3) * cos(float(y) * 0.52 + 0.4)
-			var n := Art.hash2(x, y, 99)
-			var jx: float = (Art.hash2(x, y, 97) - 0.5) * 8.0
-			var jy: float = (Art.hash2(x, y, 96) - 0.5) * 4.0
-			if n >= dens - patch * 0.1:
-				var rad := 11.5 + Art.hash2(x, y, 98) * 4.5
-				Art.tree(self, Vector2(x * CELL + CELL * 0.5 + jx, y * CELL + CELL * 0.84 + jy), rad, Art.hash2(x, y, 95), theme)
+			# trees are separate swaying nodes (TreeLayer); the cell is theirs
+			if not TreeLayer.spot(sim, theme, build_ref, x, y).is_empty():
 				continue
+			var jx: float = (Art.hash2(x, y, 97) - 0.5) * 8.0
 			# small props in some of the empty cells
 			var h: float = Art.hash2(x, y, 150)
 			var b := Vector2(x * CELL + CELL * 0.5 + jx, y * CELL + CELL * 0.78)

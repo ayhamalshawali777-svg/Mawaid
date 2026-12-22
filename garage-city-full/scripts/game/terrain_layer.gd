@@ -95,6 +95,41 @@ func _edge(base: Vector2, d: int, width: float, col: Color) -> void:
 			draw_rect(Rect2(base.x, base.y, width, CELL), col)
 
 
+## A band of `width` px running along cell edge `d`, `off` px in from the outer edge.
+func _strip(base: Vector2, d: int, off: float, width: float, col: Color) -> void:
+	match d:
+		0:
+			draw_rect(Rect2(base.x, base.y + off, CELL, width), col)
+		1:
+			draw_rect(Rect2(base.x + CELL - off - width, base.y, width, CELL), col)
+		2:
+			draw_rect(Rect2(base.x, base.y + CELL - off - width, CELL, width), col)
+		3:
+			draw_rect(Rect2(base.x + off, base.y, width, CELL), col)
+
+
+## Kerb + pavement along an edge where the road meets grass: paving slabs with joints, a raised kerb lip,
+## the kerb face in shadow and a darker gutter strip on the asphalt.
+func _curb(base: Vector2, d: int, x: int, y: int) -> void:
+	var tone: float = (Art.hash2(x, y, 40 + d) - 0.5) * 0.05
+	var walk := Color(C_WALK.r + tone, C_WALK.g + tone, C_WALK.b + tone)
+	_strip(base, d, 0.0, 4.6, walk)
+	_strip(base, d, 0.0, 1.0, walk.lightened(0.16))
+	# slab joints
+	var horiz: bool = d == 0 or d == 2
+	for k in 3:
+		var along: float = 4.0 + float(k) * 12.5 + (Art.hash2(x, y, 44) - 0.5) * 3.0
+		if horiz:
+			var yy: float = base.y + (0.0 if d == 0 else CELL - 4.6)
+			draw_line(Vector2(base.x + along, yy + 1.0), Vector2(base.x + along, yy + 4.6), Color(0, 0, 0, 0.17), 0.8)
+		else:
+			var xx: float = base.x + (0.0 if d == 3 else CELL - 4.6)
+			draw_line(Vector2(xx + 1.0, base.y + along), Vector2(xx + 4.6, base.y + along), Color(0, 0, 0, 0.17), 0.8)
+	_strip(base, d, 4.6, 1.3, walk.lightened(0.3))            # kerb lip catching the light
+	_strip(base, d, 5.9, 1.0, Color(0, 0, 0, 0.5))            # kerb face in shade
+	_strip(base, d, 6.9, 2.4, Color(0, 0, 0, 0.17))           # gutter
+
+
 func _draw_roads() -> void:
 	# pass 1: soft ambient shadow around the road so it reads as slightly raised
 	for y in ROWS:
@@ -133,8 +168,7 @@ func _draw_roads() -> void:
 					var nx: int = x + [0, 1, 0, -1][d]
 					var ny: int = y + [-1, 0, 1, 0][d]
 					if not _road_at(nx, ny):
-						_edge(base, d, 4.0, C_WALK)
-						_edge(base, d, 1.5, C_WALK.lightened(0.2))
+						_curb(base, d, x, y)
 				# asphalt grain, tyre-worn lanes, cracks, patches
 				draw_texture_rect_region(_asph, r, Rect2(x * 19, y * 19, 19, 19), Color(1, 1, 1, 1))
 				var wear := Color(0, 0, 0, 0.09)
@@ -160,6 +194,25 @@ func _draw_roads() -> void:
 					draw_circle(c_of(x, y), 3.3, Color(0.3, 0.3, 0.33, 0.7))
 					draw_line(c_of(x, y) + Vector2(-2.4, 0), c_of(x, y) + Vector2(2.4, 0), Color(0.1, 0.1, 0.12, 0.7), 0.8)
 					draw_line(c_of(x, y) + Vector2(0, -2.4), c_of(x, y) + Vector2(0, 2.4), Color(0.1, 0.1, 0.12, 0.7), 0.8)
+			if sim.ctrl[i] != 3:
+				var ho: float = Art.hash2(x, y, 21)
+				if ho > 0.3 and ho < 0.42:        # oil drips where cars idle
+					for q in 3:
+						draw_circle(base + Vector2(14.0 + Art.hash2(x, y, 22 + q) * 10.0, 14.0 + Art.hash2(x, y, 26 + q) * 10.0), 1.2 + Art.hash2(x, y, 30 + q) * 1.6, Color(0.02, 0.02, 0.03, 0.16))
+				elif ho > 0.8 and ho < 0.88:      # tar-filled seam across the lane
+					var sy: float = 10.0 + Art.hash2(x, y, 23) * 18.0
+					draw_polyline(PackedVector2Array([base + Vector2(2.0, sy), base + Vector2(13.0, sy + 1.4), base + Vector2(25.0, sy - 0.8), base + Vector2(36.0, sy + 1.0)]), Color(0.03, 0.03, 0.04, 0.4), 1.2)
+				elif ho > 0.62 and ho < 0.68:     # storm drain at the kerb
+					for d in 4:
+						if not _road_at(x + [0, 1, 0, -1][d], y + [-1, 0, 1, 0][d]):
+							var gc := base + Vector2(CELL * 0.5, CELL * 0.5) + Vector2([0.0, 1.0, 0.0, -1.0][d], [-1.0, 0.0, 1.0, 0.0][d]) * 13.0
+							var along2 := Vector2([1.0, 0.0, 1.0, 0.0][d], [0.0, 1.0, 0.0, 1.0][d])
+							var gsz := Vector2(10.0, 3.2) if along2.x > 0.5 else Vector2(3.2, 10.0)
+							draw_rect(Rect2(gc - gsz * 0.5, gsz), Color(0.06, 0.06, 0.08, 0.85))
+							for q in 4:
+								var gq: Vector2 = gc + along2 * (-3.6 + float(q) * 2.4)
+								draw_line(gq - Vector2(along2.y, along2.x) * 1.3, gq + Vector2(along2.y, along2.x) * 1.3, Color(0.5, 0.52, 0.56, 0.7), 0.8)
+							break
 			var c := base + Vector2(CELL * 0.5, CELL * 0.5)
 			if sim.fixed[i] == 1 and sim.ctrl[i] != 3:
 				# pre-built roads: paved with setts / cobbles
@@ -195,6 +248,8 @@ func _draw_static_controls() -> void:
 				_arrow(c, ow - 1)
 			if ct == 1:
 				_zebras(x, y, c)
+			elif ct == 0 and sim.is_junction(i):
+				_zebras(x, y, c, 0.4, true)
 			elif ct == 2:
 				draw_circle(c, 18.0, Color(0.62, 0.66, 0.74))
 				draw_circle(c, 16.5, Color(0.18, 0.19, 0.22))
@@ -219,18 +274,20 @@ func _arrow(c: Vector2, d: int) -> void:
 	draw_line(c - dv * 11.0, c + dv * 2.0, Color(1, 1, 1, 0.92), 4.0)
 
 
-func _zebras(x: int, y: int, c: Vector2) -> void:
+func _zebras(x: int, y: int, c: Vector2, alpha: float = 0.6, open_arms_only: bool = false) -> void:
 	var dirs := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 	for d in 4:
 		var dv: Vector2i = dirs[d]
 		if not _road_at(x + dv.x, y + dv.y):
 			continue
+		if open_arms_only and sim.is_junction((y + dv.y) * COLS + x + dv.x):
+			continue      # crossings only where a quiet street meets the junction, not inside a dense grid
 		var along := Vector2(dv.x, dv.y)
 		var perp := Vector2(-dv.y, dv.x)
 		var p0 := c + along * 14.0
 		for k in range(-2, 3):
 			var q := p0 + perp * (k * 4.2)
-			draw_line(q - along * 2.6, q + along * 2.6, Color(1, 1, 1, 0.6), 2.2)
+			draw_line(q - along * 2.6, q + along * 2.6, Color(1, 1, 1, alpha), 2.2)
 
 
 func _bridge(x: int, y: int) -> void:
