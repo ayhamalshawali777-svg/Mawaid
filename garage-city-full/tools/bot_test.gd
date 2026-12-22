@@ -32,7 +32,7 @@ func _init() -> void:
 			all_times.append(r["times"])
 			if r["win"]:
 				wins += 1
-			line += "  [%s served=%d/%d acc=%d angry=%d money=%d t=%d %s]" % ["WIN" if r["win"] else "LOSE", r["served"], r["goal"], r["acc"], r["angry"], r["money"], r["time"], r["reason"]]
+			line += "  [%s served=%d/%d acc=%d angry=%d money=%d t=%d %s *%d w=%.1f]" % ["WIN" if r["win"] else "LOSE", r["served"], r["goal"], r["acc"], r["angry"], r["money"], r["time"], r["reason"], r["stars"], r["wait"]]
 		print("Stage %d skill %.1f: %d/%d wins%s" % [id, skill, wins, seeds, line])
 		if OS.get_environment("CURVE") != "":
 			var dur: float = float(D.stage_by_id(id)["duration"])
@@ -72,5 +72,5 @@ func _run(id: int, skill: float, seed_val: int) -> Dictionary:
 			bot.step()
 	return {
 		"win": sim.win, "served": sim.served, "goal": sim.st["goal"], "acc": sim.accidents,
-		"angry": sim.angry, "money": sim.money, "time": int(sim.time), "reason": sim.lose_reason, "times": times,
+		"angry": sim.angry, "money": sim.money, "time": int(sim.time), "reason": sim.lose_reason, "times": times, "stars": sim.stars(), "wait": sim.avg_wait(),
 	}

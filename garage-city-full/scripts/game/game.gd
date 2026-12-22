@@ -582,7 +582,7 @@ func _show_result() -> void:
 		if n == 1:
 			lines += "\n" + Tr.t("modal.star2")
 		elif n == 2:
-			lines += "\n" + Tr.t("modal.star3", [int(stage["star_wait"])])
+			lines += "\n" + Tr.t("modal.star3", [int(stage.get("star_angry", 1)), int(stage["star_wait"])])
 		if sim.vip_served > 0 or sim.combo_served > 0:
 			lines += "\n" + Tr.t("stat.vip", [sim.vip_served]) + "   " + Tr.t("stat.combo", [sim.combo_served])
 		buttons = [[Tr.t("modal.retry"), _restart]]

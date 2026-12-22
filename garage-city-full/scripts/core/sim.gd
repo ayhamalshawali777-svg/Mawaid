@@ -458,7 +458,7 @@ func rush_mult() -> float:
 
 func ramp() -> float:
 	var day: float = float(st["duration"]) if st["duration"] > 0 else 600.0
-	return 1.0 + 0.4 * minf(time / day, 1.6)
+	return 1.0 + 0.55 * minf(time / day, 1.6)
 
 
 func is_blackout() -> bool:
@@ -498,7 +498,7 @@ func stars() -> int:
 	var s := 1
 	if accidents == 0 and angry <= 2:
 		s = 2
-		if avg_wait() <= float(st["star_wait"]):
+		if angry <= int(st.get("star_angry", 1)) and avg_wait() <= float(st["star_wait"]):
 			s = 3
 	return s
 
@@ -1154,12 +1154,13 @@ func _spawn_req(h: Building) -> void:
 	var r := Req.new()
 	r.type = chosen
 	r.em = chosen == D.T_ER
-	r.pm = 26.0 if r.em else 56.0
+	var pk: float = float(st.get("patience_k", 0.8))
+	r.pm = (28.0 if r.em else 56.0) * pk
 	if not r.em:
 		var vc: float = float(st.get("vip", 0.0)) * (2.0 if time < festival_until else 1.0)
 		if vc > 0.0 and rng.randf() < vc:
 			r.vip = true
-			r.pm = 40.0
+			r.pm = 41.0 * pk
 		var cc: float = float(st.get("combo", 0.0))
 		if cc > 0.0 and not r.vip and rng.randf() < cc:
 			var opts: Array = []
@@ -1168,12 +1169,12 @@ func _spawn_req(h: Building) -> void:
 					opts.append(t)
 			if not opts.is_empty():
 				r.then = opts[rng.randi() % opts.size()]
-				r.pm = 70.0
+				r.pm = 72.0 * pk
 	if h.kind == "landmark":
 		r.vip = false
 		r.then = -1
 		r.mult = 2.5
-		r.pm = 80.0 if not r.em else 34.0
+		r.pm = (82.0 if not r.em else 34.0) * pk
 	r.pm *= perk_patience
 	r.p = r.pm
 	r.born = time

@@ -118,13 +118,17 @@ static func get_level(id: int, seed_override: int = -1) -> Dictionary:
 	s["tools"] = _with_garage_tools(tools_for(id, layout, extra), types)
 	s["duration"] = 240 + id * 8
 	s["goal"] = int(Goals.G.get(id, 20 + id * 7))
-	s["spawn"] = clampf(22.0 - 0.18 * float(id - 1), 15.5, 22.0)
-	s["money"] = 120 + 55 * types.size() + 4 * id + (110 if water in ["v", "h", "diag", "moat"] else 0) + (40 if layout == "oldtown" else 0)
+	# harder than v1 everywhere: much faster early on, a gentler step in the stages that were already tough
+	var old_spawn := clampf(22.0 - 0.18 * float(id - 1), 15.5, 22.0)
+	s["spawn"] = old_spawn * lerpf(0.82, 0.95, float(id - 1) / 29.0)
+	s["patience_k"] = lerpf(0.8, 0.92, float(id - 1) / 29.0)
+	s["money"] = int(lerpf(0.82, 1.0, float(id - 1) / 29.0) * float(120 + 55 * types.size() + 4 * id + (110 if water in ["v", "h", "diag", "moat"] else 0) + (40 if layout == "oldtown" else 0)))
 	s["max_cars"] = mini(40 + id, 60)
-	s["max_acc"] = 4 if id > 1 else 5
-	s["max_angry"] = 8 if id < 15 else 9
-	s["star_wait"] = 28.0 + float(region_of(id)) * 1.5
-	s["grow"] = {"first": int(46 - id * 0.35), "every": int(38 - id * 0.3), "max": n_houses + 4 + id / 6}
+	s["max_acc"] = 5 if id == 1 else 4
+	s["max_angry"] = 6 if id < 12 else (7 if id < 20 else 8)
+	s["star_wait"] = maxf(15.0 - 0.13 * float(id - 1), 11.0)   # 3 stars need a really quick service
+	s["star_angry"] = 1
+	s["grow"] = {"first": int(38 - id * 0.3), "every": int(31 - id * 0.25), "max": n_houses + 5 + id / 6}
 	# landmarks (special buildings with their own road requirement) appear only in advanced stages
 	if id >= 12:
 		s["landmarks"] = ["depot"]

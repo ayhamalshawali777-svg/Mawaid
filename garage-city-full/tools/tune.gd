@@ -19,13 +19,13 @@ func _init() -> void:
 			var sim = Sim.new()
 			sim.setup(st, 300 + sd)
 			var t := 0.0
-			var lim: float = float(s["duration"]) * 0.7
+			var lim: float = float(s["duration"]) * 0.8
 			while t < lim:
 				sim.update(0.1)
 				t += 0.1
 			tot += sim.req_count
 		var f := 1.0 if id <= 12 else (0.92 if id <= 18 else (0.84 if id <= 24 else 0.78))
-		var g := mini(int(round(tot / 4.0 * f)) - 8, 240)
+		var g := mini(int(round(tot / 4.0 * f * (0.74 if id <= 11 else 0.66))) - 8, 420)
 		run = maxi(run, maxi(g, 12))
 		out += "\t%d: %d,\n" % [id, run]
 		print("L%d demand70=%d -> goal %d" % [id, int(tot / 4.0), run])
