@@ -22,6 +22,7 @@ var lbl_title: Label
 var lbl_body: Label
 var btn_prev: Button
 var btn_next: Button
+var btn_close: Button
 var dots: Control
 
 
@@ -41,6 +42,12 @@ func _ready() -> void:
 	lbl_title = Ui.label("", 30, Ui.C_ACCENT)
 	lbl_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(lbl_title)
+	# always visible, so the guide can be closed from any page
+	btn_close = Ui.button("✕  " + Tr.t("set.close"), Vector2(150, 46), Color(0.9, 0.35, 0.3))
+	btn_close.pressed.connect(func():
+		Snd.sfx("click")
+		closed.emit())
+	head.add_child(btn_close)
 	v.add_child(head)
 	var holder := Control.new()
 	holder.custom_minimum_size = Vector2(ART_W * SCALE, ART_H * SCALE)
