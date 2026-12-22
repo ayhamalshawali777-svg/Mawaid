@@ -79,7 +79,7 @@ func _txt(pos: Vector2, text: String, size: int, color: Color, width: float = -1
 func _draw() -> void:
 	_fx_on = Save.get_setting("fx")
 	_symbols = bool(Save.get_setting("symbols"))
-	_draw_water_waves()
+	# (water waves are drawn by WaterLayer)
 	_draw_roadworks()
 	game.build.draw_ground(self, anim_t)
 	_draw_signals()

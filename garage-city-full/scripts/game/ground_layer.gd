@@ -3,6 +3,7 @@ extends Node2D
 ## Drawn once (the terrain never changes during a level), so it can be as detailed as we like.
 
 const D = preload("res://scripts/core/data.gd")
+const WaterLayer = preload("res://scripts/game/water_layer.gd")
 const Art = preload("res://scripts/game/art.gd")
 const CELL := D.CELL
 const COLS := D.COLS
@@ -70,6 +71,9 @@ func setup(s) -> void:
 	for t in [_tex_base, _tex_patch, _tex_grain, _tex_water]:
 		t.changed.connect(queue_redraw)
 	_compute_water_dist()
+	var wl := WaterLayer.new()
+	wl.setup(s, _wdist)
+	add_child(wl)
 
 
 func _ramp(offs: Array, cols: Array) -> Gradient:
@@ -174,8 +178,7 @@ func _draw_water() -> void:
 					continue
 				for k in 4:
 					_edge(base, d, 18.0 - float(k) * 4.5, Color(shallow.r, shallow.g, shallow.b, 0.16))
-				_edge(base, d, 3.2, Color(1, 1, 1, 0.5))       # foam line
-				_edge(base, d, 7.0, Color(1, 1, 1, 0.12))
+				# (the animated foam is drawn by WaterLayer)
 
 
 func _draw_beaches() -> void:
