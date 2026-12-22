@@ -8,6 +8,8 @@ const Ui = preload("res://scripts/ui/ui.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const SettingsView = preload("res://scripts/ui/settings_view.gd")
 const TerrainLayer = preload("res://scripts/game/terrain_layer.gd")
+const GroundLayer = preload("res://scripts/game/ground_layer.gd")
+const SceneryLayer = preload("res://scripts/game/scenery_layer.gd")
 const WorldView = preload("res://scripts/game/world_view.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const Snd = preload("res://scripts/systems/snd.gd")
@@ -47,6 +49,8 @@ var sand := false
 
 var hud: Hud
 var terrain: TerrainLayer
+var ground: GroundLayer
+var scenery: SceneryLayer
 var world: WorldView
 var layer: CanvasLayer
 var ui_root: Control
@@ -85,9 +89,15 @@ func _ready() -> void:
 	sand = w == "sand"
 	tool = stage["tools"][0]
 
+	ground = GroundLayer.new()
+	ground.setup(sim)
+	add_child(ground)
 	terrain = TerrainLayer.new()
 	terrain.setup(sim)
 	add_child(terrain)
+	scenery = SceneryLayer.new()
+	scenery.setup(sim)
+	add_child(scenery)
 	world = WorldView.new()
 	world.setup(self)
 	add_child(world)
@@ -433,6 +443,7 @@ func _open_help() -> void:
 
 func _on_language_changed() -> void:
 	world.refresh_font()
+	scenery.queue_redraw()
 	_build_hud()
 
 
@@ -898,8 +909,9 @@ func _process(delta: float) -> void:
 	_flush_if_due()
 	_keyboard_pan(delta)
 	var zs := Vector2(zoom, zoom)
-	terrain.position = map_pos() + shake_off
-	terrain.scale = zs
+	for lay in [ground, terrain, scenery]:
+		lay.position = map_pos() + shake_off
+		lay.scale = zs
 	world.position = map_pos() + shake_off
 	world.scale = zs
 	vignette.visible = bool(Save.get_setting("fx"))

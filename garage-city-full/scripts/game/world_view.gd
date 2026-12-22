@@ -240,7 +240,6 @@ func _rebuild_marks() -> void:
 func _draw_house(b) -> void:
 	var x0: float = b.x * CELL
 	var y0: float = b.y * CELL
-	Art.house(self, x0, y0, CELL, (b.x * 7 + b.y * 13) % 5, game.night)
 	_door_marks(b, Color(1, 1, 1, 0.9))
 	var n: int = mini(b.pending.size(), 6)
 	for k in n:
@@ -278,7 +277,6 @@ func _draw_garage(b) -> void:
 	var y0: float = b.y * CELL
 	var w: float = b.w * CELL
 	var tcol: Color = D.TYPES[b.type]["color"]
-	Art.garage(self, x0, y0, w, tcol, b.type, _font)
 	for i in b.bays:
 		var bx: float = x0 + 8 + i * 16.5
 		Icons.rr(self, Rect2(bx - 1, y0 + 37, 16, 30), Color(0.55, 0.58, 0.65), 3)
@@ -288,7 +286,7 @@ func _draw_garage(b) -> void:
 			var frac: float = clampf(a["t"] / a["tot"], 0.0, 1.0)
 			var hh: float = 26.0 * frac
 			Icons.rr(self, Rect2(bx + 1, y0 + 39 + (26.0 - hh), 12, maxf(hh, 2.0)), tcol.lightened(0.1), 2)
-			Art.car(self, Vector2(bx + 7, y0 + 52), PI / 2.0, tcol, false, anim_t)
+			Art.car(self, Vector2(bx + 7, y0 + 52), PI / 2.0, tcol, false, anim_t, false, b.type)
 		else:
 			for k in 3:
 				draw_line(Vector2(bx + 1, y0 + 42 + k * 7), Vector2(bx + 13, y0 + 42 + k * 7), Color(1, 1, 1, 0.07), 1.0)
@@ -311,7 +309,7 @@ func _draw_cars() -> void:
 		var crashed: bool = c.crash_until >= 0.0
 		if c.vip and not crashed:
 			Art.glow(self, c.pos, 22.0, Color(1.0, 0.85, 0.25, 0.4 + 0.15 * sin(anim_t * 6.0)))
-		Art.car(self, c.pos, c.angle, tcol, c.em, anim_t, crashed)
+		Art.car(self, c.pos, c.angle, tcol, c.em, anim_t, crashed, c.type)
 		if _symbols and not crashed:
 			Icons.draw(self, "t%d" % c.type, c.pos, 4.2, Color(0.9, 0.12, 0.12) if c.type == D.T_ER else (Color(0.1, 0.12, 0.18) if c.type == D.T_WASH else Color.WHITE))
 		if c.vip and not crashed:

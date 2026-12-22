@@ -21,6 +21,7 @@ static func rrp(ci: CanvasItem, r: Rect2, col: Color, cut: float = 2.0) -> void:
 	var y := r.position.y
 	var w := r.size.x
 	var h := r.size.y
+	cut = minf(cut, minf(w, h) * 0.45)
 	ci.draw_colored_polygon(PackedVector2Array([Vector2(x + cut, y), Vector2(x + w - cut, y), Vector2(x + w, y + cut), Vector2(x + w, y + h - cut), Vector2(x + w - cut, y + h), Vector2(x + cut, y + h), Vector2(x, y + h - cut), Vector2(x, y + cut)]), col)
 
 
