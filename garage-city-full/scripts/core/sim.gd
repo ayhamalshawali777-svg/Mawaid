@@ -91,6 +91,7 @@ class Car:
 	var ang_from := 0.0
 	var ang_to := 0.0
 	var cd := 0.0
+	var v := 0.0             # current speed (cells/s): cars accelerate, brake for a blocked road and slow in turns
 
 
 var st: Dictionary = {}
@@ -1388,7 +1389,7 @@ func _update_car(c: Car, dt: float) -> bool:
 		_angry(c.pos, 2 if (c.em or c.vip) else 1)
 		return true
 	if c.nxt >= 0:
-		var spd := 2.3 * speed_mul
+		var spd := 2.5 * speed_mul
 		if c.em:
 			spd *= 1.3
 		if road[c.cur] == 2 and road[c.nxt] == 2:
@@ -1399,7 +1400,22 @@ func _update_car(c: Car, dt: float) -> bool:
 			spd *= 1.25
 		if c.vip:
 			spd *= 1.1
-		c.t += dt * spd
+		var target: float = spd
+		if c.ndir != c.dir:
+			target *= 0.7                                   # slow through the turn
+		if c.t > 0.4:
+			if c.path.is_empty():
+				target *= 0.6                               # rolling up to the garage door
+			else:
+				var nn: int = c.path[0]
+				var ndd := dir_between(c.nxt, nn)
+				if ndd < 0 or road[nn] == 0 or not _can_enter(c, nn, ndd):
+					target = minf(target, 0.35)             # brake early for a queue or a red light
+		if c.v < target:
+			c.v = minf(target, c.v + 4.2 * dt)
+		else:
+			c.v = maxf(target, c.v - 6.5 * dt)
+		c.t += dt * c.v
 		if c.t >= 0.5 and not c.released:
 			var k: int = c.cur * 4 + c.dir
 			if slot_car[k] == c:
@@ -1448,6 +1464,7 @@ func _update_car(c: Car, dt: float) -> bool:
 		slot_car[nxt * 4 + nd] = c
 		_update_car_pos(c)
 	else:
+		c.v = 0.0
 		c.wait += dt
 		if c.wait > 3.5 and c.cd <= 0.0:
 			c.cd = 2.5

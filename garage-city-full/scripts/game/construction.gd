@@ -8,6 +8,7 @@ const D = preload("res://scripts/core/data.gd")
 const Art = preload("res://scripts/game/art.gd")
 const CArt = preload("res://scripts/game/construction_art.gd")
 const COLS := D.COLS
+const ROWS := D.ROWS
 const CELL := D.CELL
 const MAP_W := D.COLS * D.CELL
 const MAP_H := D.ROWS * D.CELL
@@ -17,7 +18,9 @@ const TREE_FEE := 5            # $ to fell and remove one tree / bush
 const ROCK_FEE := 25           # $ to break up and haul away one rock
 const TREE_TIME := 1.2         # seconds the excavator needs for a tree
 const ROCK_TIME := 2.2         # a rock takes a little longer (hydraulic breaker)
-const DIG_SPEED := 230.0
+const DIG_SPEED := 105.0       # px/s of the excavation machine between jobs
+const VT := 120.0              # px/s while a crew only drives through (to the site and back out)
+const VW := 60.0               # px/s while it works along the road (dozer, paver, roller creep along)
 
 var sim
 var plan: Array = []           # [{x, y, k, cost}] in the order they were drawn
@@ -182,32 +185,148 @@ func _edge_point(p: Vector2) -> Vector2:
 	return Vector2(p.x, MAP_H + 30.0)
 
 
+## Passability of a grid cell for the crews: -1 = blocked (building, water, rock), otherwise the driving cost.
+## They prefer existing roads, avoid trees, and never cross buildings.
+func _cell_cost(x: int, y: int, ok: Dictionary) -> float:
+	var i: int = y * COLS + x
+	if sim.bld[i] >= 0:
+		return -1.0
+	if ok.has(i):
+		return 1.0
+	if sim.road[i] > 0:
+		return 0.5
+	if sim.terrain[i] == 1 and sim.ctrl[i] != 3:
+		return -1.0
+	if sim.terrain[i] == 2:
+		return -1.0
+	var extra := 0.0
+	for d in 4:      # keep a cell away from walls where possible
+		var nx: int = x + [1, -1, 0, 0][d]
+		var ny: int = y + [0, 0, 1, -1][d]
+		if nx >= 0 and ny >= 0 and nx < COLS and ny < ROWS and sim.bld[ny * COLS + nx] >= 0:
+			extra = maxf(extra, 9.0 if d == 2 else 2.5)    # the cell just north of a building is covered by its tilted front
+	if obstacle(x, y) == "tree":
+		return 4.0 + extra
+	return 1.0 + extra
+
+
+## Cheapest path of cells from `from` to `goal` (Vector2i), or to the nearest border cell when goal is (-1, -1).
+## Returns the cells including both ends; [from] alone if there is no route.
+func _route(from: Vector2i, goal: Vector2i, ok: Dictionary) -> Array:
+	var n := COLS * ROWS
+	var dist := PackedFloat32Array()
+	dist.resize(n)
+	dist.fill(1.0e9)
+	var prev := PackedInt32Array()
+	prev.resize(n)
+	prev.fill(-1)
+	var cost_cache := {}
+	var q: Array = [from.y * COLS + from.x]
+	dist[from.y * COLS + from.x] = 0.0
+	var head := 0
+	while head < q.size():
+		var c: int = q[head]
+		head += 1
+		var cx: int = c % COLS
+		var cy: int = c / COLS
+		for d in 4:
+			var nx: int = cx + [1, -1, 0, 0][d]
+			var ny: int = cy + [0, 0, 1, -1][d]
+			if nx < 0 or ny < 0 or nx >= COLS or ny >= ROWS:
+				continue
+			var ni: int = ny * COLS + nx
+			if not cost_cache.has(ni):
+				cost_cache[ni] = _cell_cost(nx, ny, ok)
+			var cc: float = cost_cache[ni]
+			if cc < 0.0:
+				continue
+			var nd: float = dist[c] + cc
+			if nd < dist[ni]:
+				dist[ni] = nd
+				prev[ni] = c
+				q.append(ni)
+	var target := -1
+	if goal.x >= 0:
+		target = goal.y * COLS + goal.x
+		if dist[target] >= 1.0e8:
+			target = -1
+	else:
+		var best := 1.0e9
+		for i in n:
+			var x: int = i % COLS
+			var y: int = i / COLS
+			if (x == 0 or y == 0 or x == COLS - 1 or y == ROWS - 1) and dist[i] < best:
+				best = dist[i]
+				target = i
+	if target < 0:
+		return [from]
+	var out: Array = []
+	var cur := target
+	while cur >= 0:
+		out.append(Vector2i(cur % COLS, cur / COLS))
+		cur = prev[cur]
+	out.reverse()
+	return out
+
+
+func _centre(c: Vector2i) -> Vector2:
+	return Vector2((float(c.x) + 0.5) * CELL, (float(c.y) + 0.5) * CELL)
+
+
 func _make_job(entries: Array) -> Dictionary:
 	var cells: Array = []
+	var ok := {}
+	for e in entries:
+		cells.append({"x": int(e["x"]), "y": int(e["y"]), "k": int(e["k"]), "cost": int(e["cost"]), "stage": 0, "shown": false, "ok": true, "ri": 0})
+		ok[int(e["y"]) * COLS + int(e["x"])] = true
+	# the crew's drive: in from the map edge on the cheapest way (roads first, never through buildings),
+	# along the planned tiles (detours between separate pieces), and out again
+	var first := Vector2i(int(cells[0]["x"]), int(cells[0]["y"]))
+	var route: Array = _route(first, Vector2i(-1, -1), ok)
+	route.reverse()
+	cells[0]["ri"] = route.size() - 1
+	for i in range(1, cells.size()):
+		var pc := Vector2i(int(cells[i - 1]["x"]), int(cells[i - 1]["y"]))
+		var cc := Vector2i(int(cells[i]["x"]), int(cells[i]["y"]))
+		if absi(pc.x - cc.x) + absi(pc.y - cc.y) != 1:
+			var seg: Array = _route(pc, cc, ok)
+			for j in range(1, seg.size()):
+				route.append(seg[j])
+		else:
+			route.append(cc)
+		cells[i]["ri"] = route.size() - 1
+	var lastc := Vector2i(int(cells[cells.size() - 1]["x"]), int(cells[cells.size() - 1]["y"]))
+	var out_route: Array = _route(lastc, Vector2i(-1, -1), ok)
+	for j in range(1, out_route.size()):
+		route.append(out_route[j])
 	var pts: Array = []
 	var cum: Array = []
-	var dig: Array = []          # trees and rocks the excavation crew must clear before the road crew starts
 	var d := 0.0
-	for i in entries.size():
-		var e: Dictionary = entries[i]
-		var c := Vector2((int(e["x"]) + 0.5) * CELL, (int(e["y"]) + 0.5) * CELL)
+	for i in route.size():
+		var c := _centre(route[i])
 		if i > 0:
 			d += (pts[i - 1] as Vector2).distance_to(c)
 		pts.append(c)
 		cum.append(d)
-		cells.append({"x": int(e["x"]), "y": int(e["y"]), "k": int(e["k"]), "cost": int(e["cost"]), "stage": 0, "shown": false, "ok": true})
-		var ob := obstacle(int(e["x"]), int(e["y"]))
+	var dig: Array = []          # trees and rocks the excavation crew must clear before the road crew starts
+	var wa: float = 1.0e9
+	var wb: float = -1.0
+	for i in cells.size():
+		var ri: int = int(cells[i]["ri"])
+		wa = minf(wa, float(cum[ri]))
+		wb = maxf(wb, float(cum[ri]))
+		var ob := obstacle(int(cells[i]["x"]), int(cells[i]["y"]))
 		if ob != "":
-			dig.append({"k": i, "kind": ob})
+			dig.append({"k": i, "ri": ri, "kind": ob})
 	var entry := _edge_point(pts[0])
 	var exitp := _edge_point(pts[pts.size() - 1])
 	var la: float = entry.distance_to(pts[0])
 	var lx: float = (pts[pts.size() - 1] as Vector2).distance_to(exitp)
-	var total_t: float = clampf(3.2 + float(cells.size()) * 0.14, 3.6, 8.5)
-	var v: float = maxf((la + d + lx + 2.0 * GAP) / total_t, 120.0)
-	return {"cells": cells, "pts": pts, "cum": cum, "ltot": d, "entry": entry, "exit": exitp, "la": la, "lx": lx, "v": v, "t": 0.0,
+	return {"cells": cells, "pts": pts, "cum": cum, "ltot": d, "entry": entry, "exit": exitp, "la": la, "lx": lx, "t": 0.0,
+		"lead": -la, "hist": [Vector2(0.0, -la)], "wa": wa, "wb": wb, "ca": _centre(first), "cb": _centre(lastc), "ok": ok,
 		"u": [-9999.0, -9999.0, -9999.0], "bump": 0.0, "pend_road": false, "pend_clear": false,
-		"dig": dig, "dig_i": 0, "dstate": 1 if not dig.is_empty() else 3, "dpos": Vector2.ZERO, "dang": 0.0, "dwork": 0.0, "dfx": 0.0}
+		"dig": dig, "dig_i": 0, "dstate": 1 if not dig.is_empty() else 3, "dpos": Vector2.ZERO, "dang": 0.0, "dwork": 0.0, "dfx": 0.0,
+		"dleg": [], "dleg_i": 0, "dleg_ready": false, "dfirst": true, "dcell": first}
 
 
 func update(delta: float) -> void:
@@ -231,58 +350,117 @@ func update(delta: float) -> void:
 			j += 1
 
 
+## Moves the excavation machine along its leg (a list of points). True when it has arrived.
+func _dig_move(job: Dictionary, delta: float) -> bool:
+	var pts: Array = job["dleg"]
+	var i: int = int(job["dleg_i"])
+	var pos: Vector2 = job["dpos"]
+	var step: float = DIG_SPEED * delta
+	var want: float = float(job["dang"])
+	while step > 0.0 and i < pts.size():
+		var tp: Vector2 = pts[i]
+		var dd: float = pos.distance_to(tp)
+		if dd > 0.5:
+			want = (tp - pos).angle()
+		if dd <= step:
+			pos = tp
+			step -= dd
+			i += 1
+		else:
+			pos += (tp - pos).normalized() * step
+			step = 0.0
+	job["dpos"] = pos
+	job["dleg_i"] = i
+	job["dang"] = lerp_angle(float(job["dang"]), want, minf(1.0, delta * 9.0))
+	return i >= pts.size()
+
+
+func _leg_points(route: Array) -> Array:
+	var out: Array = []
+	for c in route:
+		out.append(_centre(c))
+	return out
+
+
 ## Excavation phase: one machine visits every tree (excavator) and rock (hydraulic breaker) on the route.
 func _step_dig(job: Dictionary, delta: float) -> void:
 	var dig: Array = job["dig"]
 	var pts: Array = job["pts"]
 	var st: int = int(job["dstate"])
 	if st == 2:                                   # finished: drive off the map while the road crew works
-		var out: Vector2 = _edge_point(job["dpos"])
-		var dir: Vector2 = out - (job["dpos"] as Vector2)
-		if dir.length() < DIG_SPEED * delta + 1.0:
+		if _dig_move(job, delta):
 			job["dstate"] = 3
-		else:
-			job["dang"] = dir.angle()
-			job["dpos"] += dir.normalized() * DIG_SPEED * delta
 		return
 	var tgt: Dictionary = dig[int(job["dig_i"])]
-	var tp: Vector2 = pts[int(tgt["k"])]
-	if float(job["dwork"]) == 0.0 and job["dpos"] == Vector2.ZERO:
-		job["dpos"] = _edge_point(tp)
-	var pos: Vector2 = job["dpos"]
-	var stand := 30.0 if str(tgt["kind"]) == "rock" else 34.0
-	var to: Vector2 = tp - pos
-	if to.length() > stand + 1.0 and float(job["dwork"]) <= 0.0:
-		job["dang"] = to.angle()
-		job["dpos"] = pos + to.normalized() * minf(DIG_SPEED * delta, to.length() - stand)
+	var tc: Dictionary = job["cells"][int(tgt["k"])]
+	var tcell := Vector2i(int(tc["x"]), int(tc["y"]))
+	var tp: Vector2 = pts[int(tgt["ri"])]
+	if not bool(job["dleg_ready"]):
+		var route: Array
+		if bool(job["dfirst"]):
+			route = _route(tcell, Vector2i(-1, -1), job["ok"])
+			route.reverse()
+			job["dpos"] = _edge_point(_centre(route[0]))
+			job["dang"] = ((_centre(route[0]) - (job["dpos"] as Vector2)).angle())
+		else:
+			route = _route(job["dcell"], tcell, job["ok"])
+		if route.size() >= 2:
+			route.pop_back()                      # stop one cell short of the tree / rock
+		job["dleg"] = _leg_points(route)
+		job["dleg_i"] = 0
+		job["dcell"] = route[route.size() - 1]
+		job["dleg_ready"] = true
+	if not _dig_move(job, delta):
 		return
 	# working on the target
-	job["dang"] = to.angle()
+	job["dang"] = lerp_angle(float(job["dang"]), (tp - (job["dpos"] as Vector2)).angle(), minf(1.0, delta * 9.0))
 	var total: float = ROCK_TIME if str(tgt["kind"]) == "rock" else TREE_TIME
 	job["dwork"] = float(job["dwork"]) + delta
 	job["dfx"] = float(job["dfx"]) - delta
+	var ri: int = int(tgt["ri"])
 	if float(job["dfx"]) <= 0.0:
 		job["dfx"] = 0.09
 		if str(tgt["kind"]) == "rock":
-			_burst(job, int(tgt["k"]), Color(0.62, 0.62, 0.66, 0.8), 3)
-			_burst(job, int(tgt["k"]), Color(0.5, 0.45, 0.4, 0.6), 2)
+			_burst(job, ri, Color(0.62, 0.62, 0.66, 0.8), 3)
+			_burst(job, ri, Color(0.5, 0.45, 0.4, 0.6), 2)
 		else:
-			_burst(job, int(tgt["k"]), Color(0.3, 0.55, 0.22, 0.8), 2)
-			_burst(job, int(tgt["k"]), Color(0.45, 0.34, 0.22, 0.7), 2)
+			_burst(job, ri, Color(0.3, 0.55, 0.22, 0.8), 2)
+			_burst(job, ri, Color(0.45, 0.34, 0.22, 0.7), 2)
 	if float(job["dwork"]) >= total:
-		var c: Dictionary = job["cells"][int(tgt["k"])]
-		var cx: int = int(c["x"])
-		var cy: int = int(c["y"])
+		var cx: int = tcell.x
+		var cy: int = tcell.y
 		if str(tgt["kind"]) == "rock":
 			sim.clear_rock(cx, cy)
 		cleared[key_of(cx, cy)] = true
 		clear_ver += 1
-		_burst(job, int(tgt["k"]), Color(0.55, 0.45, 0.32, 0.7), 8)
+		_burst(job, ri, Color(0.55, 0.45, 0.32, 0.7), 8)
 		sim.sfx.emit("place")
 		job["dwork"] = 0.0
+		job["dleg_ready"] = false
+		job["dfirst"] = false
 		job["dig_i"] = int(job["dig_i"]) + 1
 		if int(job["dig_i"]) >= dig.size():
+			var leave: Array = _route(job["dcell"], Vector2i(-1, -1), job["ok"])
+			var lp: Array = _leg_points(leave)
+			lp.append(_edge_point(lp[lp.size() - 1]))
+			job["dleg"] = lp
+			job["dleg_i"] = 0
 			job["dstate"] = 2
+
+
+## Position of the lead vehicle `tq` seconds after the crew arrived (the followers replay its drive later).
+func _hist_at(job: Dictionary, tq: float) -> float:
+	if tq < 0.0:
+		return -9999.0
+	var h: Array = job["hist"]
+	for i in range(h.size() - 1, -1, -1):
+		var a: Vector2 = h[i]
+		if a.x <= tq:
+			if i + 1 < h.size():
+				var b: Vector2 = h[i + 1]
+				return lerpf(a.y, b.y, clampf((tq - a.x) / maxf(b.x - a.x, 0.0001), 0.0, 1.0))
+			return a.y
+	return -9999.0
 
 
 func _step_job(job: Dictionary, delta: float) -> bool:
@@ -292,8 +470,14 @@ func _step_job(job: Dictionary, delta: float) -> bool:
 	if int(job["dstate"]) == 2:
 		_step_dig(job, delta)
 	job["t"] += delta
-	var ud: float = float(job["v"]) * float(job["t"]) - float(job["la"])
-	var ups: Array = [ud, ud - GAP, ud - 2.0 * GAP]
+	# the lead vehicle creeps along the road works and drives faster through the rest of the route
+	var lead: float = float(job["lead"])
+	var sp: float = VW if (lead >= float(job["wa"]) - 6.0 and lead <= float(job["wb"])) else VT
+	lead += sp * delta
+	job["lead"] = lead
+	(job["hist"] as Array).append(Vector2(float(job["t"]), lead))
+	var lag: float = GAP / VW
+	var ups: Array = [lead, _hist_at(job, float(job["t"]) - lag), _hist_at(job, float(job["t"]) - 2.0 * lag)]
 	job["u"] = ups
 	var cum: Array = job["cum"]
 	var cells: Array = job["cells"]
@@ -303,19 +487,19 @@ func _step_job(job: Dictionary, delta: float) -> bool:
 			continue
 		var st := 0
 		for q in 3:
-			if float(ups[q]) >= float(cum[k]):
+			if float(ups[q]) >= float(cum[int(c["ri"])]):
 				st += 1
 		if st == int(c["stage"]):
 			continue
 		if st >= 1 and int(c["stage"]) < 1:
 			cleared[key_of(int(c["x"]), int(c["y"]))] = true
 			job["pend_clear"] = true
-			_burst(job, k, Color(0.55, 0.42, 0.28, 0.7), 6)
+			_burst(job, int(c["ri"]), Color(0.55, 0.42, 0.28, 0.7), 6)
 		c["stage"] = st
 		if st >= 3:
 			if sim.place_road_prepaid(int(c["x"]), int(c["y"]), int(c["k"]), false):
 				job["pend_road"] = true
-				_burst(job, k, Color(0.85, 0.85, 0.85, 0.5), 4)
+				_burst(job, int(c["ri"]), Color(0.85, 0.85, 0.85, 0.5), 4)
 			else:
 				c["ok"] = false
 				sim.money += int(c["cost"])        # the tile became unusable (e.g. a house appeared) - refund
@@ -498,11 +682,10 @@ func draw_vehicles(ci: CanvasItem, at: float) -> void:
 			else:
 				CArt.excavator(ci, job["dpos"], float(job["dang"]), at, working)
 			if ds == 1:
-				CArt.cone(ci, (job["pts"][int(dg[di]["k"])] as Vector2) + Vector2(-17, 17))
+				CArt.cone(ci, (job["pts"][int(dg[di]["ri"])] as Vector2) + Vector2(-17, 17))
 		# cones at both ends while the crew is on site
-		var pts: Array = job["pts"]
-		var a: Vector2 = pts[0]
-		var b: Vector2 = pts[pts.size() - 1]
+		var a: Vector2 = job["ca"]
+		var b: Vector2 = job["cb"]
 		CArt.cone(ci, a + Vector2(-15, 15))
 		CArt.cone(ci, b + Vector2(15, 15))
 		# draw back-to-front: roller, paver, dozer (the dozer leads, so it ends up on top)

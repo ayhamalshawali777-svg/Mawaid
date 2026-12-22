@@ -84,5 +84,38 @@ func _init() -> void:
 	check("fee needs money", cr.plan_add(rock.x, rock.y, 1) == "err.money" or sim.road[rock.y * D.COLS + rock.x] > 0)
 	var fr = cr.plan_add(free.x, free.y, 1)
 	check("free cell plan ok with little money", fr == "")
+	# --- the crews never drive over buildings, even when the plan has separate pieces
+	var s2 = Sim.new()
+	s2.setup(D.stage_by_id(12).duplicate(true), 7)
+	s2.money = 9999
+	var c2 = Construction.new()
+	c2.setup(s2)
+	var bcell := Vector2i(-1, -1)
+	for y in range(2, D.ROWS - 2):
+		for x in range(2, D.COLS - 2):
+			if s2.bld[y * D.COLS + x] >= 0 and bcell.x < 0:
+				bcell = Vector2i(x, y)
+	var pa := Vector2i(bcell.x - 2, bcell.y)
+	var pb := Vector2i(bcell.x + 2, bcell.y)
+	print("building ", bcell, " plan ", pa, " and ", pb)
+	c2.plan_add(pa.x, pa.y, 1)
+	c2.plan_add(pb.x, pb.y, 1)
+	var due: int = c2.plan_total()
+	check("two separate pieces planned", c2.plan.size() == 2 and c2.confirm() == "")
+	var job: Dictionary = c2.jobs[0]
+	var bad := 0
+	for pt in job["pts"]:
+		var cx: int = int((pt as Vector2).x / D.CELL)
+		var cy: int = int((pt as Vector2).y / D.CELL)
+		if cx >= 0 and cy >= 0 and cx < D.COLS and cy < D.ROWS and s2.bld[cy * D.COLS + cx] >= 0:
+			bad += 1
+	print("route cells ", job["pts"].size(), " inside buildings ", bad)
+	check("route avoids buildings", bad == 0 and job["pts"].size() > 6)
+	var tt := 0.0
+	while tt < 90.0 and not c2.jobs.is_empty():
+		c2.update(0.05)
+		tt += 0.05
+	check("job with a detour finishes", c2.jobs.is_empty() and s2.road[pa.y * D.COLS + pa.x] > 0 and s2.road[pb.y * D.COLS + pb.x] > 0)
+	print("detour job time ", tt)
 	print("fails: ", fails)
 	quit()

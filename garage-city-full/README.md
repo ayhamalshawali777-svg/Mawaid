@@ -1,4 +1,4 @@
-# Garage City — Main version (v1.1.1)
+# Garage City — Main version (v1.1.2)
 
 A road-building traffic puzzle for phone and PC (Godot 4.3, GDScript, everything drawn in code).
 Houses send out cars; each car needs a garage of the same colour. Draw roads, place signals / roundabouts / bridges /

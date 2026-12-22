@@ -26,6 +26,8 @@ signal go_stage(id: int)
 
 const MAP_OFF := Vector2(0, 60)          # top-left of the map window (between the HUD bars)
 const VIEW := Vector2(1280, 566)          # size of the map window: the map runs edge to edge, left to right
+## Normal speed runs the whole simulation (cars, spawns, patience, garages) at 0.75x: calmer and more believable.
+const TIME_SCALE := 0.75
 const ZOOM_MIN := 1280.0 / 1216.0         # the map exactly fills the screen width (it scrolls up/down)
 const CELL := D.CELL
 const DRAG_TOOLS := ["road", "avenue", "erase", "bridge", "oneway"]
@@ -1082,7 +1084,7 @@ func _report(msg: String) -> void:
 # ------------------------------------------------------------------ loop
 func _process(delta: float) -> void:
 	if phase == "play" and speed > 0:
-		var remain := delta * float(speed)
+		var remain := delta * float(speed) * TIME_SCALE
 		while remain > 0.0:
 			var s := minf(remain, 0.05)
 			sim.update(s)
