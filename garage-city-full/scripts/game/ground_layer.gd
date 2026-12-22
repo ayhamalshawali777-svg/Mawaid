@@ -34,6 +34,7 @@ var _wdist := PackedInt32Array()
 
 func setup(s) -> void:
 	sim = s
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	theme = str(s.st.get("theme", "meadow"))
 	var pal: Array = PAL.get(theme, PAL["meadow"])
 	_tex_base = _noise(608, 304, 0.011, 4, 11, _ramp([0.0, 0.5, 1.0], [pal[0], pal[1], pal[2]]))

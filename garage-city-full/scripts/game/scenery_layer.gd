@@ -62,6 +62,6 @@ func _draw_trees() -> void:
 						near = true
 			if near:
 				continue
-			var rad := 12.0 + Art.hash2(x, y, 98) * 6.0
-			var c := Vector2(x * CELL + CELL * 0.5 + (Art.hash2(x, y, 97) - 0.5) * 6.0, y * CELL + CELL * 0.5 + (Art.hash2(x, y, 96) - 0.5) * 6.0)
+			var rad := 11.5 + Art.hash2(x, y, 98) * 4.5
+			var c := Vector2(x * CELL + CELL * 0.5 + (Art.hash2(x, y, 97) - 0.5) * 8.0, y * CELL + CELL * 0.84 + (Art.hash2(x, y, 96) - 0.5) * 4.0)
 			Art.tree(self, c, rad, Art.hash2(x, y, 95), theme)

@@ -46,6 +46,9 @@ static func car(ci: CanvasItem, pos: Vector2, angle: float, col: Color, em: bool
 	ci.draw_set_transform(pos + Vector2(2.8, 4.0), angle, Vector2.ONE)
 	Icons.rrp(ci, Rect2(-11.5, -6.5, 23, 13), Color(0, 0, 0, 0.16), 4.0)
 	Icons.rrp(ci, Rect2(-10.5, -5.6, 21, 11.2), Color(0, 0, 0, 0.2), 3.5)
+	# side walls: a darker copy of the body just below it, so the car has volume in the tilted view
+	ci.draw_set_transform(pos + Vector2(0, 2.8), angle, Vector2.ONE)
+	Icons.rrp(ci, Rect2(-11.0, -6.0, 22, 12), (col.darkened(0.7) if not crashed else Color(0.1, 0.08, 0.08)), 3.2)
 	ci.draw_set_transform(pos, angle, Vector2.ONE)
 	var body := col.darkened(0.45) if crashed else col
 	var dark := body.darkened(0.3)
@@ -153,14 +156,31 @@ static func _chimney(ci: CanvasItem, p: Vector2, snow: bool) -> void:
 		ci.draw_rect(Rect2(p + Vector2(-0.5, -0.8), Vector2(6, 2.2)), Color(0.96, 0.98, 1.0))
 
 
+static func _window(ci: CanvasItem, r: Rect2, shutters: bool = false, wall: Color = Color.WHITE) -> void:
+	ci.draw_rect(Rect2(r.position - Vector2(1, 1), r.size + Vector2(2, 2)), wall.darkened(0.25))
+	ci.draw_rect(r, Color(0.32, 0.48, 0.62))
+	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * 0.45)), Color(0.62, 0.8, 0.92))
+	ci.draw_line(Vector2(r.position.x + r.size.x * 0.5, r.position.y), Vector2(r.position.x + r.size.x * 0.5, r.end.y), wall.lightened(0.2), 0.8)
+	ci.draw_rect(Rect2(r.position.x - 1.5, r.end.y, r.size.x + 3, 1.4), wall.lightened(0.3))
+	if shutters:
+		ci.draw_rect(Rect2(r.position.x - 2.6, r.position.y, 2.0, r.size.y), Color(0.25, 0.4, 0.3))
+		ci.draw_rect(Rect2(r.end.x + 0.6, r.position.y, 2.0, r.size.y), Color(0.25, 0.4, 0.3))
+
+
+static func _door(ci: CanvasItem, r: Rect2, col: Color) -> void:
+	ci.draw_rect(Rect2(r.position - Vector2(1, 1), r.size + Vector2(2, 1)), col.darkened(0.45))
+	ci.draw_rect(r, col)
+	ci.draw_rect(Rect2(r.position.x + 0.8, r.position.y + 0.8, r.size.x - 1.6, 2.6), col.lightened(0.25))
+	ci.draw_circle(Vector2(r.end.x - 1.3, r.position.y + r.size.y * 0.55), 0.7, Color(0.95, 0.85, 0.4))
+
+
+## House seen from a tilted camera: lawn on the ground, a front wall with door and windows, a pitched roof above.
 static func house(ci: CanvasItem, x0: float, y0: float, cell: float, seed_i: int, lit: bool = false, theme: String = "meadow") -> void:
 	var si: int = seed_i % 5
 	var plot := Rect2(x0 + 1.5, y0 + 1.5, cell - 3.0, cell - 3.0)
-	# garden plot: lawn / yard, fence, hedges
 	match theme:
 		"desert":
 			Icons.rr(ci, plot, Color(0.86, 0.74, 0.5, 0.75), 6)
-			Icons.rr(ci, plot.grow(-1.5), Color(0.9, 0.8, 0.56, 0.5), 5)
 		"snow":
 			Icons.rr(ci, plot, Color(0.93, 0.96, 1.0, 0.85), 6)
 		"oldtown":
@@ -172,133 +192,194 @@ static func house(ci: CanvasItem, x0: float, y0: float, cell: float, seed_i: int
 			Icons.rr(ci, plot, Color(0.55, 0.46, 0.2, 0.7), 6)
 		_:
 			Icons.rr(ci, plot, Color(0.3, 0.55, 0.24, 0.55), 6)
-	if theme == "meadow" or theme == "autumn":
-		ci.draw_rect(plot, Color(1, 1, 1, 0.5), false, 1.0)   # picket fence
-	var r := Rect2(x0 + 5, y0 + 5, cell - 10, cell - 10)
-	# long soft shadow to the lower right
-	shadow_rect(ci, r, Vector2(4.5, 5.5), 0.3, 4.0)
+	# footprint: wall base x0+5..x0+33, front edge at y0+32
+	var wx: float = x0 + 3.5
+	var ww: float = cell - 7.0
+	var fy: float = y0 + cell - 5.0
+	var wh: float = 16.0
+	var snow: bool = theme == "snow"
+	# cast shadow on the ground (to the lower right)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(wx + 2, fy), Vector2(wx + ww + 1, fy), Vector2(wx + ww + 8, fy + 4), Vector2(wx + 9, fy + 4)]), Color(0, 0, 0, 0.3))
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(wx + ww, fy - wh), Vector2(wx + ww + 7, fy - wh + 6), Vector2(wx + ww + 8, fy + 4), Vector2(wx + ww, fy)]), Color(0, 0, 0, 0.22))
+	var wall: Color = WALL_COLS[si]
 	match theme:
 		"desert":
-			var wall: Color = ADOBE[si]
-			Icons.rr(ci, r, wall.darkened(0.25), 3)
-			Icons.rr(ci, r.grow(-1.3), wall, 2)
-			ci.draw_rect(r.grow(-4.0), wall.darkened(0.06))
-			ci.draw_rect(r.grow(-4.0), wall.darkened(0.3), false, 1.0)
-			if si % 2 == 0:
-				ci.draw_circle(r.get_center() + Vector2(3, -3), 5.0, Color(0.7, 0.75, 0.78))
-				ci.draw_circle(r.get_center() + Vector2(3, -3), 3.6, Color(0.82, 0.86, 0.88))
-			else:
-				ci.draw_rect(Rect2(r.position + Vector2(5, 5), Vector2(7, 5)), Color(0.72, 0.74, 0.76))
-				ci.draw_rect(Rect2(r.position + Vector2(6, 6), Vector2(5, 3)), Color(0.55, 0.57, 0.6))
-			# striped awning
-			for k in 4:
-				ci.draw_rect(Rect2(r.position.x + 3 + k * 5, r.end.y - 6, 3, 4), Color(0.2, 0.55, 0.7) if k % 2 == 0 else Color(0.95, 0.95, 0.92))
-			ci.draw_circle(Vector2(r.end.x - 3, r.end.y - 3), 3.0, Color(0.3, 0.5, 0.26))
+			wall = ADOBE[si]
+			wh = 17.0
 		"oldtown":
-			var wall2: Color = Color(0.7, 0.55, 0.45) if si % 2 == 0 else Color(0.78, 0.74, 0.66)
-			Icons.rr(ci, r, wall2.darkened(0.3), 2)
-			var rc: Color = TILE_ROOFS[si]
-			var ro := r.grow(-1.5)
-			ci.draw_rect(ro, rc)
-			ci.draw_rect(Rect2(ro.position.x, ro.position.y, ro.size.x, ro.size.y * 0.5), rc.lightened(0.1))
-			ci.draw_rect(Rect2(ro.position.x, ro.position.y + ro.size.y * 0.5, ro.size.x, ro.size.y * 0.5), rc.darkened(0.16))
-			for k in 6:
-				var yy: float = ro.position.y + 2.0 + float(k) * 4.0
-				var off: float = 0.0 if k % 2 == 0 else 2.0
-				var xx: float = ro.position.x + off
-				while xx < ro.end.x:
-					ci.draw_arc(Vector2(xx + 2.0, yy), 2.0, 0.0, PI, 5, rc.darkened(0.28), 0.8)
-					xx += 4.0
-			ci.draw_line(Vector2(ro.position.x, ro.position.y + ro.size.y * 0.5), Vector2(ro.end.x, ro.position.y + ro.size.y * 0.5), rc.lightened(0.5), 1.6)
-			_chimney(ci, Vector2(ro.end.x - 8, ro.position.y + 2), false)
-			ci.draw_rect(Rect2(ro.position.x + 2, ro.end.y - 4, 5, 2.4), Color(0.2, 0.25, 0.3))
-		_:
-			var snow: bool = theme == "snow"
-			var rc2: Color = CABIN_ROOFS[si] if theme == "autumn" else HOUSE_ROOFS[si]
-			Icons.rr(ci, r, rc2.darkened(0.55), 4)
-			var ro2 := r.grow(-1.3)
-			Icons.rr(ci, Rect2(ro2.position.x, ro2.position.y, ro2.size.x, ro2.size.y * 0.5 + 1), rc2.lightened(0.1), 3)
-			Icons.rr(ci, Rect2(ro2.position.x, ro2.position.y + ro2.size.y * 0.5, ro2.size.x, ro2.size.y * 0.5), rc2.darkened(0.2), 3)
-			_shingles(ci, Rect2(ro2.position.x, ro2.position.y, ro2.size.x, ro2.size.y * 0.5), rc2.lightened(0.1), 3)
-			_shingles(ci, Rect2(ro2.position.x, ro2.position.y + ro2.size.y * 0.5, ro2.size.x, ro2.size.y * 0.5), rc2.darkened(0.2), 3)
-			ci.draw_line(Vector2(ro2.position.x + 1, ro2.position.y + ro2.size.y * 0.5), Vector2(ro2.end.x - 1, ro2.position.y + ro2.size.y * 0.5), rc2.lightened(0.55), 1.8)
-			# dormer window
-			if si % 2 == 1:
-				ci.draw_rect(Rect2(ro2.position.x + 3, ro2.position.y + ro2.size.y * 0.5 - 6, 7, 6), Color(0.94, 0.9, 0.8))
-				ci.draw_rect(Rect2(ro2.position.x + 4.5, ro2.position.y + ro2.size.y * 0.5 - 4.5, 4, 3), Color(0.35, 0.5, 0.65))
-			_chimney(ci, Vector2(ro2.end.x - 8, ro2.position.y + 2), snow)
-			if snow:
-				# thick snow on the roof, thin dark edge peeking out
-				Icons.rr(ci, ro2.grow(-1.6), Color(0.97, 0.98, 1.0, 0.95), 3)
-				ci.draw_rect(Rect2(ro2.position.x + 2, ro2.position.y + ro2.size.y * 0.55, ro2.size.x - 4, ro2.size.y * 0.4), Color(0.84, 0.9, 0.97, 0.9))
-				ci.draw_line(Vector2(ro2.position.x + 2, ro2.position.y + ro2.size.y * 0.5), Vector2(ro2.end.x - 2, ro2.position.y + ro2.size.y * 0.5), Color(0.7, 0.8, 0.92), 1.0)
-	# garden bits: bushes at the corners, a flower bed
-	var bush := Color(0.2, 0.45, 0.2) if theme != "snow" else Color(0.85, 0.9, 0.95)
-	if theme == "desert":
-		bush = Color(0.4, 0.5, 0.22)
+			wall = Color(0.7, 0.55, 0.45) if si % 2 == 0 else Color(0.82, 0.77, 0.68)
+			wh = 18.0
+		"autumn":
+			wall = Color(0.62, 0.42, 0.26).lerp(CABIN_ROOFS[si], 0.3)
+	var wy: float = fy - wh
+	# front wall
+	ci.draw_rect(Rect2(wx, wy, ww, wh), wall)
+	ci.draw_rect(Rect2(wx, wy, ww, wh * 0.4), wall.lightened(0.05))
+	ci.draw_rect(Rect2(wx, fy - 2.5, ww, 2.5), wall.darkened(0.3))      # plinth
+	ci.draw_line(Vector2(wx, fy), Vector2(wx + ww, fy), Color(0, 0, 0, 0.45), 1.0)
 	if theme == "autumn":
+		for k in 5:
+			ci.draw_line(Vector2(wx, wy + 2.5 + float(k) * 2.6), Vector2(wx + ww, wy + 2.5 + float(k) * 2.6), wall.darkened(0.25), 0.9)
+	elif theme == "oldtown":
+		for k in 3:
+			ci.draw_line(Vector2(wx, wy + 4.0 + float(k) * 4.0), Vector2(wx + ww, wy + 4.0 + float(k) * 4.0), wall.darkened(0.12), 0.7)
+	# door + windows (the windows are at the same spots the night glow uses)
+	var shut: bool = theme == "oldtown" or (theme == "meadow" and si % 2 == 0)
+	var dcol: Color = [Color(0.55, 0.3, 0.2), Color(0.25, 0.4, 0.55), Color(0.35, 0.5, 0.3), Color(0.6, 0.45, 0.2), Color(0.5, 0.25, 0.4)][si]
+	_window(ci, Rect2(x0 + 8, fy - 12.0, 7, 6), shut, wall)
+	_window(ci, Rect2(x0 + 23, fy - 12.0, 7, 6), shut, wall)
+	_door(ci, Rect2(x0 + 16.0, fy - 9.5, 6, 9.5), dcol)
+	# roof
+	var rc: Color = HOUSE_ROOFS[si]
+	match theme:
+		"autumn":
+			rc = CABIN_ROOFS[si]
+		"oldtown":
+			rc = TILE_ROOFS[si]
+	if theme == "desert":
+		# flat roof with a parapet, a water tank and a striped awning over the door
+		var top := Rect2(wx - 1.5, wy - 8.0, ww + 3.0, 8.0)
+		ci.draw_rect(Rect2(top.position + Vector2(0, 8.0), Vector2(top.size.x, 1.8)), wall.darkened(0.4))
+		ci.draw_rect(top, wall.lightened(0.12))
+		ci.draw_rect(top.grow(-1.8), wall.darkened(0.04))
+		ci.draw_rect(Rect2(top.position, Vector2(top.size.x, 1.5)), wall.lightened(0.3))
+		if si % 2 == 0:
+			ci.draw_rect(Rect2(top.end.x - 11, top.position.y - 3, 7, 7), Color(0.72, 0.76, 0.8))
+			ci.draw_rect(Rect2(top.end.x - 11, top.position.y - 3, 7, 2), Color(0.9, 0.93, 0.96))
+		else:
+			Icons.rr(ci, Rect2(top.position.x + 5, top.position.y + 1.5, 9, 5), Color(0.2, 0.3, 0.55), 1)
+			ci.draw_line(Vector2(top.position.x + 5, top.position.y + 4), Vector2(top.position.x + 14, top.position.y + 4), Color(0.5, 0.6, 0.85), 0.8)
+		for k in 4:
+			ci.draw_rect(Rect2(x0 + 15 + k * 2.0, fy - 10.0, 2.0, 2.2), Color(0.2, 0.55, 0.7) if k % 2 == 0 else Color(0.96, 0.95, 0.9))
+	else:
+		var ov := 2.5
+		var ey: float = wy + 1.5                      # front eave line
+		var ridge: float = ey - 12.0
+		var back: float = ridge - 7.0
+		var rx0: float = wx - ov
+		var rx1: float = wx + ww + ov
+		# back slope (tilted away, seen from above): lighter
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(rx0 + 2, back), Vector2(rx1 - 2, back), Vector2(rx1, ridge), Vector2(rx0, ridge)]), rc.lightened(0.14))
+		# front slope: facing us, the main colour
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(rx0, ridge), Vector2(rx1, ridge), Vector2(rx1 + 1.0, ey + 1.5), Vector2(rx0 - 1.0, ey + 1.5)]), rc)
+		# roofing texture
+		if theme == "oldtown":
+			for k in 3:
+				var ty: float = ridge + 2.5 + float(k) * 3.6
+				var xx: float = rx0 + (0.0 if k % 2 == 0 else 2.0)
+				while xx < rx1 - 2:
+					ci.draw_arc(Vector2(xx + 2.0, ty), 2.0, 0.0, PI, 5, rc.darkened(0.3), 0.8)
+					xx += 4.0
+		else:
+			for k in 4:
+				var ty2: float = ridge + 2.2 + float(k) * 2.7
+				ci.draw_line(Vector2(rx0 + 1, ty2), Vector2(rx1 - 1, ty2), rc.darkened(0.2), 0.9)
+			var tx: float = rx0 + 3.0
+			var kk := 0
+			while tx < rx1 - 1.0:
+				ci.draw_line(Vector2(tx, ridge + 1), Vector2(tx, ey + 1), rc.darkened(0.1), 0.6)
+				tx += 5.0 + float(kk % 2)
+				kk += 1
+		ci.draw_line(Vector2(rx0 + 1, ridge), Vector2(rx1 - 1, ridge), rc.lightened(0.5), 1.6)         # ridge cap
+		ci.draw_line(Vector2(rx0 - 1.0, ey + 1.5), Vector2(rx1 + 1.0, ey + 1.5), rc.darkened(0.45), 1.6)  # eave edge
+		ci.draw_rect(Rect2(rx0, ey + 2.2, rx1 - rx0, 2.0), Color(0, 0, 0, 0.25))                         # shadow of the eave on the wall
+		# chimney on the back slope
+		ci.draw_rect(Rect2(rx1 - 12, back - 3.0, 5, 10), Color(0.5, 0.28, 0.24))
+		ci.draw_rect(Rect2(rx1 - 12, back - 3.0, 5, 2.4), Color(0.7, 0.45, 0.4))
+		ci.draw_rect(Rect2(rx1 - 12 + 4.0, back - 1.0, 1.0, 8.0), Color(0, 0, 0, 0.2))
+		# dormer window on the front slope
+		if si % 2 == 1 and theme != "oldtown":
+			ci.draw_rect(Rect2(x0 + 14.5, ridge + 3.0, 9, 6.5), Color(0.95, 0.92, 0.84))
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(x0 + 13.5, ridge + 3.2), Vector2(x0 + 19.0, ridge - 1.8), Vector2(x0 + 24.5, ridge + 3.2)]), rc.darkened(0.15))
+			ci.draw_rect(Rect2(x0 + 16.5, ridge + 4.8, 5, 3.4), Color(0.32, 0.48, 0.62))
+		if snow:
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(rx0 + 2, back), Vector2(rx1 - 2, back), Vector2(rx1, ridge), Vector2(rx0, ridge)]), Color(0.97, 0.98, 1.0, 0.96))
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(rx0 + 0.5, ridge), Vector2(rx1 - 0.5, ridge), Vector2(rx1 + 0.5, ey - 1.0), Vector2(rx0 - 0.5, ey - 1.0)]), Color(0.93, 0.96, 1.0, 0.95))
+			ci.draw_line(Vector2(rx0, ey - 1.0), Vector2(rx1, ey - 1.0), Color(0.72, 0.82, 0.94), 1.2)
+			ci.draw_rect(Rect2(rx1 - 12.5, back - 4.0, 6, 2.4), Color(0.97, 0.98, 1.0))
+	# garden bits in front: bushes and flowers
+	var bush := Color(0.2, 0.45, 0.2)
+	if theme == "snow":
+		bush = Color(0.85, 0.9, 0.95)
+	elif theme == "desert":
+		bush = Color(0.4, 0.5, 0.22)
+	elif theme == "autumn":
 		bush = Color(0.7, 0.4, 0.12)
-	ci.draw_circle(Vector2(x0 + 4.2, y0 + cell - 4.5), 3.0, bush.darkened(0.2))
-	ci.draw_circle(Vector2(x0 + 4.0, y0 + cell - 5.0), 2.5, bush)
-	ci.draw_circle(Vector2(x0 + cell - 4.2, y0 + 4.5), 2.8, bush.darkened(0.2))
-	ci.draw_circle(Vector2(x0 + cell - 4.4, y0 + 4.2), 2.3, bush.lightened(0.1))
+	for bp in [Vector2(x0 + 6.5, fy + 0.5), Vector2(x0 + cell - 6.5, fy + 0.5)]:
+		ci.draw_circle(bp + Vector2(0, 0.8), 3.2, bush.darkened(0.3))
+		ci.draw_circle(bp, 2.8, bush)
+		ci.draw_circle(bp + Vector2(-0.8, -0.9), 1.2, bush.lightened(0.25))
 	if theme == "meadow":
 		var fc: Color = [Color(1, 0.4, 0.5), Color(1, 0.85, 0.3), Color(0.8, 0.5, 1.0), Color(1, 1, 1), Color(1, 0.55, 0.2)][si]
-		ci.draw_circle(Vector2(x0 + 5, y0 + 5), 1.1, fc)
-		ci.draw_circle(Vector2(x0 + 7, y0 + 4), 1.1, fc)
+		for k in 4:
+			ci.draw_circle(Vector2(x0 + 12.0 + float(k) * 4.5, fy + 2.6), 1.0, fc)
 	if lit:
-		ci.draw_rect(Rect2(r.position.x + 3, r.end.y - 5, 5, 3), Color(1.0, 0.85, 0.4))
+		ci.draw_rect(Rect2(x0 + 8, y0 + 21, 7, 6), Color(1.0, 0.85, 0.4))
+		ci.draw_rect(Rect2(x0 + 23, y0 + 21, 7, 6), Color(1.0, 0.85, 0.4))
 
 
-## Garage body: shadow, asphalt forecourt with painted lines, roof / sign band showing the service icon + letter.
+## Garage seen from a tilted camera: a roofed building whose front fascia carries the sign, and an asphalt forecourt in front of it.
 static func garage(ci: CanvasItem, x0: float, y0: float, w: float, tcol: Color, type: int, font: Font, theme: String = "meadow") -> void:
 	var slab := Rect2(x0 + 1, y0 + 1, w - 4, w - 4)
 	shadow_rect(ci, slab, Vector2(5, 6), 0.34, 8.0)
-	Icons.rr(ci, slab, Color(0.62, 0.63, 0.66), 8)                 # concrete kerb
+	Icons.rr(ci, slab, Color(0.64, 0.65, 0.68), 8)                 # kerb
 	Icons.rr(ci, slab.grow(-2.0), Color(0.19, 0.2, 0.25), 7)       # asphalt
-	# asphalt grain and painted lane marks on the forecourt
-	for k in 14:
+	for k in 16:
 		var gx: float = slab.position.x + 5.0 + hash2(int(x0), int(y0), 200 + k) * (slab.size.x - 10.0)
-		var gy: float = slab.position.y + 36.0 + hash2(int(x0), int(y0), 230 + k) * (slab.size.y - 42.0)
+		var gy: float = slab.position.y + 40.0 + hash2(int(x0), int(y0), 230 + k) * (slab.size.y - 46.0)
 		ci.draw_rect(Rect2(gx, gy, 2, 2), Color(1, 1, 1, 0.05))
 	ci.draw_line(Vector2(slab.position.x + 5, slab.end.y - 5), Vector2(slab.end.x - 5, slab.end.y - 5), Color(1.0, 0.86, 0.3, 0.55), 1.2)
-	# roof / sign band
-	var band := Rect2(x0 + 5, y0 + 5, w - 12, 28)
-	Icons.rr(ci, Rect2(band.position.x + 1, band.position.y + 5, band.size.x, band.size.y), Color(0, 0, 0, 0.35), 6)   # drop shadow onto forecourt
-	Icons.rr(ci, Rect2(band.position.x, band.position.y + 2, band.size.x, band.size.y), tcol.darkened(0.45), 6)
-	Icons.rr(ci, band, tcol, 6)
-	# corrugated roof ribs + highlight edge
-	for k in 8:
-		var rx: float = band.position.x + 4.0 + float(k) * (band.size.x - 8.0) / 7.0
-		ci.draw_line(Vector2(rx, band.position.y + 11), Vector2(rx, band.end.y - 3), Color(0, 0, 0, 0.12), 1.0)
-		ci.draw_line(Vector2(rx + 1.0, band.position.y + 11), Vector2(rx + 1.0, band.end.y - 3), Color(1, 1, 1, 0.1), 1.0)
-	Icons.rr(ci, Rect2(band.position.x + 2, band.position.y + 2, band.size.x - 4, 8), Color(1, 1, 1, 0.26), 4)
-	ci.draw_line(Vector2(band.position.x + 5, band.end.y - 1), Vector2(band.end.x - 5, band.end.y - 1), tcol.darkened(0.55), 1.0)
-	# rooftop details by service
+	# building: roof top face (seen from above) + front fascia with the sign
+	var bx: float = x0 + 4.0
+	var bw: float = w - 10.0
+	var roof := Rect2(bx - 1.0, y0 + 2.0, bw + 2.0, 13.0)
+	var fas := Rect2(bx, y0 + 15.0, bw, 21.0)
+	# shadow of the building falling on the forecourt
+	ci.draw_rect(Rect2(bx + 2, fas.end.y, bw, 5.0), Color(0, 0, 0, 0.42))
+	ci.draw_rect(Rect2(bx + 2, fas.end.y + 5.0, bw, 3.0), Color(0, 0, 0, 0.2))
+	# pillars
+	for px in [bx + 1.5, bx + bw - 5.5]:
+		ci.draw_rect(Rect2(px, fas.end.y - 1.0, 4, 8), Color(0.62, 0.64, 0.68))
+		ci.draw_rect(Rect2(px + 2.8, fas.end.y - 1.0, 1.2, 8), Color(0.4, 0.42, 0.46))
+	# roof top face: corrugated metal
+	Icons.rr(ci, roof, tcol.lightened(0.18), 3)
+	Icons.rr(ci, Rect2(roof.position.x + 1.5, roof.position.y + 1.5, roof.size.x - 3, roof.size.y - 3), tcol.lightened(0.05), 2)
+	var nrib: int = int(roof.size.x / 5.0)
+	for k in nrib:
+		var rx: float = roof.position.x + 3.0 + float(k) * (roof.size.x - 6.0) / float(nrib - 1)
+		ci.draw_line(Vector2(rx, roof.position.y + 2.5), Vector2(rx, roof.end.y - 1.5), Color(0, 0, 0, 0.14), 1.0)
+		ci.draw_line(Vector2(rx + 1.0, roof.position.y + 2.5), Vector2(rx + 1.0, roof.end.y - 1.5), Color(1, 1, 1, 0.16), 1.0)
 	match type:
 		D.T_CHARGE:
-			for k in 3:
-				ci.draw_rect(Rect2(band.end.x - 26 + k * 8, band.position.y + 12, 7, 10), Color(0.14, 0.24, 0.45))
-				ci.draw_line(Vector2(band.end.x - 22.5 + k * 8, band.position.y + 12), Vector2(band.end.x - 22.5 + k * 8, band.position.y + 22), Color(0.4, 0.6, 0.9, 0.7), 0.8)
+			for k in 4:
+				ci.draw_rect(Rect2(roof.end.x - 34 + k * 8, roof.position.y + 3, 7, 7), Color(0.12, 0.22, 0.45))
+				ci.draw_line(Vector2(roof.end.x - 30.5 + k * 8, roof.position.y + 3), Vector2(roof.end.x - 30.5 + k * 8, roof.position.y + 10), Color(0.45, 0.65, 0.95, 0.8), 0.8)
 		D.T_WASH:
-			for k in 3:
-				ci.draw_circle(Vector2(band.end.x - 22 + k * 8, band.position.y + 18 + (k % 2) * 3), 2.6, Color(1, 1, 1, 0.55))
+			for k in 4:
+				ci.draw_circle(Vector2(roof.end.x - 30 + k * 8, roof.position.y + 6 + (k % 2) * 2.5), 2.4, Color(1, 1, 1, 0.6))
 		D.T_FUEL:
-			ci.draw_rect(Rect2(band.end.x - 22, band.position.y + 13, 14, 7), Color(0.78, 0.8, 0.84))
-			ci.draw_rect(Rect2(band.end.x - 22, band.position.y + 13, 14, 2), Color(1, 1, 1, 0.4))
+			ci.draw_rect(Rect2(roof.end.x - 26, roof.position.y + 3.5, 18, 6), Color(0.78, 0.8, 0.84))
+			ci.draw_rect(Rect2(roof.end.x - 26, roof.position.y + 3.5, 18, 1.8), Color(1, 1, 1, 0.5))
 		_:
-			ci.draw_circle(Vector2(band.end.x - 12, band.position.y + 17), 3.4, Color(0.72, 0.74, 0.78))
-			ci.draw_circle(Vector2(band.end.x - 12, band.position.y + 17), 1.8, Color(0.35, 0.37, 0.42))
+			ci.draw_circle(Vector2(roof.end.x - 14, roof.position.y + 6.5), 3.4, Color(0.72, 0.74, 0.78))
+			ci.draw_circle(Vector2(roof.end.x - 14, roof.position.y + 6.5), 1.8, Color(0.35, 0.37, 0.42))
+	if theme == "snow":
+		Icons.rr(ci, Rect2(roof.position.x, roof.position.y, roof.size.x, roof.size.y - 2), Color(0.97, 0.98, 1.0, 0.93), 3)
+		ci.draw_line(Vector2(roof.position.x + 2, roof.end.y - 1), Vector2(roof.end.x - 2, roof.end.y - 1), Color(0.75, 0.84, 0.95), 1.4)
+	# front fascia: sign
+	ci.draw_rect(Rect2(fas.position.x, fas.position.y + 2, fas.size.x, fas.size.y), tcol.darkened(0.45))
+	Icons.rr(ci, fas, tcol, 2)
+	ci.draw_rect(Rect2(fas.position.x, fas.position.y, fas.size.x, 2.4), tcol.lightened(0.45))          # roof edge
+	ci.draw_rect(Rect2(fas.position.x, fas.position.y + 2.4, fas.size.x, 4.0), tcol.lightened(0.15))
+	ci.draw_rect(Rect2(fas.position.x, fas.end.y - 2.2, fas.size.x, 2.2), tcol.darkened(0.35))           # lower trim
 	var dark := Color(0.1, 0.12, 0.18)
 	var ink := dark if (type == D.T_ER or type == D.T_WASH) else Color.WHITE
-	Icons.draw(ci, "t%d" % type, Vector2(band.position.x + 17, band.position.y + 14), 11.0, Color(0.9, 0.12, 0.12) if type == D.T_ER else ink)
-	ci.draw_string(font, Vector2(band.position.x + 30, band.position.y + 23), Tr.t("short.%d" % type), HORIZONTAL_ALIGNMENT_CENTER, band.size.x - 34, 22, ink)
-	if theme == "snow":
-		Icons.rr(ci, Rect2(band.position.x + 1, band.position.y - 1, band.size.x - 2, 7), Color(0.97, 0.98, 1.0, 0.95), 4)
-	# traffic cones at the forecourt corners
+	Icons.draw(ci, "t%d" % type, Vector2(fas.position.x + 14, fas.position.y + 11.5), 9.0, Color(0.9, 0.12, 0.12) if type == D.T_ER else ink)
+	ci.draw_string(font, Vector2(fas.position.x + 26, fas.position.y + 18.5), Tr.t("short.%d" % type), HORIZONTAL_ALIGNMENT_CENTER, fas.size.x - 30, 18, ink)
 	for cp in [Vector2(slab.position.x + 5, slab.end.y - 7), Vector2(slab.end.x - 5, slab.end.y - 7)]:
-		ci.draw_circle(cp, 2.4, Color(1.0, 0.5, 0.1))
-		ci.draw_circle(cp, 1.1, Color(1, 1, 1, 0.9))
+		ci.draw_circle(cp + Vector2(0, 1), 2.6, Color(0, 0, 0, 0.3))
+		ci.draw_colored_polygon(PackedVector2Array([cp + Vector2(0, -4.5), cp + Vector2(-2.6, 1.5), cp + Vector2(2.6, 1.5)]), Color(1.0, 0.5, 0.1))
+		ci.draw_line(cp + Vector2(-1.4, -1), cp + Vector2(1.4, -1), Color(1, 1, 1, 0.9), 1.0)
 
 
 # ------------------------------------------------------------------ trees
@@ -339,110 +420,158 @@ static func _star_fill(ci: CanvasItem, c: Vector2, r: float, n: int, inner: floa
 		ci.draw_colored_polygon(PackedVector2Array([c, c + Vector2(cos(a0), sin(a0)) * r0, c + Vector2(cos(a1), sin(a1)) * r1]), col)
 
 
-static func tree(ci: CanvasItem, c: Vector2, r: float, seed_f: float, theme: String = "meadow", kind: String = "") -> void:
+static func _trunk(ci: CanvasItem, base: Vector2, h: float, w: float, col: Color) -> void:
+	ci.draw_colored_polygon(PackedVector2Array([base + Vector2(-w * 0.75, 0), base + Vector2(-w * 0.5, -h), base + Vector2(w * 0.5, -h), base + Vector2(w * 0.75, 0)]), col.darkened(0.15))
+	ci.draw_colored_polygon(PackedVector2Array([base + Vector2(-w * 0.75, 0), base + Vector2(-w * 0.5, -h), base + Vector2(-w * 0.05, -h), base + Vector2(-w * 0.05, 0)]), col.lightened(0.1))
+	ci.draw_line(base + Vector2(w * 0.2, -1), base + Vector2(w * 0.15, -h * 0.8), col.darkened(0.4), 0.8)
+
+
+## A plant seen from the tilted camera. `base` is where it touches the ground; trunk and crown rise above it.
+static func tree(ci: CanvasItem, base: Vector2, r: float, seed_f: float, theme: String = "meadow", kind: String = "") -> void:
 	if kind == "":
 		kind = tree_kind(theme, seed_f)
 	var sd: int = int(seed_f * 9973.0) + 11
-	# shadows: wide soft one and a tighter dark one
-	ci.draw_set_transform(c + Vector2(r * 0.55, r * 0.62), 0.0, Vector2(1.15, 0.72))
-	ci.draw_circle(Vector2.ZERO, r * 1.12, Color(0, 0, 0, 0.12))
-	ci.draw_circle(Vector2.ZERO, r * 0.9, Color(0, 0, 0, 0.2))
+	var bark := Color(0.38, 0.26, 0.16)
+	var shw := 1.0
+	if kind == "bush" or kind == "shrub":
+		shw = 0.6
+	# ground shadow: wide soft ellipse thrown to the lower right
+	ci.draw_set_transform(base + Vector2(r * 0.5, r * 0.05), 0.0, Vector2(1.25, 0.5))
+	ci.draw_circle(Vector2.ZERO, r * 1.05 * shw, Color(0, 0, 0, 0.14))
+	ci.draw_circle(Vector2.ZERO, r * 0.8 * shw, Color(0, 0, 0, 0.2))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	match kind:
 		"conifer":
-			var gc := Color(0.1 + seed_f * 0.04, 0.3 + seed_f * 0.1, 0.18 + seed_f * 0.05)
+			var gc := Color(0.1 + seed_f * 0.04, 0.32 + seed_f * 0.1, 0.18 + seed_f * 0.05)
 			var snowy: bool = theme == "snow"
 			if theme == "autumn":
 				gc = Color(0.15, 0.34, 0.16)
-			var rot: float = seed_f * 3.0
-			for layer in 4:
-				var rl: float = r * (1.0 - 0.2 * float(layer))
-				var lc := gc.lightened(0.07 * float(layer))
-				_star_fill(ci, c, rl, 9, 0.5, rot + float(layer) * 0.35, lc.darkened(0.28))
-				_star_fill(ci, c + Vector2(-rl * 0.05, -rl * 0.06), rl * 0.92, 9, 0.52, rot + float(layer) * 0.35, lc)
+			var th: float = r * 0.45
+			_trunk(ci, base, th + 2.0, r * 0.3, bark)
+			var tiers := 4
+			var tier_h: float = r * 0.95
+			for layer in tiers:
+				var f: float = float(layer) / float(tiers - 1)
+				var ty: float = base.y - th - float(layer) * r * 0.62       # bottom of this tier
+				var hw: float = r * (0.98 - 0.58 * f)                       # half width
+				var apex := Vector2(base.x, ty - tier_h)
+				var lc := gc.lightened(0.05 * float(layer))
+				ci.draw_colored_polygon(PackedVector2Array([apex, Vector2(base.x - hw, ty), Vector2(base.x + hw, ty)]), lc.darkened(0.2))
+				ci.draw_colored_polygon(PackedVector2Array([apex, Vector2(base.x - hw, ty), Vector2(base.x + hw * 0.05, ty)]), lc.lightened(0.08))
+				# a skirt of drooping branches along the tier's lower edge
+				for k in 5:
+					var sx: float = base.x - hw + hw * 2.0 * (float(k) + 0.5) / 5.0
+					ci.draw_circle(Vector2(sx, ty), hw * 0.2, lc.darkened(0.25 if k % 2 == 0 else 0.12))
 				if snowy:
-					_star_fill(ci, c + Vector2(-rl * 0.14, -rl * 0.16), rl * 0.7, 9, 0.5, rot + float(layer) * 0.35, Color(0.95, 0.97, 1.0, 0.82))
-			ci.draw_circle(c + Vector2(-r * 0.04, -r * 0.05), r * 0.1, Color(0.45, 0.3, 0.18) if not snowy else Color(1, 1, 1))
+					ci.draw_colored_polygon(PackedVector2Array([apex, Vector2(base.x - hw * 0.62, ty - tier_h * 0.38), Vector2(base.x - hw * 0.25, ty - tier_h * 0.22), Vector2(base.x, ty - tier_h * 0.4), Vector2(base.x + hw * 0.3, ty - tier_h * 0.22), Vector2(base.x + hw * 0.62, ty - tier_h * 0.38)]), Color(0.96, 0.98, 1.0, 0.92))
 		"palm":
 			var pc := Color(0.2 + seed_f * 0.08, 0.5 + seed_f * 0.1, 0.2)
-			var rot2: float = seed_f * 2.0
-			ci.draw_set_transform(c + Vector2(3, 4), 0.0, Vector2.ONE)
+			var th2: float = r * 1.7
+			var lean: float = (seed_f - 0.5) * r * 0.9
+			var top := base + Vector2(lean, -th2)
+			# curved, ringed trunk
+			var prev := base
+			for k in 7:
+				var t: float = float(k + 1) / 7.0
+				var pt := base.lerp(top, t) + Vector2(sin(t * PI) * -lean * 0.3, 0)
+				ci.draw_line(prev, pt, Color(0.5, 0.36, 0.22) if k % 2 == 0 else Color(0.42, 0.3, 0.18), r * (0.3 - 0.1 * t))
+				prev = pt
+			# fronds arching out and down
 			for k in 9:
-				var a0: float = rot2 + TAU * float(k) / 9.0
-				ci.draw_line(Vector2.ZERO, Vector2(cos(a0), sin(a0)) * r * 1.05, Color(0, 0, 0, 0.16), r * 0.34)
-			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			for k in 9:
-				var a: float = rot2 + TAU * float(k) / 9.0
-				var dir := Vector2(cos(a), sin(a))
-				var perp := Vector2(-dir.y, dir.x)
-				var tip: Vector2 = c + dir * r * 1.05
-				var mid: Vector2 = c + dir * r * 0.55
-				ci.draw_colored_polygon(PackedVector2Array([c, mid + perp * r * 0.3, tip, mid - perp * r * 0.3]), pc.darkened(0.12 + 0.06 * float(k % 2)))
-				ci.draw_colored_polygon(PackedVector2Array([c, mid + perp * r * 0.12, tip, mid - perp * r * 0.2]), pc.lightened(0.08 * float(k % 3)))
-				ci.draw_line(c, tip, pc.darkened(0.45), 1.0)
-			ci.draw_circle(c, r * 0.2, Color(0.36, 0.24, 0.12))
-			ci.draw_circle(c + Vector2(-1, -1), r * 0.12, Color(0.55, 0.38, 0.2))
+				var a: float = TAU * float(k) / 9.0 + seed_f * 2.0
+				var dir := Vector2(cos(a), sin(a) * 0.55)
+				var tip: Vector2 = top + dir * r * 1.25 + Vector2(0, r * 0.35 * (1.0 if sin(a) > -0.2 else 0.0))
+				var mid: Vector2 = top + dir * r * 0.7 + Vector2(0, -r * 0.4)
+				var fc: Color = pc.darkened(0.2) if sin(a) < 0 else pc.lightened(0.05 + 0.04 * float(k % 3))
+				ci.draw_polyline(PackedVector2Array([top, mid, tip]), fc, r * 0.28)
+				ci.draw_polyline(PackedVector2Array([top, mid, tip]), fc.lightened(0.18), r * 0.09)
+			ci.draw_circle(top + Vector2(0, 1), r * 0.2, Color(0.4, 0.28, 0.14))
+			ci.draw_circle(top + Vector2(-1.5, 2.5), r * 0.12, Color(0.5, 0.34, 0.16))
+			ci.draw_circle(top + Vector2(1.6, 2.8), r * 0.12, Color(0.5, 0.34, 0.16))
 		"cactus":
-			var cc2 := Color(0.22, 0.46, 0.28)
-			var rr: float = r * 0.5
-			ci.draw_circle(c, rr, cc2.darkened(0.25))
-			ci.draw_circle(c + Vector2(-1, -1), rr * 0.88, cc2)
-			for k in 8:
-				var a: float = TAU * float(k) / 8.0
-				ci.draw_line(c + Vector2(cos(a), sin(a)) * rr * 0.2, c + Vector2(cos(a), sin(a)) * rr * 0.92, cc2.darkened(0.3), 1.0)
-				ci.draw_circle(c + Vector2(cos(a), sin(a)) * rr * 0.98, 0.9, Color(0.95, 0.9, 0.7))
-			ci.draw_circle(c + Vector2(-rr * 0.3, -rr * 0.3), rr * 0.3, cc2.lightened(0.2))
-			var armc: Vector2 = c + Vector2(cos(seed_f * 6.0), sin(seed_f * 6.0)) * rr * 1.25
-			ci.draw_circle(armc, rr * 0.5, cc2.darkened(0.2))
-			ci.draw_circle(armc + Vector2(-0.5, -0.5), rr * 0.42, cc2)
-			ci.draw_circle(c + Vector2(rr * 0.1, -rr * 0.1), 1.6, Color(0.95, 0.4, 0.6))
+			var cc := Color(0.24, 0.5, 0.3)
+			var h: float = r * 1.5
+			var w: float = r * 0.42
+			var armh: float = h * 0.55
+			var side: float = 1.0 if seed_f > 0.5 else -1.0
+			# arm (behind the trunk), then the main column
+			Icons.rr(ci, Rect2(base.x + side * w * 1.0 - w * 0.3, base.y - armh - w, w * 0.6, w + 2), cc.darkened(0.15), 2.5)
+			Icons.rr(ci, Rect2(base.x + (0.0 if side > 0 else -w * 1.9), base.y - armh - 2, w * 1.9, w * 0.62), cc.darkened(0.15), 2.5)
+			Icons.rr(ci, Rect2(base.x - w * 0.5, base.y - h, w, h), cc.darkened(0.2), w * 0.45)
+			Icons.rr(ci, Rect2(base.x - w * 0.5, base.y - h, w * 0.65, h), cc, w * 0.4)
+			for k in 3:
+				ci.draw_line(Vector2(base.x - w * 0.15 + float(k) * w * 0.28, base.y - h + 3), Vector2(base.x - w * 0.15 + float(k) * w * 0.28, base.y - 2), cc.darkened(0.3), 0.8)
+			for k in 5:
+				ci.draw_circle(Vector2(base.x - w * 0.4 + float(k % 2) * w * 0.8, base.y - h + 4.0 + float(k) * h * 0.17), 0.7, Color(0.95, 0.9, 0.7))
+			ci.draw_circle(Vector2(base.x, base.y - h - 0.5), w * 0.28, Color(0.95, 0.4, 0.6))
+			ci.draw_circle(Vector2(base.x, base.y - h - 0.5), w * 0.12, Color(1, 0.85, 0.3))
 		"shrub":
 			var sc := Color(0.5 + seed_f * 0.1, 0.5, 0.26)
-			_lobes(ci, c, r * 0.35, r * 0.38, 5, sc.darkened(0.2), seed_f * 4.0, 0.08, sd)
-			_lobes(ci, c + Vector2(-1, -1), r * 0.22, r * 0.3, 4, sc, seed_f * 3.0, 0.1, sd + 3)
-			for k in 5:
-				ci.draw_circle(c + Vector2((hash2(sd, k, 1) - 0.5) * r, (hash2(sd, k, 2) - 0.5) * r), 1.2, sc.lightened(0.3))
+			var cb := base + Vector2(0, -r * 0.32)
+			_lobes(ci, cb, r * 0.35, r * 0.38, 5, sc.darkened(0.25), seed_f * 4.0, 0.08, sd)
+			_lobes(ci, cb + Vector2(-1, -2), r * 0.22, r * 0.32, 4, sc, seed_f * 3.0, 0.1, sd + 3)
+			ci.draw_circle(cb + Vector2(-r * 0.2, -r * 0.3), r * 0.16, sc.lightened(0.3))
+			for k in 4:
+				ci.draw_line(base + Vector2((hash2(sd, k, 1) - 0.5) * r * 0.6, 0), base + Vector2((hash2(sd, k, 2) - 0.5) * r * 0.9, -r * 0.35), Color(0.4, 0.3, 0.18), 0.9)
 		"bare":
-			var bc := Color(0.3, 0.22, 0.16) if theme != "snow" else Color(0.32, 0.26, 0.22)
-			for k in 6:
-				var a: float = seed_f * 3.0 + TAU * float(k) / 6.0
+			var bc := Color(0.32, 0.24, 0.18)
+			var th3: float = r * 0.9
+			_trunk(ci, base, th3, r * 0.34, bc.lightened(0.1))
+			var fork := base + Vector2(0, -th3)
+			for k in 5:
+				var a: float = -PI / 2.0 + (float(k) - 2.0) * 0.55 + (hash2(sd, k, 3) - 0.5) * 0.3
 				var d := Vector2(cos(a), sin(a))
-				var e: Vector2 = c + d * r * 0.8
-				ci.draw_line(c, e, bc, 2.0)
-				for s in [-0.6, 0.6]:
-					var d2 := d.rotated(s)
-					ci.draw_line(c + d * r * 0.5, c + d * r * 0.5 + d2 * r * 0.5, bc, 1.3)
+				var e: Vector2 = fork + d * r * (1.05 - absf(float(k) - 2.0) * 0.12)
+				ci.draw_line(fork, e, bc, 2.2)
+				for sgn in [-0.7, 0.7]:
+					var d2 := d.rotated(sgn)
+					ci.draw_line(fork + d * r * 0.55, fork + d * r * 0.55 + d2 * r * 0.55, bc, 1.3)
+					ci.draw_line(e, e + d2 * r * 0.35, bc, 1.0)
 					if theme == "snow":
-						ci.draw_circle(c + d * r * 0.5 + d2 * r * 0.35, 1.3, Color(1, 1, 1, 0.9))
-			ci.draw_circle(c, r * 0.14, bc.darkened(0.2))
+						ci.draw_circle(fork + d * r * 0.55 + d2 * r * 0.3, 1.4, Color(1, 1, 1, 0.9))
+				if theme == "snow":
+					ci.draw_circle(e, 1.5, Color(1, 1, 1, 0.9))
 		"bush":
 			var bg := Color(0.2 + seed_f * 0.05, 0.42, 0.2)
 			if theme == "autumn":
 				bg = AUTUMN_LEAVES[sd % 5].darkened(0.1)
 			elif theme == "snow":
 				bg = Color(0.82, 0.88, 0.95)
-			_lobes(ci, c, r * 0.3, r * 0.45, 5, bg.darkened(0.2), seed_f * 5.0, 0.06, sd)
-			_lobes(ci, c + Vector2(-1, -1.5), r * 0.18, r * 0.36, 4, bg, seed_f * 4.0, 0.08, sd + 5)
-			ci.draw_circle(c + Vector2(-r * 0.2, -r * 0.25), r * 0.2, bg.lightened(0.25))
+			var cb2 := base + Vector2(0, -r * 0.42)
+			_lobes(ci, cb2, r * 0.32, r * 0.46, 5, bg.darkened(0.25), seed_f * 5.0, 0.06, sd)
+			_lobes(ci, cb2 + Vector2(-1, -2), r * 0.2, r * 0.38, 4, bg, seed_f * 4.0, 0.08, sd + 5)
+			ci.draw_circle(cb2 + Vector2(-r * 0.2, -r * 0.3), r * 0.2, bg.lightened(0.25))
+			if theme == "meadow" and seed_f > 0.5:
+				for k in 3:
+					ci.draw_circle(cb2 + Vector2((hash2(sd, k, 1) - 0.5) * r, (hash2(sd, k, 2) - 0.5) * r * 0.6), 1.2, Color(1, 0.5, 0.6))
 		_:
-			# broadleaf: layered lobes, highlights, leaf speckle
-			var base := Color(0.22 + seed_f * 0.08, 0.46 + seed_f * 0.1, 0.18 + seed_f * 0.05)
+			# broadleaf: ringed trunk with a root flare, a big layered crown held above it
+			var base_c := Color(0.22 + seed_f * 0.08, 0.46 + seed_f * 0.1, 0.18 + seed_f * 0.05)
 			match theme:
 				"autumn":
-					base = AUTUMN_LEAVES[sd % 5]
+					base_c = AUTUMN_LEAVES[sd % 5]
 				"oldtown":
-					base = Color(0.26, 0.46, 0.26)
-			ci.draw_circle(c, r, base.darkened(0.42))
-			_lobes(ci, c, r * 0.58, r * 0.5, 8, base.darkened(0.28), seed_f * 6.0, 0.07, sd)
-			_lobes(ci, c + Vector2(-r * 0.04, -r * 0.05), r * 0.4, r * 0.46, 6, base.darkened(0.08), seed_f * 5.0, 0.09, sd + 2)
-			_lobes(ci, c + Vector2(-r * 0.1, -r * 0.12), r * 0.2, r * 0.36, 4, base.lightened(0.06), seed_f * 3.0, 0.1, sd + 4)
-			ci.draw_circle(c + Vector2(-r * 0.32, -r * 0.34), r * 0.3, base.lightened(0.2))
-			ci.draw_circle(c + Vector2(-r * 0.4, -r * 0.42), r * 0.14, base.lightened(0.38))
+					base_c = Color(0.26, 0.46, 0.26)
+			var th4: float = r * 0.85
+			_trunk(ci, base, th4, r * 0.3, bark)
+			ci.draw_line(base + Vector2(-r * 0.2, -th4 * 0.55), base + Vector2(-r * 0.55, -th4 * 1.05), bark, 1.6)       # side branch
+			ci.draw_line(base + Vector2(r * 0.15, -th4 * 0.6), base + Vector2(r * 0.5, -th4 * 1.1), bark.darkened(0.15), 1.6)
+			var c := base + Vector2(0, -th4 - r * 0.45)
+			# shade under the crown on the trunk
+			ci.draw_set_transform(c + Vector2(0, r * 0.55), 0.0, Vector2(1.0, 0.45))
+			ci.draw_circle(Vector2.ZERO, r * 0.8, Color(0, 0, 0, 0.22))
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			ci.draw_circle(c, r, base_c.darkened(0.45))
+			_lobes(ci, c, r * 0.58, r * 0.5, 8, base_c.darkened(0.3), seed_f * 6.0, 0.07, sd)
+			_lobes(ci, c + Vector2(-r * 0.04, -r * 0.06), r * 0.4, r * 0.46, 6, base_c.darkened(0.1), seed_f * 5.0, 0.09, sd + 2)
+			_lobes(ci, c + Vector2(-r * 0.1, -r * 0.14), r * 0.2, r * 0.36, 4, base_c.lightened(0.05), seed_f * 3.0, 0.1, sd + 4)
+			ci.draw_circle(c + Vector2(-r * 0.32, -r * 0.36), r * 0.3, base_c.lightened(0.2))
+			ci.draw_circle(c + Vector2(-r * 0.4, -r * 0.45), r * 0.14, base_c.lightened(0.38))
 			for k in 9:
-				var a: float = hash2(sd, k, 3) * TAU
-				var d: float = hash2(sd, k, 4) * r * 0.8
-				ci.draw_circle(c + Vector2(cos(a), sin(a)) * d, r * 0.07, base.lightened(0.25) if k % 2 == 0 else base.darkened(0.3))
-			ci.draw_arc(c, r * 0.96, 0.2, 1.4, 10, base.darkened(0.55), 1.4)
+				var a2: float = hash2(sd, k, 3) * TAU
+				var d3: float = hash2(sd, k, 4) * r * 0.8
+				ci.draw_circle(c + Vector2(cos(a2), sin(a2)) * d3, r * 0.07, base_c.lightened(0.25) if k % 2 == 0 else base_c.darkened(0.3))
+			ci.draw_arc(c, r * 0.96, 0.2, 1.4, 10, base_c.darkened(0.55), 1.4)
 
 
 static func rock(ci: CanvasItem, c: Vector2, theme: String = "meadow") -> void:

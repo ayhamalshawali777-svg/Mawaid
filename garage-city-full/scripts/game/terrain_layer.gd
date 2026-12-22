@@ -38,6 +38,7 @@ const THEME_SAND := {
 
 func setup(s) -> void:
 	sim = s
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_theme = str(s.st.get("theme", "meadow"))
 	_grass = THEME_GRASS.get(_theme, C_GRASS)
 	_sand = THEME_SAND.get(_theme, C_SAND)
@@ -200,7 +201,7 @@ func _draw_static_controls() -> void:
 				draw_arc(c, 11.5, 0, TAU, 32, Color(1, 1, 1, 0.35), 1.2)
 				draw_circle(c, 9.0, Color(0.64, 0.64, 0.6))
 				draw_circle(c, 7.6, Color(0.28, 0.5, 0.26))
-				Art.tree(self, c + Vector2(0, -0.5), 5.0, 0.5)
+				Art.tree(self, c + Vector2(0, 5.5), 6.5, 0.5, "meadow", "bush")
 				for k in 4:
 					var a := k * PI * 0.5 + 0.4
 					draw_circle(c + Vector2(cos(a), sin(a)) * 13.8, 1.7, Color(1, 1, 1, 0.9))

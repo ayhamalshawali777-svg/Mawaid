@@ -120,14 +120,14 @@ func _draw_night_lights() -> void:
 		if b.kind == "house":
 			var x0: float = b.x * CELL
 			var y0: float = b.y * CELL
-			draw_rect(Rect2(x0 + 9, y0 + 24, 6, 4), Color(1.0, 0.82, 0.4, 0.95))
-			draw_rect(Rect2(x0 + 22, y0 + 24, 6, 4), Color(1.0, 0.82, 0.4, 0.95))
+			draw_rect(Rect2(x0 + 8, y0 + 21, 7, 6), Color(1.0, 0.82, 0.4, 0.95))
+			draw_rect(Rect2(x0 + 23, y0 + 21, 7, 6), Color(1.0, 0.82, 0.4, 0.95))
 			Art.glow(self, Vector2(x0 + CELL * 0.5, y0 + CELL * 0.5), 34.0, Color(1.0, 0.8, 0.4, 0.32))
 		else:
 			var gc: Color = D.TYPES[b.type]["color"]
 			var w: float = b.w * CELL
 			Art.glow(self, Vector2(b.x * CELL + w * 0.5, b.y * CELL + w * 0.5), w * 1.0, Color(gc.r, gc.g, gc.b, 0.42))
-			Icons.rr(self, Rect2(b.x * CELL + 5, b.y * CELL + 5, w - 12, 28), Color(gc.r, gc.g, gc.b, 0.35), 6)
+			Icons.rr(self, Rect2(b.x * CELL + 4, b.y * CELL + 15, w - 10, 21), Color(gc.r, gc.g, gc.b, 0.35), 3)
 	for i in _signals:
 		var c: Vector2 = sim.center(i)
 		var st: int = sim.signal_state(i)

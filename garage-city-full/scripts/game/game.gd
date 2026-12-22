@@ -24,7 +24,8 @@ signal go_stage(id: int)
 const MAP_OFF := Vector2(32, 48)
 const CELL := D.CELL
 const DRAG_TOOLS := ["road", "avenue", "erase", "bridge", "oneway"]
-const ZOOM_MAX := 3.0
+const ZOOM_MAX := 3.2
+const DEFAULT_ZOOM := 1.5
 const FINGER_LIFT := 30.0   # logical px the build point is moved above a fingertip
 
 var stage_id := 1
@@ -113,6 +114,10 @@ func _ready() -> void:
 	layer.add_child(ui_root)
 	ui_root.add_child(_make_frame())
 	_build_hud()
+	zoom = DEFAULT_ZOOM
+	var base_sz := Vector2(D.COLS * CELL, D.ROWS * CELL)
+	pan = (base_sz - base_sz * zoom) * 0.5
+	_clamp_pan()
 	_show_intro()
 
 

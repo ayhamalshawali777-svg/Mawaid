@@ -101,7 +101,7 @@ class Backdrop extends Node2D:
 			if ok and Rect2(1020, 180, 100, 300).has_point(p):
 				ok = false
 			if ok:
-				Art.tree(self, p, 12.0 + Art.hash2(i, 3, 77) * 6.0, Art.hash2(i, 4, 77))
+				Art.tree(self, p + Vector2(0, 14), 12.0 + Art.hash2(i, 3, 77) * 6.0, Art.hash2(i, 4, 77))
 		draw_rect(Rect2(0, 0, 1280, 720), Color(0.03, 0.05, 0.16, 0.38))
 		# lit windows and garage glow
 		for h in [[96, 150], [190, 60], [310, 70], [1140, 140], [1000, 62], [880, 70], [100, 520], [200, 630], [1160, 520], [1050, 640], [520, 60], [760, 640], [190, 250], [1070, 440], [400, 640]]:
