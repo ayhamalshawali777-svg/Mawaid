@@ -93,10 +93,11 @@ func _init() -> void:
 		if cr.plan_add(x, 9, 1) == "":
 			planned += 1
 	check("planning does not build or charge", planned == 6 and s7.road[s7.idx(7, 9)] == 0 and s7.money == m7)
-	check("plan cost is the sum of the tiles", cr.plan_total() == planned * D.TOOL_INFO["road"]["cost"])
+	check("plan cost is the sum of the tiles (+ clearing fees)", cr.plan_total() == planned * D.TOOL_INFO["road"]["cost"] + cr.plan_fees())
 	cr.plan_remove(10, 9)
 	check("a planned tile can be removed", cr.plan.size() == planned - 1)
-	check("confirming pays up front", cr.confirm() == "" and s7.money == m7 - (planned - 1) * D.TOOL_INFO["road"]["cost"] and cr.busy())
+	var due: int = cr.plan_total()
+	check("confirming pays up front", cr.confirm() == "" and s7.money == m7 - due and cr.busy())
 	check("tiles are not roads before the crew arrives", s7.road[s7.idx(7, 9)] == 0)
 	for k in 400:
 		cr.update(0.05)

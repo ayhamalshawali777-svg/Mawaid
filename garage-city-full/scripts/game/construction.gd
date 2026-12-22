@@ -12,6 +12,12 @@ const CELL := D.CELL
 const MAP_W := D.COLS * D.CELL
 const MAP_H := D.ROWS * D.CELL
 const GAP := 50.0              # px between the vehicles of a crew
+const TreeLayer = preload("res://scripts/game/tree_layer.gd")
+const TREE_FEE := 5            # $ to fell and remove one tree / bush
+const ROCK_FEE := 25           # $ to break up and haul away one rock
+const TREE_TIME := 1.2         # seconds the excavator needs for a tree
+const ROCK_TIME := 2.2         # a rock takes a little longer (hydraulic breaker)
+const DIG_SPEED := 230.0
 
 var sim
 var plan: Array = []           # [{x, y, k, cost}] in the order they were drawn
@@ -51,6 +57,34 @@ func is_cleared(x: int, y: int) -> bool:
 	return cleared.has(key_of(x, y))
 
 
+## What stands in the way of a road on this cell: "rock", "tree" or "".
+func obstacle(x: int, y: int) -> String:
+	if not sim.inb(x, y):
+		return ""
+	if sim.terrain[y * COLS + x] == 2:
+		return "rock"
+	if not TreeLayer.spot(sim, str(sim.st.get("theme", "meadow")), self, x, y).is_empty():
+		return "tree"
+	return ""
+
+
+func clear_fee(x: int, y: int) -> int:
+	match obstacle(x, y):
+		"rock":
+			return ROCK_FEE
+		"tree":
+			return TREE_FEE
+	return 0
+
+
+## Total clearing fees inside the current plan (shown in the plan bar).
+func plan_fees() -> int:
+	var sum := 0
+	for e in plan:
+		sum += int(e.get("fee", 0))
+	return sum
+
+
 ## Adds one tile to the plan. Returns "" on success, "skip" for a silent no-op, else an error key.
 func plan_add(x: int, y: int, k: int) -> String:
 	if not sim.inb(x, y):
@@ -59,6 +93,10 @@ func plan_add(x: int, y: int, k: int) -> String:
 	if reserved.has(key):
 		return "skip"
 	var r: Array = sim.plan_cell(x, y, k)
+	var fee := 0
+	if str(r[0]) == "":
+		fee = clear_fee(x, y)
+		r[1] = int(r[1]) + fee
 	if plan_idx.has(key):
 		var e: Dictionary = plan[plan_idx[key]]
 		if k <= int(e["k"]):
@@ -69,13 +107,14 @@ func plan_add(x: int, y: int, k: int) -> String:
 			return "err.money"
 		e["k"] = k
 		e["cost"] = int(r[1])
+		e["fee"] = fee
 		plan_ver += 1
 		return ""
 	if str(r[0]) != "":
 		return str(r[0])
 	if plan_total() + int(r[1]) > sim.money:
 		return "err.money"
-	plan.append({"x": x, "y": y, "k": k, "cost": int(r[1])})
+	plan.append({"x": x, "y": y, "k": k, "cost": int(r[1]), "fee": fee})
 	plan_idx[key] = plan.size() - 1
 	plan_ver += 1
 	return ""
@@ -147,6 +186,7 @@ func _make_job(entries: Array) -> Dictionary:
 	var cells: Array = []
 	var pts: Array = []
 	var cum: Array = []
+	var dig: Array = []          # trees and rocks the excavation crew must clear before the road crew starts
 	var d := 0.0
 	for i in entries.size():
 		var e: Dictionary = entries[i]
@@ -156,6 +196,9 @@ func _make_job(entries: Array) -> Dictionary:
 		pts.append(c)
 		cum.append(d)
 		cells.append({"x": int(e["x"]), "y": int(e["y"]), "k": int(e["k"]), "cost": int(e["cost"]), "stage": 0, "shown": false, "ok": true})
+		var ob := obstacle(int(e["x"]), int(e["y"]))
+		if ob != "":
+			dig.append({"k": i, "kind": ob})
 	var entry := _edge_point(pts[0])
 	var exitp := _edge_point(pts[pts.size() - 1])
 	var la: float = entry.distance_to(pts[0])
@@ -163,7 +206,8 @@ func _make_job(entries: Array) -> Dictionary:
 	var total_t: float = clampf(3.2 + float(cells.size()) * 0.14, 3.6, 8.5)
 	var v: float = maxf((la + d + lx + 2.0 * GAP) / total_t, 120.0)
 	return {"cells": cells, "pts": pts, "cum": cum, "ltot": d, "entry": entry, "exit": exitp, "la": la, "lx": lx, "v": v, "t": 0.0,
-		"u": [-9999.0, -9999.0, -9999.0], "bump": 0.0, "pend_road": false, "pend_clear": false}
+		"u": [-9999.0, -9999.0, -9999.0], "bump": 0.0, "pend_road": false, "pend_clear": false,
+		"dig": dig, "dig_i": 0, "dstate": 1 if not dig.is_empty() else 3, "dpos": Vector2.ZERO, "dang": 0.0, "dwork": 0.0, "dfx": 0.0}
 
 
 func update(delta: float) -> void:
@@ -187,7 +231,66 @@ func update(delta: float) -> void:
 			j += 1
 
 
+## Excavation phase: one machine visits every tree (excavator) and rock (hydraulic breaker) on the route.
+func _step_dig(job: Dictionary, delta: float) -> void:
+	var dig: Array = job["dig"]
+	var pts: Array = job["pts"]
+	var st: int = int(job["dstate"])
+	if st == 2:                                   # finished: drive off the map while the road crew works
+		var out: Vector2 = _edge_point(job["dpos"])
+		var dir: Vector2 = out - (job["dpos"] as Vector2)
+		if dir.length() < DIG_SPEED * delta + 1.0:
+			job["dstate"] = 3
+		else:
+			job["dang"] = dir.angle()
+			job["dpos"] += dir.normalized() * DIG_SPEED * delta
+		return
+	var tgt: Dictionary = dig[int(job["dig_i"])]
+	var tp: Vector2 = pts[int(tgt["k"])]
+	if float(job["dwork"]) == 0.0 and job["dpos"] == Vector2.ZERO:
+		job["dpos"] = _edge_point(tp)
+	var pos: Vector2 = job["dpos"]
+	var stand := 30.0 if str(tgt["kind"]) == "rock" else 34.0
+	var to: Vector2 = tp - pos
+	if to.length() > stand + 1.0 and float(job["dwork"]) <= 0.0:
+		job["dang"] = to.angle()
+		job["dpos"] = pos + to.normalized() * minf(DIG_SPEED * delta, to.length() - stand)
+		return
+	# working on the target
+	job["dang"] = to.angle()
+	var total: float = ROCK_TIME if str(tgt["kind"]) == "rock" else TREE_TIME
+	job["dwork"] = float(job["dwork"]) + delta
+	job["dfx"] = float(job["dfx"]) - delta
+	if float(job["dfx"]) <= 0.0:
+		job["dfx"] = 0.09
+		if str(tgt["kind"]) == "rock":
+			_burst(job, int(tgt["k"]), Color(0.62, 0.62, 0.66, 0.8), 3)
+			_burst(job, int(tgt["k"]), Color(0.5, 0.45, 0.4, 0.6), 2)
+		else:
+			_burst(job, int(tgt["k"]), Color(0.3, 0.55, 0.22, 0.8), 2)
+			_burst(job, int(tgt["k"]), Color(0.45, 0.34, 0.22, 0.7), 2)
+	if float(job["dwork"]) >= total:
+		var c: Dictionary = job["cells"][int(tgt["k"])]
+		var cx: int = int(c["x"])
+		var cy: int = int(c["y"])
+		if str(tgt["kind"]) == "rock":
+			sim.clear_rock(cx, cy)
+		cleared[key_of(cx, cy)] = true
+		clear_ver += 1
+		_burst(job, int(tgt["k"]), Color(0.55, 0.45, 0.32, 0.7), 8)
+		sim.sfx.emit("place")
+		job["dwork"] = 0.0
+		job["dig_i"] = int(job["dig_i"]) + 1
+		if int(job["dig_i"]) >= dig.size():
+			job["dstate"] = 2
+
+
 func _step_job(job: Dictionary, delta: float) -> bool:
+	if int(job["dstate"]) == 1:
+		_step_dig(job, delta)
+		return false
+	if int(job["dstate"]) == 2:
+		_step_dig(job, delta)
 	job["t"] += delta
 	var ud: float = float(job["v"]) * float(job["t"]) - float(job["la"])
 	var ups: Array = [ud, ud - GAP, ud - 2.0 * GAP]
@@ -315,6 +418,13 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 	for e in plan:
 		var o2 := Vector2(int(e["x"]) * CELL, int(e["y"]) * CELL)
 		_blueprint(ci, o2, int(e["k"]), at, true, _horizontal(int(e["x"]), int(e["y"])))
+		var fee: int = int(e.get("fee", 0))
+		if fee > 0:
+			var rock: bool = fee >= ROCK_FEE
+			var tag := Rect2(o2 + Vector2(CELL - 30.0, 1.0), Vector2(29.0, 15.0))
+			ci.draw_rect(tag, Color(0.85, 0.28, 0.12, 0.95) if rock else Color(0.9, 0.55, 0.1, 0.95))
+			ci.draw_rect(tag, Color(1, 1, 1, 0.8), false, 1.0)
+			ci.draw_string(ThemeDB.fallback_font, tag.position + Vector2(0, 12.0), "$%d" % fee, HORIZONTAL_ALIGNMENT_CENTER, tag.size.x, 12, Color(1, 1, 1))
 
 
 func _blueprint(ci: CanvasItem, o: Vector2, k: int, at: float, live: bool, horiz: bool) -> void:
@@ -377,6 +487,18 @@ func _fresh(ci: CanvasItem, o: Vector2, x: int, y: int, k: int, at: float) -> vo
 
 func draw_vehicles(ci: CanvasItem, at: float) -> void:
 	for job in jobs:
+		var ds: int = int(job["dstate"])
+		if ds == 1 or ds == 2:
+			var dg: Array = job["dig"]
+			var di: int = mini(int(job["dig_i"]), dg.size() - 1)
+			var rock: bool = str(dg[di]["kind"]) == "rock"
+			var working: bool = ds == 1 and float(job["dwork"]) > 0.0
+			if rock:
+				CArt.breaker(ci, job["dpos"], float(job["dang"]), at, working)
+			else:
+				CArt.excavator(ci, job["dpos"], float(job["dang"]), at, working)
+			if ds == 1:
+				CArt.cone(ci, (job["pts"][int(dg[di]["k"])] as Vector2) + Vector2(-17, 17))
 		# cones at both ends while the crew is on site
 		var pts: Array = job["pts"]
 		var a: Vector2 = pts[0]

@@ -111,6 +111,7 @@ func _ready() -> void:
 	build.setup(sim)
 	ground = GroundLayer.new()
 	ground.setup(sim)
+	ground.build_ref = build
 	add_child(ground)
 	terrain = TerrainLayer.new()
 	terrain.setup(sim)
@@ -994,7 +995,7 @@ func _make_plan_bar() -> void:
 	ic.custom_minimum_size = Vector2(4, 4)
 	hb.add_child(ic)
 	plan_lbl = Ui.label("", 22, Ui.C_TEXT)
-	plan_lbl.custom_minimum_size = Vector2(240, 0)
+	plan_lbl.custom_minimum_size = Vector2(330, 0)
 	plan_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hb.add_child(plan_lbl)
 	plan_ok = Ui.button("", Vector2(180, 56), Color(0.3, 0.8, 0.45))
@@ -1014,7 +1015,11 @@ func _refresh_plan_bar() -> void:
 	hud.hint_panel.visible = not show     # the plan bar takes the hint's place, keeping the map free
 	if not show:
 		return
-	plan_lbl.text = Tr.t("plan.info", [build.plan.size(), build.plan_total()])
+	var fees: int = build.plan_fees()
+	if fees > 0:
+		plan_lbl.text = Tr.t("plan.info2", [build.plan.size(), build.plan_total(), fees])
+	else:
+		plan_lbl.text = Tr.t("plan.info", [build.plan.size(), build.plan_total()])
 	plan_ok.text = "✔ " + Tr.t("plan.build")
 	plan_no.text = "✖ " + Tr.t("plan.cancel")
 	plan_ok.disabled = build.plan_total() > sim.money
@@ -1025,11 +1030,15 @@ func _refresh_plan_bar() -> void:
 func confirm_plan() -> void:
 	if phase != "play":
 		return
+	var digs: bool = false
+	for e in build.plan:
+		if int(e.get("fee", 0)) > 0:
+			digs = true
 	var r := build.confirm()
 	if r == "":
 		release_tool()      # the crew takes over: the pointer is free again
 		Snd.sfx("place")
-		_toast(Tr.t("plan.crew"), 2.2)
+		_toast(Tr.t("plan.dig" if digs else "plan.crew"), 2.4)
 	else:
 		_report(r)
 

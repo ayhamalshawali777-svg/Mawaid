@@ -123,6 +123,85 @@ static func roller(ci: CanvasItem, pos: Vector2, ang: float, t: float, moving: b
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## Excavator: tracked body, cab, and a boom with a bucket that digs in and pulls back while it works.
+static func excavator(ci: CanvasItem, pos: Vector2, ang: float, t: float, working: bool = false) -> void:
+	_shadow(ci, pos, ang, Vector2(36, 24))
+	var org := Color(0.95, 0.5, 0.1)
+	var tread: float = fmod(t * 40.0, 3.0) if not working else 0.0
+	for sy in [-11.5, 6.5]:
+		Icons.rrp(ci, Rect2(-15, sy, 28, 5.5), Color(0.1, 0.1, 0.12), 2.0)
+		for k in 10:
+			var tx: float = -14.0 + float(k) * 3.0 + tread
+			if tx > -14.0 and tx < 12.5:
+				ci.draw_line(Vector2(tx, sy + 0.5), Vector2(tx, sy + 5.0), Color(0.32, 0.32, 0.36), 1.0)
+	# upper body, counterweight and cab
+	Icons.rrp(ci, Rect2(-13, -8, 22, 16), org.darkened(0.35), 3.0)
+	Icons.rrp(ci, Rect2(-12.4, -7.4, 20.8, 14.8), org, 3.0)
+	Icons.rrp(ci, Rect2(-11.5, -7.0, 19, 4.6), org.lightened(0.25), 2.5)
+	Icons.rrp(ci, Rect2(-14.5, -6.0, 5, 12), Color(0.22, 0.22, 0.26), 2.0)             # counterweight
+	Icons.rrp(ci, Rect2(-3.0, -7.4, 10, 8.4), Color(0.15, 0.18, 0.22), 2.0)
+	Icons.rrp(ci, Rect2(-2.3, -6.8, 8.6, 7.2), Color(0.45, 0.62, 0.78), 1.8)
+	ci.draw_rect(Rect2(-2.3, -6.8, 8.6, 1.8), Color(1, 1, 1, 0.3))
+	_beacon(ci, Vector2(-8.0, 3.0), t, 0.0)
+	# boom + stick + bucket
+	var reach: float = 22.0
+	var bucket_open: float = 0.0
+	if working:
+		var ph: float = fmod(t * 1.7, 1.0)
+		reach = 22.0 + sin(ph * TAU) * 5.5
+		bucket_open = 0.5 + 0.5 * sin(ph * TAU)
+	var base := Vector2(6.0, 4.0)
+	var mid := base + Vector2(reach * 0.55, -3.5)
+	var tip := base + Vector2(reach, -1.0)
+	ci.draw_line(base, mid, Color(0.7, 0.34, 0.06), 4.2)
+	ci.draw_line(base, mid, org, 2.8)
+	ci.draw_line(mid, tip, Color(0.3, 0.3, 0.34), 3.2)
+	ci.draw_line(mid, tip, Color(0.58, 0.6, 0.65), 1.6)
+	var bw: float = 6.0 + bucket_open * 3.0
+	ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(-2, -bw * 0.5), tip + Vector2(5, -bw * 0.38), tip + Vector2(5, bw * 0.38), tip + Vector2(-2, bw * 0.5)]), Color(0.33, 0.34, 0.38))
+	ci.draw_polyline(PackedVector2Array([tip + Vector2(-2, -bw * 0.5), tip + Vector2(5, -bw * 0.38), tip + Vector2(5, bw * 0.38), tip + Vector2(-2, bw * 0.5)]), Color(0.75, 0.77, 0.8), 1.0)
+	for k in 3:
+		ci.draw_line(tip + Vector2(5, -bw * 0.3 + float(k) * bw * 0.3), tip + Vector2(7.5, -bw * 0.3 + float(k) * bw * 0.3), Color(0.85, 0.85, 0.88), 1.2)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Rock breaker: a heavy truck with a hydraulic hammer that pounds the stone.
+static func breaker(ci: CanvasItem, pos: Vector2, ang: float, t: float, working: bool = false) -> void:
+	var shake: float = sin(t * 60.0) * 0.6 if working else 0.0
+	_shadow(ci, pos + Vector2(0, shake), ang, Vector2(40, 19))
+	var tyre := Color(0.07, 0.07, 0.09)
+	for wx in [-16.0, -7.0, 10.0]:
+		ci.draw_rect(Rect2(wx, -10.4, 7, 3.2), tyre)
+		ci.draw_rect(Rect2(wx, 7.2, 7, 3.2), tyre)
+	var blu := Color(0.28, 0.45, 0.66)
+	Icons.rrp(ci, Rect2(-20, -8, 28, 16), blu.darkened(0.4), 3.0)
+	Icons.rrp(ci, Rect2(-19.4, -7.4, 26.8, 14.8), blu, 3.0)
+	Icons.rrp(ci, Rect2(-18.5, -7.0, 24, 4.4), blu.lightened(0.22), 2.4)
+	ci.draw_rect(Rect2(-17.0, -2.0, 18, 4.0), Color(0.2, 0.2, 0.24))                    # hydraulic power pack
+	for k in 4:
+		ci.draw_line(Vector2(-15.0 + float(k) * 4.2, -1.6), Vector2(-15.0 + float(k) * 4.2, 1.6), Color(0.5, 0.5, 0.55), 1.0)
+	# cab
+	Icons.rrp(ci, Rect2(8, -7.5, 11, 15), Color(0.82, 0.62, 0.08), 3.0)
+	Icons.rrp(ci, Rect2(8.6, -6.9, 9.8, 13.8), Color(1.0, 0.8, 0.15), 2.8)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(14.0, -6.0), Vector2(18.0, -4.6), Vector2(18.0, 4.6), Vector2(14.0, 6.0)]), Color(0.5, 0.7, 0.85))
+	_beacon(ci, Vector2(10.0, 0.0), t, 0.3)
+	# articulated arm with the hammer
+	var drop: float = 0.0
+	if working:
+		drop = absf(sin(t * 16.0)) * 5.0
+	var a0 := Vector2(18.0, 0.0)
+	var a1 := Vector2(26.0, 0.0)
+	var tip := Vector2(31.0 + drop * 0.6, 0.0)
+	ci.draw_line(a0, a1, Color(0.2, 0.2, 0.24), 4.0)
+	ci.draw_line(a0, a1, Color(0.95, 0.6, 0.1), 2.4)
+	ci.draw_rect(Rect2(a1.x - 1.0, -2.6, 7.0, 5.2), Color(0.22, 0.22, 0.26))
+	ci.draw_line(Vector2(a1.x + 3.0, 0), tip + Vector2(2, 0), Color(0.75, 0.77, 0.82), 2.2)   # moil point
+	if working and drop > 3.0:
+		ci.draw_circle(tip + Vector2(4.0, 0), 3.2, Color(1.0, 0.9, 0.5, 0.85))
+		ci.draw_circle(tip + Vector2(4.0, 0), 1.6, Color(1, 1, 1, 0.95))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 static func cone(ci: CanvasItem, p: Vector2) -> void:
 	ci.draw_circle(p + Vector2(0.5, 1.5), 3.0, Color(0, 0, 0, 0.3))
 	ci.draw_rect(Rect2(p + Vector2(-3.0, -1.2), Vector2(6, 2.6)), Color(0.2, 0.2, 0.22))

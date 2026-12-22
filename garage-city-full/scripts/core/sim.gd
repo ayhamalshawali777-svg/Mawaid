@@ -657,8 +657,7 @@ func plan_cell(x: int, y: int, k: int) -> Array:
 	var i := idx(x, y)
 	if bld[i] >= 0:
 		return ["skip", 0]
-	if terrain[i] == 2:
-		return ["err.rock", 0]
+	# a rock is no longer a wall: the excavation crew breaks it up first (the fee is added by Construction)
 	if terrain[i] == 1 and ctrl[i] != 3:
 		return ["err.water", 0]
 	if road[i] == k or ctrl[i] == 3:
@@ -670,6 +669,13 @@ func plan_cell(x: int, y: int, k: int) -> Array:
 		return [lb, 0]
 	var cost: int = D.TOOL_INFO["avenue"]["cost"] - 2 if road[i] > 0 else D.TOOL_INFO["road"]["cost"] if k == 1 else D.TOOL_INFO["avenue"]["cost"]
 	return ["", cost]
+
+
+## The excavation crew broke the rock in this cell: it becomes ordinary ground.
+func clear_rock(x: int, y: int) -> void:
+	if inb(x, y) and terrain[idx(x, y)] == 2:
+		terrain[idx(x, y)] = 0
+		net_ver += 1
 
 
 ## Lays a road that was already paid for (construction crews finish it). Returns false if the cell is no longer valid.

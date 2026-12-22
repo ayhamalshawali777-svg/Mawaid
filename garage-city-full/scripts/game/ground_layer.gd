@@ -25,6 +25,7 @@ const SAND := {
 
 var sim
 var theme := "meadow"
+var build_ref = null
 var _tex_base: NoiseTexture2D
 var _tex_patch: NoiseTexture2D
 var _tex_grain: NoiseTexture2D
@@ -32,10 +33,35 @@ var _tex_water: NoiseTexture2D
 var _wdist := PackedInt32Array()
 
 
+## Rocks live in their own node so one can disappear (the excavation crew breaks it) without redrawing the whole ground.
+class RockNode extends Node2D:
+	var sim
+	var theme := "meadow"
+	var _cv := -1
+
+	func _process(_d: float) -> void:
+		var b = get_parent().build_ref
+		var cv: int = b.clear_ver if b != null else 0
+		if cv != _cv:
+			_cv = cv
+			queue_redraw()
+
+	func _draw() -> void:
+		for i in sim.NCELLS:
+			if sim.terrain[i] == 2:
+				var x: int = i % D.COLS
+				var y: int = i / D.COLS
+				Art.rock(self, Vector2((x + 0.5) * D.CELL, (y + 0.55) * D.CELL), theme)
+
+
 func setup(s) -> void:
 	sim = s
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	theme = str(s.st.get("theme", "meadow"))
+	var rn := RockNode.new()
+	rn.sim = s
+	rn.theme = theme
+	add_child(rn)
 	var pal: Array = PAL.get(theme, PAL["meadow"])
 	_tex_base = _noise(608, 304, 0.011, 4, 11, _ramp([0.0, 0.5, 1.0], [pal[0], pal[1], pal[2]]))
 	_tex_patch = _noise(608, 304, 0.03, 3, 29, _ramp([0.0, 0.55, 1.0], [Color(pal[3].r, pal[3].g, pal[3].b, 0.0), Color(pal[3].r, pal[3].g, pal[3].b, 0.0), Color(pal[3].r, pal[3].g, pal[3].b, 0.34)]))
@@ -111,11 +137,6 @@ func _draw() -> void:
 	_draw_water()
 	_draw_land_details(pal)
 	_draw_beaches()
-	for i in sim.NCELLS:
-		if sim.terrain[i] == 2:
-			var x: int = i % COLS
-			var y: int = i / COLS
-			Art.rock(self, Vector2((x + 0.5) * CELL, (y + 0.55) * CELL), theme)
 
 
 func _draw_water() -> void:
