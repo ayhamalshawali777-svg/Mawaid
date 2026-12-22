@@ -5,6 +5,7 @@ extends Node2D
 const D = preload("res://scripts/core/data.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const Art = preload("res://scripts/game/art.gd")
+const Life = preload("res://scripts/game/life.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const CELL := D.CELL
@@ -27,11 +28,14 @@ var _signals: Array = []
 var _symbols := false
 var _junctions: Array = []
 var _fx_on := true
+var life: Life
 
 
 func setup(g) -> void:
 	game = g
 	sim = g.sim
+	life = Life.new()
+	life.setup(sim)
 	_font = Tr.font()
 	_water.clear()
 	for i in sim.NCELLS:
@@ -45,6 +49,7 @@ func refresh_font() -> void:
 
 func _process(delta: float) -> void:
 	anim_t += delta
+	life.update(delta, game.night)
 	if sim.net_ver != _ver:
 		_ver = sim.net_ver
 		_rebuild_marks()
@@ -78,7 +83,11 @@ func _draw() -> void:
 	_draw_signals()
 	_draw_junction_warnings()
 	_draw_buildings()
+	if _fx_on:
+		life.draw_ground_life(self, game.night, game.rain)
 	_draw_cars()
+	if _fx_on:
+		life.draw_sky_life(self, game.night, game.rain)
 	if game.night:
 		draw_rect(Rect2(0, 0, MAP_W, MAP_H), Color(0.02, 0.04, 0.16, 0.56))
 		_draw_night_lights()
@@ -123,11 +132,17 @@ func _draw_night_lights() -> void:
 			draw_rect(Rect2(x0 + 8, y0 + 21, 7, 6), Color(1.0, 0.82, 0.4, 0.95))
 			draw_rect(Rect2(x0 + 23, y0 + 21, 7, 6), Color(1.0, 0.82, 0.4, 0.95))
 			Art.glow(self, Vector2(x0 + CELL * 0.5, y0 + CELL * 0.5), 34.0, Color(1.0, 0.8, 0.4, 0.32))
+			if Art.hash2(b.x, b.y, 520) > 0.6:   # a television flickering in one of the windows
+				var fl: float = 0.5 + 0.5 * sin(anim_t * 7.0 + float(b.x))
+				draw_rect(Rect2(x0 + 23, y0 + 21, 7, 6), Color(0.45, 0.65, 1.0, 0.35 + 0.4 * fl))
 		else:
 			var gc: Color = D.TYPES[b.type]["color"]
 			var w: float = b.w * CELL
 			Art.glow(self, Vector2(b.x * CELL + w * 0.5, b.y * CELL + w * 0.5), w * 1.0, Color(gc.r, gc.g, gc.b, 0.42))
 			Icons.rr(self, Rect2(b.x * CELL + 4, b.y * CELL + 15, w - 10, 21), Color(gc.r, gc.g, gc.b, 0.35), 3)
+	for lp in game.scenery.lamps:
+		Art.glow(self, lp, 46.0, Color(1.0, 0.85, 0.5, 0.34))
+		Art.glow(self, lp, 16.0, Color(1.0, 0.95, 0.75, 0.55))
 	for i in _signals:
 		var c: Vector2 = sim.center(i)
 		var st: int = sim.signal_state(i)
@@ -287,6 +302,7 @@ func _draw_garage(b) -> void:
 			var hh: float = 26.0 * frac
 			Icons.rr(self, Rect2(bx + 1, y0 + 39 + (26.0 - hh), 12, maxf(hh, 2.0)), tcol.lightened(0.1), 2)
 			Art.car(self, Vector2(bx + 7, y0 + 52), PI / 2.0, tcol, false, anim_t, false, b.type)
+			_bay_fx(b.type, Vector2(bx + 7, y0 + 52), tcol, float(i))
 		else:
 			for k in 3:
 				draw_line(Vector2(bx + 1, y0 + 42 + k * 7), Vector2(bx + 13, y0 + 42 + k * 7), Color(1, 1, 1, 0.07), 1.0)
@@ -301,6 +317,44 @@ func _draw_garage(b) -> void:
 	if b.flash > 0.0:
 		draw_rect(Rect2(x0 + 1, y0 + 1, w - 4, w - 4), Color(1, 1, 1, b.flash * 0.8), false, 3.0)
 	_door_marks(b, tcol)
+
+
+## Work in progress inside a bay: a mechanic plus sparks / bubbles / lightning depending on the service.
+func _bay_fx(type: int, c: Vector2, tcol: Color, seed_f: float) -> void:
+	var ph: float = anim_t * 6.0 + seed_f * 1.7
+	# mechanic standing at the side of the car, swinging an arm
+	var m := c + Vector2(13.5, 6.0)
+	draw_set_transform(m + Vector2(1.5, 1.0), 0.0, Vector2(1.3, 0.5))
+	draw_circle(Vector2.ZERO, 2.6, Color(0, 0, 0, 0.3))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_rect(Rect2(m + Vector2(-1.8, -4.4), Vector2(3.6, 5.0)), tcol.darkened(0.25))
+	draw_rect(Rect2(m + Vector2(-1.8, -0.6), Vector2(3.6, 1.4)), Color(0.2, 0.22, 0.3))
+	draw_circle(m + Vector2(0, -6.2), 1.8, Color(0.92, 0.75, 0.6))
+	draw_arc(m + Vector2(0, -6.5), 1.9, PI, TAU, 6, Color(1.0, 0.85, 0.2), 1.6)       # hard hat
+	var arm := Vector2(-4.0, -2.0 + sin(ph) * 2.0)
+	draw_line(m + Vector2(-1.5, -3.0), m + Vector2(-1.5, -3.0) + arm, Color(0.92, 0.75, 0.6), 1.1)
+	match type:
+		D.T_REPAIR, D.T_BODY:
+			for k in 4:
+				var a: float = hash(int(ph * 2.0) * 4 + k + int(seed_f)) % 628 / 100.0
+				var sp: float = fposmod(ph * 0.9 + float(k) * 0.25, 1.0)
+				var o := c + Vector2(-8.0, -4.0)
+				draw_line(o + Vector2(cos(a), sin(a) - 0.5) * sp * 7.0, o + Vector2(cos(a), sin(a) - 0.5) * (sp * 7.0 + 2.0), Color(1.0, 0.85, 0.3, 1.0 - sp), 1.1)
+			Art.glow(self, c + Vector2(-8.0, -4.0), 9.0, Color(1.0, 0.9, 0.5, 0.35 + 0.25 * sin(ph * 3.0)))
+		D.T_WASH:
+			for k in 6:
+				var sp2: float = fposmod(anim_t * 0.7 + float(k) * 0.17 + seed_f, 1.0)
+				draw_circle(c + Vector2(-6.0 + float(k % 3) * 6.0 + sin(sp2 * 9.0 + float(k)) * 1.5, 7.0 - sp2 * 18.0), 1.2 + float(k % 2), Color(0.85, 0.95, 1.0, 0.8 * (1.0 - sp2)))
+		D.T_CHARGE:
+			var o2 := c + Vector2(-11.0, -2.0)
+			draw_polyline(PackedVector2Array([o2, o2 + Vector2(-3, 3), o2 + Vector2(-2, 6), o2 + Vector2(-5, 9)]), Color(0.1, 0.1, 0.12), 1.3)
+			var arcs: float = 0.5 + 0.5 * sin(ph * 4.0)
+			draw_polyline(PackedVector2Array([c + Vector2(-5, -6), c + Vector2(-1, -2), c + Vector2(-4, 1), c + Vector2(1, 6)]), Color(0.5, 1.0, 0.8, 0.4 + 0.5 * arcs), 1.2)
+			Art.glow(self, c, 16.0, Color(0.3, 1.0, 0.7, 0.2 + 0.2 * arcs))
+		D.T_FUEL:
+			for k in 2:
+				var sp3: float = fposmod(anim_t * 1.1 + float(k) * 0.5, 1.0)
+				draw_circle(c + Vector2(-10.0, -3.0 + sp3 * 12.0), 1.1, Color(1.0, 0.7, 0.2, 1.0 - sp3))
 
 
 func _draw_cars() -> void:

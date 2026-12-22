@@ -14,6 +14,8 @@ const DENSITY := {"meadow": 0.88, "autumn": 0.86, "oldtown": 0.93, "desert": 0.9
 var sim
 var theme := "meadow"
 var _ver := -1
+var lamps: PackedVector2Array = PackedVector2Array()      # glow points for the night pass
+var lamp_bases: PackedVector2Array = PackedVector2Array()
 
 
 func setup(s) -> void:
@@ -31,37 +33,88 @@ func _draw() -> void:
 	if sim == null:
 		return
 	var font: Font = Tr.font()
+	lamps.clear()
 	for b in sim.buildings:
 		if b.removed:
 			continue
 		if b.kind == "house":
-			Art.house(self, b.x * CELL, b.y * CELL, CELL, (b.x * 7 + b.y * 13) % 5, false, theme)
+			var sd: int = (b.x * 7 + b.y * 13) % 5 + 5 * int(Art.hash2(b.x, b.y, 301) * 8.0) + 40 * int(Art.hash2(b.x, b.y, 302) * 6.0)
+			Art.house(self, b.x * CELL, b.y * CELL, CELL, sd, false, theme)
 		else:
 			Art.garage(self, b.x * CELL, b.y * CELL, b.w * CELL, D.TYPES[b.type]["color"], b.type, font, theme)
-	_draw_trees()
+	_collect_lamps()
+	_draw_nature()
+	for lp in lamp_bases:
+		Art.lamp(self, lp)
 
 
-func _draw_trees() -> void:
+func _near_building(x: int, y: int) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var nx: int = x + dx
+			var ny: int = y + dy
+			if nx >= 0 and nx < COLS and ny >= 0 and ny < ROWS and sim.bld[ny * COLS + nx] >= 0:
+				return true
+	return false
+
+
+func _collect_lamps() -> void:
+	lamp_bases.clear()
+	lamps.clear()
+	for y in range(0, ROWS - 1):
+		for x in COLS:
+			var i: int = y * COLS + x
+			if sim.road[i] == 0 or sim.ctrl[i] != 0 or sim.terrain[i] != 0:
+				continue
+			if Art.hash2(x, y, 410) < 0.9:
+				continue
+			var below: int = i + COLS
+			if sim.road[below] != 0 or sim.terrain[below] != 0 or sim.bld[below] >= 0:
+				continue
+			if x > 0 and sim.road[i - 1] == 0 and x < COLS - 1 and sim.road[i + 1] == 0:
+				continue
+			var base := Vector2(x * CELL + CELL * 0.5 + 7.0, (y + 1) * CELL - 1.5)
+			lamp_bases.append(base)
+			lamps.append(Art.lamp_head(base))
+
+
+func _draw_nature() -> void:
 	var dens: float = DENSITY.get(theme, 0.88)
 	for y in ROWS:
 		for x in COLS:
 			var i: int = y * COLS + x
 			if sim.terrain[i] != 0 or sim.road[i] != 0 or sim.bld[i] >= 0:
 				continue
+			if _near_building(x, y):
+				continue
 			# forests: a slow wave raises the density in patches
 			var patch: float = 0.5 + 0.5 * sin(float(x) * 0.37 + 1.3) * cos(float(y) * 0.52 + 0.4)
 			var n := Art.hash2(x, y, 99)
-			if n < dens - patch * 0.1:
+			var jx: float = (Art.hash2(x, y, 97) - 0.5) * 8.0
+			var jy: float = (Art.hash2(x, y, 96) - 0.5) * 4.0
+			if n >= dens - patch * 0.1:
+				var rad := 11.5 + Art.hash2(x, y, 98) * 4.5
+				Art.tree(self, Vector2(x * CELL + CELL * 0.5 + jx, y * CELL + CELL * 0.84 + jy), rad, Art.hash2(x, y, 95), theme)
 				continue
-			var near := false
-			for dy in range(-1, 2):
-				for dx in range(-1, 2):
-					var nx: int = x + dx
-					var ny: int = y + dy
-					if nx >= 0 and nx < COLS and ny >= 0 and ny < ROWS and sim.bld[ny * COLS + nx] >= 0:
-						near = true
-			if near:
-				continue
-			var rad := 11.5 + Art.hash2(x, y, 98) * 4.5
-			var c := Vector2(x * CELL + CELL * 0.5 + (Art.hash2(x, y, 97) - 0.5) * 8.0, y * CELL + CELL * 0.84 + (Art.hash2(x, y, 96) - 0.5) * 4.0)
-			Art.tree(self, c, rad, Art.hash2(x, y, 95), theme)
+			# small props in some of the empty cells
+			var h: float = Art.hash2(x, y, 150)
+			var b := Vector2(x * CELL + CELL * 0.5 + jx, y * CELL + CELL * 0.78)
+			var sdp: int = int(Art.hash2(x, y, 151) * 1000.0)
+			if h < 0.03:
+				if theme == "snow":
+					Art.snowman(self, b)
+				elif theme == "desert":
+					Art.flower_patch(self, b, sdp, theme)
+				else:
+					Art.stump(self, b, sdp)
+			elif h < 0.05:
+				if theme == "desert":
+					pass
+				else:
+					Art.log_pile(self, b)
+			elif h < 0.095 and theme != "snow":
+				Art.flower_patch(self, b, sdp, theme)
+			elif h < 0.115 and theme == "autumn":
+				Art.haystack(self, b)
+			elif h < 0.115 and theme == "oldtown":
+				Art.bench(self, b)

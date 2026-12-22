@@ -248,11 +248,11 @@ func _draw_land_details(pal: Array) -> void:
 					if n > 0.88:
 						_dry_tuft(Vector2(ox + 8.0 + Art.hash2(x, y, 40) * 22.0, oy + 14.0 + Art.hash2(x, y, 41) * 18.0))
 				"autumn":
-					for k in 3:
+					for k in 2:
 						var lp := Vector2(ox + 3.0 + Art.hash2(x, y, 70 + k) * 32.0, oy + 3.0 + Art.hash2(x, y, 80 + k) * 32.0)
 						var lc: Color = Art.AUTUMN_LEAVES[int(Art.hash2(x, y, 90 + k) * 5.0) % 5]
 						draw_set_transform(lp, Art.hash2(x, y, 95 + k) * TAU, Vector2(1.0, 0.55))
-						draw_circle(Vector2.ZERO, 2.4, lc)
+						draw_circle(Vector2.ZERO, 2.0, lc)
 						draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 					_blades(x, y, ox, oy, light.lightened(0.05), shade, 3)
 					if n > 0.95:

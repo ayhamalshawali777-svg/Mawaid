@@ -156,12 +156,15 @@ static func _chimney(ci: CanvasItem, p: Vector2, snow: bool) -> void:
 		ci.draw_rect(Rect2(p + Vector2(-0.5, -0.8), Vector2(6, 2.2)), Color(0.96, 0.98, 1.0))
 
 
-static func _window(ci: CanvasItem, r: Rect2, shutters: bool = false, wall: Color = Color.WHITE) -> void:
+static func _window(ci: CanvasItem, r: Rect2, shutters: bool = false, wall: Color = Color.WHITE, curtain: Color = Color(0, 0, 0, 0)) -> void:
 	ci.draw_rect(Rect2(r.position - Vector2(1, 1), r.size + Vector2(2, 2)), wall.darkened(0.25))
 	ci.draw_rect(r, Color(0.32, 0.48, 0.62))
 	ci.draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * 0.45)), Color(0.62, 0.8, 0.92))
 	ci.draw_line(Vector2(r.position.x + r.size.x * 0.5, r.position.y), Vector2(r.position.x + r.size.x * 0.5, r.end.y), wall.lightened(0.2), 0.8)
 	ci.draw_rect(Rect2(r.position.x - 1.5, r.end.y, r.size.x + 3, 1.4), wall.lightened(0.3))
+	if curtain.a > 0.0:
+		ci.draw_colored_polygon(PackedVector2Array([r.position, r.position + Vector2(2.2, 0), r.position + Vector2(1.2, r.size.y), r.position + Vector2(0, r.size.y)]), curtain)
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(r.end.x, r.position.y), Vector2(r.end.x - 2.2, r.position.y), Vector2(r.end.x - 1.2, r.end.y), Vector2(r.end.x, r.end.y)]), curtain)
 	if shutters:
 		ci.draw_rect(Rect2(r.position.x - 2.6, r.position.y, 2.0, r.size.y), Color(0.25, 0.4, 0.3))
 		ci.draw_rect(Rect2(r.end.x + 0.6, r.position.y, 2.0, r.size.y), Color(0.25, 0.4, 0.3))
@@ -177,6 +180,8 @@ static func _door(ci: CanvasItem, r: Rect2, col: Color) -> void:
 ## House seen from a tilted camera: lawn on the ground, a front wall with door and windows, a pitched roof above.
 static func house(ci: CanvasItem, x0: float, y0: float, cell: float, seed_i: int, lit: bool = false, theme: String = "meadow") -> void:
 	var si: int = seed_i % 5
+	var sj: int = (seed_i / 5) % 8
+	var sk: int = (seed_i / 40) % 6
 	var plot := Rect2(x0 + 1.5, y0 + 1.5, cell - 3.0, cell - 3.0)
 	match theme:
 		"desert":
@@ -217,6 +222,11 @@ static func house(ci: CanvasItem, x0: float, y0: float, cell: float, seed_i: int
 	ci.draw_rect(Rect2(wx, wy, ww, wh * 0.4), wall.lightened(0.05))
 	ci.draw_rect(Rect2(wx, fy - 2.5, ww, 2.5), wall.darkened(0.3))      # plinth
 	ci.draw_line(Vector2(wx, fy), Vector2(wx + ww, fy), Color(0, 0, 0, 0.45), 1.0)
+	if theme == "meadow":
+		for k in 5:
+			ci.draw_line(Vector2(wx, wy + 3.0 + float(k) * 2.8), Vector2(wx + ww, wy + 3.0 + float(k) * 2.8), wall.darkened(0.08), 0.7)
+	ci.draw_rect(Rect2(wx, wy, 1.4, wh), wall.darkened(0.14))
+	ci.draw_rect(Rect2(wx + ww - 1.4, wy, 1.4, wh), wall.darkened(0.14))
 	if theme == "autumn":
 		for k in 5:
 			ci.draw_line(Vector2(wx, wy + 2.5 + float(k) * 2.6), Vector2(wx + ww, wy + 2.5 + float(k) * 2.6), wall.darkened(0.25), 0.9)
@@ -226,9 +236,52 @@ static func house(ci: CanvasItem, x0: float, y0: float, cell: float, seed_i: int
 	# door + windows (the windows are at the same spots the night glow uses)
 	var shut: bool = theme == "oldtown" or (theme == "meadow" and si % 2 == 0)
 	var dcol: Color = [Color(0.55, 0.3, 0.2), Color(0.25, 0.4, 0.55), Color(0.35, 0.5, 0.3), Color(0.6, 0.45, 0.2), Color(0.5, 0.25, 0.4)][si]
-	_window(ci, Rect2(x0 + 8, fy - 12.0, 7, 6), shut, wall)
-	_window(ci, Rect2(x0 + 23, fy - 12.0, 7, 6), shut, wall)
+	var curt: Color = [Color(0.95, 0.92, 0.85, 0.9), Color(0.85, 0.45, 0.45, 0.85), Color(0.5, 0.65, 0.85, 0.85), Color(0, 0, 0, 0), Color(0.9, 0.8, 0.4, 0.85), Color(0, 0, 0, 0)][sk]
+	_window(ci, Rect2(x0 + 8, fy - 12.0, 7, 6), shut, wall, curt)
+	_window(ci, Rect2(x0 + 23, fy - 12.0, 7, 6), shut, wall, curt)
 	_door(ci, Rect2(x0 + 16.0, fy - 9.5, 6, 9.5), dcol)
+	# stone path from the door to the pavement + porch light
+	for k in 3:
+		ci.draw_rect(Rect2(x0 + 16.4 + float(k % 2) * 0.5, fy + 0.4 + float(k) * 1.3, 5.2, 1.1), Color(0.78, 0.75, 0.68))
+	ci.draw_circle(Vector2(x0 + 23.2, fy - 7.0), 0.9, Color(1.0, 0.92, 0.6))
+	# wall props, chosen per house so the street does not look copy-pasted
+	if theme != "desert":
+		if sj % 2 == 0:
+			# small porch roof over the door
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(x0 + 14.0, fy - 10.5), Vector2(x0 + 19.0, fy - 14.5), Vector2(x0 + 24.0, fy - 10.5)]), HOUSE_ROOFS[(si + 2) % 5].darkened(0.1) if theme != "snow" else Color(0.93, 0.96, 1.0))
+			ci.draw_rect(Rect2(x0 + 14.2, fy - 10.5, 9.6, 1.0), Color(0, 0, 0, 0.3))
+		if sj % 3 == 1:
+			# flower boxes under the windows
+			for fx in [x0 + 8.0, x0 + 23.0]:
+				ci.draw_rect(Rect2(fx - 0.5, fy - 5.6, 8, 1.8), Color(0.45, 0.3, 0.2))
+				for q in 4:
+					ci.draw_circle(Vector2(fx + 0.8 + float(q) * 1.9, fy - 6.1), 0.9, [Color(1, 0.4, 0.5), Color(1, 0.85, 0.3), Color(0.9, 0.5, 1.0), Color(1, 1, 1)][(q + si) % 4] if theme != "snow" else Color(0.85, 0.9, 0.95))
+	match sk:
+		0:   # bicycle leaning on the wall
+			if theme != "desert":
+				ci.draw_arc(Vector2(x0 + 5.5, fy - 2.4), 2.3, 0, TAU, 10, Color(0.1, 0.1, 0.12), 0.9)
+				ci.draw_arc(Vector2(x0 + 11.5, fy - 2.4), 2.3, 0, TAU, 10, Color(0.1, 0.1, 0.12), 0.9)
+				ci.draw_polyline(PackedVector2Array([Vector2(x0 + 5.5, fy - 2.4), Vector2(x0 + 8.0, fy - 5.0), Vector2(x0 + 11.5, fy - 2.4)]), Color(0.85, 0.2, 0.2), 0.9)
+		1:   # wheelie bins
+			ci.draw_rect(Rect2(x0 + 4.5, fy - 5.5, 3.2, 5.5), Color(0.25, 0.5, 0.3))
+			ci.draw_rect(Rect2(x0 + 4.2, fy - 6.0, 3.8, 1.2), Color(0.2, 0.4, 0.25))
+			ci.draw_rect(Rect2(x0 + 8.6, fy - 5.5, 3.2, 5.5), Color(0.25, 0.35, 0.6))
+			ci.draw_rect(Rect2(x0 + 8.3, fy - 6.0, 3.8, 1.2), Color(0.2, 0.28, 0.5))
+		2:   # potted plants flanking the door
+			for px in [x0 + 14.2, x0 + 23.4]:
+				ci.draw_rect(Rect2(px - 1.2, fy - 3.0, 2.4, 3.0), Color(0.75, 0.4, 0.25))
+				ci.draw_circle(Vector2(px, fy - 4.2), 2.0, Color(0.22, 0.5, 0.22) if theme != "snow" else Color(0.85, 0.9, 0.95))
+		3:   # air-conditioning unit
+			ci.draw_rect(Rect2(x0 + cell - 10.0, fy - 5.0, 6.5, 5.0), Color(0.78, 0.8, 0.84))
+			ci.draw_circle(Vector2(x0 + cell - 6.75, fy - 2.5), 1.9, Color(0.35, 0.37, 0.42))
+			ci.draw_line(Vector2(x0 + cell - 8.6, fy - 2.5), Vector2(x0 + cell - 4.9, fy - 2.5), Color(0.6, 0.62, 0.66), 0.7)
+		4:   # garden gnome and a flower pot
+			ci.draw_rect(Rect2(x0 + 6.0, fy - 2.6, 1.8, 2.6), Color(0.3, 0.4, 0.8))
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(x0 + 5.8, fy - 2.6), Vector2(x0 + 6.9, fy - 6.2), Vector2(x0 + 8.0, fy - 2.6)]), Color(0.85, 0.15, 0.15))
+		_:
+			pass
+	# drainpipe + gutter
+	ci.draw_line(Vector2(wx + 1.0, wy + 1.0), Vector2(wx + 1.0, fy - 1.0), Color(0.55, 0.57, 0.6), 1.0)
 	# roof
 	var rc: Color = HOUSE_ROOFS[si]
 	match theme:
@@ -292,6 +345,29 @@ static func house(ci: CanvasItem, x0: float, y0: float, cell: float, seed_i: int
 			ci.draw_rect(Rect2(x0 + 14.5, ridge + 3.0, 9, 6.5), Color(0.95, 0.92, 0.84))
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(x0 + 13.5, ridge + 3.2), Vector2(x0 + 19.0, ridge - 1.8), Vector2(x0 + 24.5, ridge + 3.2)]), rc.darkened(0.15))
 			ci.draw_rect(Rect2(x0 + 16.5, ridge + 4.8, 5, 3.4), Color(0.32, 0.48, 0.62))
+		if not snow:
+			match sj:
+				1:   # solar panels on the front slope
+					for q in 2:
+						var sx: float = rx0 + 4.0 + float(q) * 9.5
+						if si % 2 == 1 and q == 1:
+							continue
+						ci.draw_rect(Rect2(sx, ridge + 2.6, 8.5, 6.0), Color(0.12, 0.2, 0.42))
+						ci.draw_rect(Rect2(sx, ridge + 2.6, 8.5, 6.0), Color(0.7, 0.75, 0.8), false, 0.7)
+						ci.draw_line(Vector2(sx + 4.25, ridge + 2.6), Vector2(sx + 4.25, ridge + 8.6), Color(0.5, 0.6, 0.85, 0.7), 0.6)
+						ci.draw_line(Vector2(sx, ridge + 5.6), Vector2(sx + 8.5, ridge + 5.6), Color(0.5, 0.6, 0.85, 0.7), 0.6)
+				2:   # satellite dish
+					ci.draw_circle(Vector2(rx0 + 9.0, back + 3.0), 3.4, Color(0.55, 0.58, 0.62))
+					ci.draw_circle(Vector2(rx0 + 8.5, back + 2.6), 2.8, Color(0.9, 0.92, 0.95))
+					ci.draw_line(Vector2(rx0 + 9.0, back + 3.0), Vector2(rx0 + 11.2, back + 0.6), Color(0.3, 0.32, 0.36), 0.8)
+				3:   # TV aerial
+					ci.draw_line(Vector2(rx0 + 9.0, back + 4.0), Vector2(rx0 + 9.0, back - 6.0), Color(0.3, 0.32, 0.36), 1.0)
+					for q in 3:
+						ci.draw_line(Vector2(rx0 + 6.0, back - 1.0 - float(q) * 2.4), Vector2(rx0 + 12.0, back - 1.0 - float(q) * 2.4), Color(0.3, 0.32, 0.36), 0.8)
+				4:   # skylight
+					if si % 2 == 0:
+						ci.draw_rect(Rect2(x0 + 8.0, ridge + 3.0, 6, 4.5), Color(0.25, 0.3, 0.38))
+						ci.draw_rect(Rect2(x0 + 8.7, ridge + 3.7, 4.6, 3.1), Color(0.6, 0.8, 0.92))
 		if snow:
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(rx0 + 2, back), Vector2(rx1 - 2, back), Vector2(rx1, ridge), Vector2(rx0, ridge)]), Color(0.97, 0.98, 1.0, 0.96))
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(rx0 + 0.5, ridge), Vector2(rx1 - 0.5, ridge), Vector2(rx1 + 0.5, ey - 1.0), Vector2(rx0 - 0.5, ey - 1.0)]), Color(0.93, 0.96, 1.0, 0.95))
@@ -366,12 +442,26 @@ static func garage(ci: CanvasItem, x0: float, y0: float, w: float, tcol: Color, 
 	if theme == "snow":
 		Icons.rr(ci, Rect2(roof.position.x, roof.position.y, roof.size.x, roof.size.y - 2), Color(0.97, 0.98, 1.0, 0.93), 3)
 		ci.draw_line(Vector2(roof.position.x + 2, roof.end.y - 1), Vector2(roof.end.x - 2, roof.end.y - 1), Color(0.75, 0.84, 0.95), 1.4)
+	# roof furniture: air-con boxes, vents, flag pole
+	for q in 2:
+		var ax: float = roof.position.x + 6.0 + float(q) * 9.0
+		ci.draw_rect(Rect2(ax, roof.position.y + 3.0, 7, 6), Color(0.78, 0.8, 0.84))
+		ci.draw_rect(Rect2(ax, roof.position.y + 3.0, 7, 1.6), Color(1, 1, 1, 0.5))
+		ci.draw_circle(Vector2(ax + 3.5, roof.position.y + 6.4), 1.8, Color(0.3, 0.32, 0.36))
+	var fpx: float = roof.end.x - 5.0
+	ci.draw_line(Vector2(fpx, roof.position.y + 9.0), Vector2(fpx, roof.position.y - 9.0), Color(0.6, 0.62, 0.66), 1.2)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(fpx, roof.position.y - 9.0), Vector2(fpx + 9.0, roof.position.y - 7.0), Vector2(fpx, roof.position.y - 3.0)]), tcol.lightened(0.35))
+	ci.draw_circle(Vector2(fpx, roof.position.y - 9.5), 1.1, Color(1.0, 0.85, 0.3))
 	# front fascia: sign
 	ci.draw_rect(Rect2(fas.position.x, fas.position.y + 2, fas.size.x, fas.size.y), tcol.darkened(0.45))
 	Icons.rr(ci, fas, tcol, 2)
 	ci.draw_rect(Rect2(fas.position.x, fas.position.y, fas.size.x, 2.4), tcol.lightened(0.45))          # roof edge
 	ci.draw_rect(Rect2(fas.position.x, fas.position.y + 2.4, fas.size.x, 4.0), tcol.lightened(0.15))
 	ci.draw_rect(Rect2(fas.position.x, fas.end.y - 2.2, fas.size.x, 2.2), tcol.darkened(0.35))           # lower trim
+	var nl: int = int(fas.size.x / 11.0)
+	for k in nl:
+		var lx: float = fas.position.x + 6.0 + float(k) * (fas.size.x - 12.0) / float(maxi(nl - 1, 1))
+		ci.draw_circle(Vector2(lx, fas.end.y - 1.1), 1.0, Color(1.0, 0.97, 0.8))
 	var dark := Color(0.1, 0.12, 0.18)
 	var ink := dark if (type == D.T_ER or type == D.T_WASH) else Color.WHITE
 	Icons.draw(ci, "t%d" % type, Vector2(fas.position.x + 14, fas.position.y + 11.5), 9.0, Color(0.9, 0.12, 0.12) if type == D.T_ER else ink)
@@ -390,15 +480,15 @@ const AUTUMN_LEAVES := [Color(0.85, 0.4, 0.1), Color(0.78, 0.2, 0.12), Color(0.9
 static func tree_kind(theme: String, f: float) -> String:
 	match theme:
 		"autumn":
-			return "broad" if f < 0.62 else ("conifer" if f < 0.78 else ("bare" if f < 0.9 else "bush"))
+			return "broad" if f < 0.45 else ("birch" if f < 0.6 else ("conifer" if f < 0.72 else ("bare" if f < 0.84 else "bush")))
 		"oldtown":
-			return "broad" if f < 0.75 else "bush"
+			return "broad" if f < 0.5 else ("blossom" if f < 0.66 else ("birch" if f < 0.78 else "bush"))
 		"desert":
 			return "palm" if f < 0.4 else ("cactus" if f < 0.68 else "shrub")
 		"snow":
-			return "conifer" if f < 0.72 else ("bare" if f < 0.88 else "bush")
+			return "conifer" if f < 0.6 else ("birch" if f < 0.7 else ("bare" if f < 0.85 else "bush"))
 		_:
-			return "broad" if f < 0.66 else ("conifer" if f < 0.82 else "bush")
+			return "broad" if f < 0.5 else ("blossom" if f < 0.6 else ("birch" if f < 0.72 else ("conifer" if f < 0.86 else "bush")))
 
 
 static func _lobes(ci: CanvasItem, c: Vector2, ring: float, lr: float, n: int, col: Color, phase: float, vary: float, sd: int) -> void:
@@ -420,10 +510,53 @@ static func _star_fill(ci: CanvasItem, c: Vector2, r: float, n: int, inner: floa
 		ci.draw_colored_polygon(PackedVector2Array([c, c + Vector2(cos(a0), sin(a0)) * r0, c + Vector2(cos(a1), sin(a1)) * r1]), col)
 
 
+## Little details around the foot of a plant: grass tufts, fallen leaves / petals, mushrooms, snow drifts, pebbles.
+static func _ground_cover(ci: CanvasItem, base: Vector2, r: float, theme: String, kind: String, sd: int) -> void:
+	if kind == "cactus" or kind == "palm":
+		for k in 3:
+			var p := base + Vector2((hash2(sd, k, 31) - 0.5) * r * 1.6, (hash2(sd, k, 32) - 0.2) * 4.0)
+			ci.draw_circle(p, 1.0, Color(0.5, 0.4, 0.3, 0.8))
+		return
+	if theme == "snow":
+		ci.draw_set_transform(base + Vector2(0, 1.5), 0.0, Vector2(1.0, 0.4))
+		ci.draw_circle(Vector2.ZERO, r * 0.7, Color(0.96, 0.98, 1.0, 0.9))
+		ci.draw_circle(Vector2(-r * 0.2, -r * 0.1), r * 0.4, Color(1, 1, 1, 0.9))
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		return
+	var gcol := Color(0.2, 0.42, 0.18) if theme != "autumn" else Color(0.5, 0.45, 0.18)
+	for k in 7:
+		var gp := base + Vector2((hash2(sd, k, 41) - 0.5) * r * 1.5, (hash2(sd, k, 42) - 0.3) * 4.5)
+		ci.draw_line(gp, gp + Vector2(-1.0, -3.2), gcol, 0.9)
+		ci.draw_line(gp, gp + Vector2(0.9, -3.6), gcol.lightened(0.15), 0.9)
+		ci.draw_line(gp, gp + Vector2(2.0, -2.6), gcol.darkened(0.1), 0.9)
+	if theme == "autumn":
+		for k in 6:
+			var lp := base + Vector2((hash2(sd, k, 51) - 0.5) * r * 2.0, (hash2(sd, k, 52) - 0.2) * 6.0)
+			ci.draw_circle(lp, 1.3, AUTUMN_LEAVES[(sd + k) % 5])
+	elif kind == "blossom":
+		for k in 8:
+			var pp := base + Vector2((hash2(sd, k, 61) - 0.5) * r * 2.2, (hash2(sd, k, 62) - 0.2) * 7.0)
+			ci.draw_circle(pp, 0.9, Color(1.0, 0.8, 0.88, 0.95))
+	elif hash2(sd, 3, 71) > 0.88:
+		var mp := base + Vector2(r * 0.5, 2.0)
+		ci.draw_rect(Rect2(mp + Vector2(-0.5, -1.5), Vector2(1.0, 2.0)), Color(0.92, 0.88, 0.78))
+		ci.draw_circle(mp + Vector2(0, -1.7), 1.6, Color(0.8, 0.25, 0.2))
+		ci.draw_circle(mp + Vector2(-0.5, -2.1), 0.45, Color.WHITE)
+	elif hash2(sd, 4, 72) > 0.5:
+		ci.draw_circle(base + Vector2(-r * 0.6, 1.5), 1.7, Color(0.5, 0.52, 0.55))
+		ci.draw_circle(base + Vector2(-r * 0.6 - 0.4, 1.1), 1.0, Color(0.7, 0.72, 0.75))
+
+
 static func _trunk(ci: CanvasItem, base: Vector2, h: float, w: float, col: Color) -> void:
 	ci.draw_colored_polygon(PackedVector2Array([base + Vector2(-w * 0.75, 0), base + Vector2(-w * 0.5, -h), base + Vector2(w * 0.5, -h), base + Vector2(w * 0.75, 0)]), col.darkened(0.15))
 	ci.draw_colored_polygon(PackedVector2Array([base + Vector2(-w * 0.75, 0), base + Vector2(-w * 0.5, -h), base + Vector2(-w * 0.05, -h), base + Vector2(-w * 0.05, 0)]), col.lightened(0.1))
 	ci.draw_line(base + Vector2(w * 0.2, -1), base + Vector2(w * 0.15, -h * 0.8), col.darkened(0.4), 0.8)
+	ci.draw_line(base + Vector2(-w * 0.3, -2), base + Vector2(-w * 0.25, -h * 0.7), col.darkened(0.3), 0.7)
+	for k in 3:
+		var yy: float = -h * (0.25 + 0.25 * float(k))
+		ci.draw_line(base + Vector2(-w * 0.45, yy), base + Vector2(-w * 0.1, yy + 0.6), col.darkened(0.35), 0.7)
+	# root flare
+	ci.draw_colored_polygon(PackedVector2Array([base + Vector2(-w * 1.3, 0.8), base + Vector2(-w * 0.55, -2.4), base + Vector2(w * 0.55, -2.4), base + Vector2(w * 1.3, 0.8)]), col.darkened(0.1))
 
 
 ## A plant seen from the tilted camera. `base` is where it touches the ground; trunk and crown rise above it.
@@ -440,7 +573,54 @@ static func tree(ci: CanvasItem, base: Vector2, r: float, seed_f: float, theme: 
 	ci.draw_circle(Vector2.ZERO, r * 1.05 * shw, Color(0, 0, 0, 0.14))
 	ci.draw_circle(Vector2.ZERO, r * 0.8 * shw, Color(0, 0, 0, 0.2))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_ground_cover(ci, base, r, theme, kind, sd)
 	match kind:
+		"birch":
+			var bw := Color(0.9, 0.9, 0.86)
+			var th5: float = r * 1.0
+			_trunk(ci, base, th5, r * 0.26, bw)
+			for k in 5:
+				var ky: float = base.y - 2.0 - float(k) * th5 * 0.18
+				ci.draw_line(Vector2(base.x - r * 0.12, ky), Vector2(base.x + r * 0.06, ky), Color(0.15, 0.15, 0.15), 1.0)
+			var bleaf := Color(0.45 + seed_f * 0.1, 0.62, 0.25)
+			match theme:
+				"autumn":
+					bleaf = Color(0.95, 0.78, 0.2)
+				"snow":
+					bleaf = Color(0.0, 0.0, 0.0, 0.0)
+			var cb3 := base + Vector2(0, -th5 - r * 0.6)
+			if bleaf.a > 0.0:
+				ci.draw_set_transform(cb3, 0.0, Vector2(0.78, 1.15))
+				ci.draw_circle(Vector2(0, r * 0.1), r * 0.9, bleaf.darkened(0.4))
+				ci.draw_circle(Vector2(-r * 0.05, 0), r * 0.8, bleaf.darkened(0.15))
+				ci.draw_circle(Vector2(-r * 0.2, -r * 0.2), r * 0.5, bleaf.lightened(0.08))
+				ci.draw_circle(Vector2(-r * 0.3, -r * 0.35), r * 0.22, bleaf.lightened(0.3))
+				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+				for k in 12:
+					var a4: float = hash2(sd, k, 81) * TAU
+					var d4: float = hash2(sd, k, 82) * r * 0.7
+					ci.draw_circle(cb3 + Vector2(cos(a4) * 0.78, sin(a4) * 1.15) * d4, r * 0.08, bleaf.lightened(0.3) if k % 2 == 0 else bleaf.darkened(0.35))
+			else:
+				for k in 5:
+					var a5: float = -PI / 2.0 + (float(k) - 2.0) * 0.5
+					var d5 := Vector2(cos(a5), sin(a5))
+					ci.draw_line(base + Vector2(0, -th5), base + Vector2(0, -th5) + d5 * r * 1.2, Color(0.85, 0.85, 0.82), 1.4)
+					ci.draw_circle(base + Vector2(0, -th5) + d5 * r * 0.7, 1.3, Color(1, 1, 1))
+		"blossom":
+			var pink := Color(0.98, 0.72 + seed_f * 0.1, 0.82)
+			var th6: float = r * 0.8
+			_trunk(ci, base, th6, r * 0.3, Color(0.35, 0.24, 0.2))
+			ci.draw_line(base + Vector2(-r * 0.2, -th6 * 0.6), base + Vector2(-r * 0.6, -th6 * 1.1), Color(0.35, 0.24, 0.2), 1.6)
+			var cc2 := base + Vector2(0, -th6 - r * 0.45)
+			ci.draw_circle(cc2, r, pink.darkened(0.45))
+			_lobes(ci, cc2, r * 0.58, r * 0.5, 8, pink.darkened(0.3), seed_f * 6.0, 0.05, sd)
+			_lobes(ci, cc2 + Vector2(-r * 0.04, -r * 0.06), r * 0.4, r * 0.46, 6, pink.darkened(0.12), seed_f * 5.0, 0.06, sd + 2)
+			ci.draw_circle(cc2 + Vector2(-r * 0.3, -r * 0.35), r * 0.38, pink.lightened(0.1))
+			ci.draw_circle(cc2 + Vector2(-r * 0.4, -r * 0.45), r * 0.16, Color(1, 0.95, 0.97))
+			for k in 16:
+				var a6: float = hash2(sd, k, 83) * TAU
+				var d6: float = hash2(sd, k, 84) * r * 0.85
+				ci.draw_circle(cc2 + Vector2(cos(a6), sin(a6)) * d6, r * 0.09, Color(1, 0.9, 0.94) if k % 2 == 0 else Color(0.85, 0.45, 0.6))
 		"conifer":
 			var gc := Color(0.1 + seed_f * 0.04, 0.32 + seed_f * 0.1, 0.18 + seed_f * 0.05)
 			var snowy: bool = theme == "snow"
@@ -572,6 +752,17 @@ static func tree(ci: CanvasItem, base: Vector2, r: float, seed_f: float, theme: 
 				var d3: float = hash2(sd, k, 4) * r * 0.8
 				ci.draw_circle(c + Vector2(cos(a2), sin(a2)) * d3, r * 0.07, base_c.lightened(0.25) if k % 2 == 0 else base_c.darkened(0.3))
 			ci.draw_arc(c, r * 0.96, 0.2, 1.4, 10, base_c.darkened(0.55), 1.4)
+			# individual leaves along the rim, so the crown has a ragged outline
+			for k in 14:
+				var a7: float = hash2(sd, k, 85) * TAU
+				var lp2 := c + Vector2(cos(a7), sin(a7)) * r * 0.93
+				ci.draw_circle(lp2, r * 0.11, base_c.darkened(0.2) if sin(a7) > 0 else base_c.lightened(0.1))
+			if theme == "meadow" and seed_f > 0.7:
+				for k in 5:   # apples
+					ci.draw_circle(c + Vector2((hash2(sd, k, 86) - 0.5) * r * 1.2, (hash2(sd, k, 87) - 0.3) * r), 1.3, Color(0.88, 0.15, 0.12))
+			if theme == "autumn":
+				for k in 4:
+					ci.draw_circle(base + Vector2((hash2(sd, k, 88) - 0.5) * r * 1.8, 1.5 + hash2(sd, k, 89) * 3.0), 1.1, AUTUMN_LEAVES[(sd + k) % 5])
 
 
 static func rock(ci: CanvasItem, c: Vector2, theme: String = "meadow") -> void:
@@ -597,3 +788,113 @@ static func rock(ci: CanvasItem, c: Vector2, theme: String = "meadow") -> void:
 	elif theme == "meadow" or theme == "oldtown":
 		ci.draw_circle(c + Vector2(-8, 7), 3.0, Color(0.3, 0.5, 0.25, 0.8))
 		ci.draw_circle(c + Vector2(-4, 10), 2.0, Color(0.34, 0.54, 0.28, 0.8))
+
+
+# ------------------------------------------------------------------ scenery props
+static func stump(ci: CanvasItem, b: Vector2, sd: int) -> void:
+	ci.draw_set_transform(b + Vector2(3, 1), 0.0, Vector2(1.3, 0.5))
+	ci.draw_circle(Vector2.ZERO, 6.0, Color(0, 0, 0, 0.22))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ci.draw_rect(Rect2(b + Vector2(-4.5, -6.0), Vector2(9, 6.5)), Color(0.4, 0.27, 0.17))
+	ci.draw_rect(Rect2(b + Vector2(-4.5, -6.0), Vector2(3.5, 6.5)), Color(0.5, 0.35, 0.22))
+	ci.draw_set_transform(b + Vector2(0, -6.0), 0.0, Vector2(1.0, 0.45))
+	ci.draw_circle(Vector2.ZERO, 4.5, Color(0.72, 0.55, 0.36))
+	ci.draw_arc(Vector2.ZERO, 2.8, 0, TAU, 12, Color(0.55, 0.4, 0.25), 0.9)
+	ci.draw_arc(Vector2.ZERO, 1.3, 0, TAU, 8, Color(0.55, 0.4, 0.25), 0.9)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if sd % 2 == 0:
+		ci.draw_circle(b + Vector2(5.5, -1.5), 1.6, Color(0.8, 0.25, 0.2))
+		ci.draw_circle(b + Vector2(5.0, -2.0), 0.4, Color.WHITE)
+
+
+static func log_pile(ci: CanvasItem, b: Vector2) -> void:
+	ci.draw_set_transform(b + Vector2(3, 1), 0.0, Vector2(1.4, 0.4))
+	ci.draw_circle(Vector2.ZERO, 8.0, Color(0, 0, 0, 0.22))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for k in 3:
+		var p := b + Vector2(-5.0 + float(k) * 5.0, -2.5 - (4.0 if k == 1 else 0.0))
+		ci.draw_circle(p, 3.2, Color(0.4, 0.27, 0.17))
+		ci.draw_circle(p, 2.5, Color(0.74, 0.58, 0.38))
+		ci.draw_arc(p, 1.4, 0, TAU, 8, Color(0.55, 0.4, 0.25), 0.7)
+
+
+static func flower_patch(ci: CanvasItem, b: Vector2, sd: int, theme: String) -> void:
+	var cols: Array = [Color(1, 0.4, 0.5), Color(1, 0.85, 0.3), Color(0.8, 0.5, 1.0), Color(1, 1, 1), Color(1, 0.55, 0.2)]
+	if theme == "autumn":
+		cols = [Color(0.9, 0.5, 0.1), Color(0.85, 0.25, 0.15), Color(0.95, 0.75, 0.2)]
+	elif theme == "desert":
+		cols = [Color(0.95, 0.4, 0.55), Color(1, 0.8, 0.3)]
+	for k in 9:
+		var p := b + Vector2((hash2(sd, k, 91) - 0.5) * 18.0, (hash2(sd, k, 92) - 0.5) * 9.0 - 3.0)
+		ci.draw_line(p, p + Vector2(0, 3.0), Color(0.2, 0.45, 0.2), 0.9)
+		ci.draw_circle(p, 1.5, cols[(sd + k) % cols.size()])
+		ci.draw_circle(p, 0.55, Color(1, 0.9, 0.3))
+
+
+static func haystack(ci: CanvasItem, b: Vector2) -> void:
+	ci.draw_set_transform(b + Vector2(4, 1), 0.0, Vector2(1.4, 0.45))
+	ci.draw_circle(Vector2.ZERO, 9.0, Color(0, 0, 0, 0.22))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ci.draw_rect(Rect2(b + Vector2(-8, -7), Vector2(16, 8)), Color(0.82, 0.66, 0.26))
+	ci.draw_circle(b + Vector2(0, -7), 8.0, Color(0.9, 0.74, 0.32))
+	for k in 6:
+		ci.draw_line(b + Vector2(-7 + k * 2.8, -9 + abs(k - 2.5) * 1.5), b + Vector2(-7.5 + k * 2.8, 0), Color(0.7, 0.54, 0.2), 0.8)
+	ci.draw_circle(b + Vector2(-3, -11), 2.0, Color(1, 0.9, 0.55))
+
+
+static func snowman(ci: CanvasItem, b: Vector2) -> void:
+	ci.draw_set_transform(b + Vector2(3, 1), 0.0, Vector2(1.3, 0.4))
+	ci.draw_circle(Vector2.ZERO, 7.0, Color(0.5, 0.6, 0.8, 0.3))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ci.draw_circle(b + Vector2(0, -4.0), 5.5, Color(0.9, 0.94, 0.99))
+	ci.draw_circle(b + Vector2(0, -11.0), 4.3, Color(0.95, 0.97, 1.0))
+	ci.draw_circle(b + Vector2(0, -16.0), 3.2, Color(1, 1, 1))
+	ci.draw_circle(b + Vector2(-1.1, -16.6), 0.5, Color.BLACK)
+	ci.draw_circle(b + Vector2(1.1, -16.6), 0.5, Color.BLACK)
+	ci.draw_colored_polygon(PackedVector2Array([b + Vector2(0, -15.8), b + Vector2(3.4, -15.2), b + Vector2(0, -14.8)]), Color(1.0, 0.5, 0.1))
+	ci.draw_rect(Rect2(b + Vector2(-3.0, -19.6), Vector2(6, 1.2)), Color(0.15, 0.15, 0.2))
+	ci.draw_rect(Rect2(b + Vector2(-2.0, -23.0), Vector2(4, 3.6)), Color(0.15, 0.15, 0.2))
+	ci.draw_rect(Rect2(b + Vector2(-3.4, -13.6), Vector2(6.8, 1.4)), Color(0.85, 0.15, 0.15))
+	ci.draw_line(b + Vector2(-4, -11), b + Vector2(-9, -14), Color(0.35, 0.25, 0.15), 1.0)
+	ci.draw_line(b + Vector2(4, -11), b + Vector2(9, -14), Color(0.35, 0.25, 0.15), 1.0)
+	for k in 3:
+		ci.draw_circle(b + Vector2(0, -11.0 + float(k) * 2.8 - 1.0), 0.5, Color(0.1, 0.1, 0.1))
+
+
+static func bench(ci: CanvasItem, b: Vector2) -> void:
+	ci.draw_set_transform(b + Vector2(3, 1), 0.0, Vector2(1.4, 0.4))
+	ci.draw_circle(Vector2.ZERO, 8.0, Color(0, 0, 0, 0.22))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ci.draw_rect(Rect2(b + Vector2(-8, -9), Vector2(16, 3)), Color(0.5, 0.33, 0.2))
+	ci.draw_rect(Rect2(b + Vector2(-8, -9), Vector2(16, 1)), Color(0.65, 0.45, 0.28))
+	ci.draw_rect(Rect2(b + Vector2(-8, -5), Vector2(16, 3)), Color(0.55, 0.37, 0.22))
+	ci.draw_rect(Rect2(b + Vector2(-7, -2), Vector2(2, 3)), Color(0.2, 0.2, 0.22))
+	ci.draw_rect(Rect2(b + Vector2(5, -2), Vector2(2, 3)), Color(0.2, 0.2, 0.22))
+
+
+static func tumbleweed(ci: CanvasItem, c: Vector2, rot: float) -> void:
+	ci.draw_set_transform(c + Vector2(2, 5), 0.0, Vector2(1.2, 0.4))
+	ci.draw_circle(Vector2.ZERO, 6.0, Color(0, 0, 0, 0.2))
+	ci.draw_set_transform(c, rot, Vector2.ONE)
+	for k in 7:
+		var a: float = TAU * float(k) / 7.0
+		ci.draw_arc(Vector2.ZERO, 5.0, a, a + 2.2, 8, Color(0.6, 0.45, 0.25), 0.9)
+	ci.draw_arc(Vector2.ZERO, 3.0, 0.5, 4.5, 8, Color(0.7, 0.55, 0.32), 0.9)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Street lamp standing on the pavement; returns nothing, the glow at night is drawn by the world view at `lamp_head(base)`.
+static func lamp_head(base: Vector2) -> Vector2:
+	return base + Vector2(2.5, -19.0)
+
+
+static func lamp(ci: CanvasItem, base: Vector2) -> void:
+	ci.draw_set_transform(base + Vector2(3, 1), 0.0, Vector2(1.5, 0.35))
+	ci.draw_circle(Vector2.ZERO, 3.2, Color(0, 0, 0, 0.3))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	ci.draw_rect(Rect2(base + Vector2(-1.8, -2.0), Vector2(3.6, 2.4)), Color(0.28, 0.3, 0.34))
+	ci.draw_line(base, base + Vector2(0, -18.0), Color(0.24, 0.26, 0.3), 1.8)
+	ci.draw_line(base + Vector2(-0.4, -1), base + Vector2(-0.4, -17.5), Color(0.5, 0.52, 0.56), 0.6)
+	ci.draw_line(base + Vector2(0, -18.0), base + Vector2(2.5, -19.5), Color(0.24, 0.26, 0.3), 1.4)
+	Icons.rr(ci, Rect2(base + Vector2(0.2, -21.0), Vector2(5.0, 2.6)), Color(0.3, 0.32, 0.36), 1.2)
+	ci.draw_rect(Rect2(base + Vector2(1.0, -18.7), Vector2(3.4, 0.9)), Color(1.0, 0.95, 0.75))
