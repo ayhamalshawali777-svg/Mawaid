@@ -143,6 +143,7 @@ static func label(text: String, size: int = 18, color: Color = C_TEXT, align: in
 	l.text_direction = Tr.text_dir() as Control.TextDirection
 	if Tr.is_ar():
 		l.language = "ar"
+		l.add_theme_constant_override("line_spacing", -7)     # the Arabic font has very tall lines
 	l.add_theme_font_size_override("font_size", ts(size) if scaled else size)
 	l.add_theme_color_override("font_color", color)
 	l.horizontal_alignment = align as HorizontalAlignment

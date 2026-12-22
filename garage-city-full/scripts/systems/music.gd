@@ -3,7 +3,7 @@ extends RefCounted
 ## Soft pads that swell and fade, a gentle pluck / bell melody, a slow arpeggio underneath, a deep sine bass
 ## and a natural ambience (rain or wind). A small reverb gives it space. No drums, so it never feels rushed.
 
-const RATE := 12000
+const RATE := 16000
 
 # bpm, chords (MIDI notes, bar by bar, repeated), melody = per bar a list of [beat, midi, beats long],
 # voice: "pluck" (soft piano-like) or "bell" (glassy FM), amb: "none" / "rain" / "wind".

@@ -260,9 +260,18 @@ func _modal(title: String, body: String, buttons: Array, extra: Control = null, 
 	for side in ["left", "right", "top", "bottom"]:
 		m.add_theme_constant_override("margin_" + side, 24)
 	panel.add_child(m)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 12)
+	m.add_child(outer)
+	# everything except the buttons scrolls if it is taller than the screen (long Arabic text, big fonts)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	outer.add_child(scroll)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
-	m.add_child(v)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(v)
 	var head := HBoxContainer.new()
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
 	head.add_theme_constant_override("separation", 12)
@@ -289,9 +298,19 @@ func _modal(title: String, body: String, buttons: Array, extra: Control = null, 
 		b.pressed.connect(bd[1])
 		grid.add_child(b)
 	cc.add_child(grid)
-	v.add_child(cc)
+	outer.add_child(cc)
 	ui_root.add_child(dim)
 	modal = dim
+	var btn_h: float = (54.0 + 10.0) * ceilf(float(buttons.size()) / 3.0) + 12.0 if not buttons.is_empty() else 0.0
+	_fit_scroll.call_deferred(scroll, v, 720.0 - 48.0 - 24.0 - btn_h)
+
+
+## Gives the scroll area the height of its content, but never more than `max_h` so the buttons stay on screen.
+func _fit_scroll(scroll: ScrollContainer, content: Control, max_h: float) -> void:
+	if not is_instance_valid(scroll) or not is_instance_valid(content):
+		return
+	var h: float = content.get_combined_minimum_size().y
+	scroll.custom_minimum_size = Vector2(maxf(content.get_combined_minimum_size().x, 632.0), minf(h, max_h))
 
 
 func _close_modal() -> void:

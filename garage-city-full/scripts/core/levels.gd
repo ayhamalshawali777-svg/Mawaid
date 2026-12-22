@@ -121,13 +121,19 @@ static func get_level(id: int, seed_override: int = -1) -> Dictionary:
 	# harder than v1 everywhere: much faster early on, a gentler step in the stages that were already tough
 	var old_spawn := clampf(22.0 - 0.18 * float(id - 1), 15.5, 22.0)
 	s["spawn"] = old_spawn * lerpf(0.82, 0.95, float(id - 1) / 29.0)
-	s["patience_k"] = lerpf(1.15, 1.25, float(id - 1) / 29.0)     # no pause button, so drivers wait longer
+	s["patience_k"] = lerpf(1.3, 1.4, float(id - 1) / 29.0)     # no pause button, so drivers wait longer
 	s["money"] = int(lerpf(0.82, 1.0, float(id - 1) / 29.0) * float(120 + 55 * types.size() + 4 * id + (110 if water in ["v", "h", "diag", "moat"] else 0) + (40 if layout == "oldtown" else 0)))
 	s["max_cars"] = mini(40 + id, 60)
-	s["max_acc"] = 5 if id == 1 else 4
+	s["max_acc"] = 5 if id <= 12 else 4
 	s["max_angry"] = 8 if id < 12 else (9 if id < 20 else 10)
-	s["star_wait"] = maxf(15.0 - 0.13 * float(id - 1), 11.0)   # 3 stars need a really quick service
-	s["star_angry"] = 1
+	# 3 stars need quick service, but it must stay possible: stage 1 has one long route, so it gets the most time
+	if id == 1:
+		s["star_wait"] = 34.0
+	elif id == 2:
+		s["star_wait"] = 26.0
+	else:
+		s["star_wait"] = maxf(20.0 - 0.18 * float(id - 3), 14.0)
+	s["star_angry"] = 2 if id <= 8 else 1
 	s["grow"] = {"first": int(38 - id * 0.3), "every": int(31 - id * 0.25), "max": n_houses + 5 + id / 6}
 	# landmarks (special buildings with their own road requirement) appear only in advanced stages
 	if id >= 12:

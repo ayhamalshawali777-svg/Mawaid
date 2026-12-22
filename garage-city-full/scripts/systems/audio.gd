@@ -48,6 +48,13 @@ func apply() -> void:
 
 
 func _ensure_track() -> void:
+	if not _cache.has(_want):
+		# the tunes are pre-rendered into res://audio (nothing to synthesise on the phone)
+		var path := "res://audio/track%d.res" % _want
+		if ResourceLoader.exists(path):
+			var res = load(path)
+			if res is AudioStreamWAV:
+				_cache[_want] = res
 	if _cache.has(_want):
 		if _playing != _want or not _music.playing:
 			_music.stream = _cache[_want]
@@ -57,7 +64,7 @@ func _ensure_track() -> void:
 	if _thread != null:
 		return   # a tune is still being generated; _on_ready will pick up the latest wish
 	_thread = Thread.new()
-	_thread.start(_generate.bind(_want))
+	_thread.start(_generate.bind(_want), Thread.PRIORITY_LOW)   # fallback only: synthesise quietly in the background
 
 
 func _generate(track: int) -> void:
