@@ -443,6 +443,41 @@ func _place_road(x: int, y: int, k: int) -> String:
 	return ""
 
 
+## Dry run of a road placement for the planning mode: returns [error_or_skip_or_empty, cost].
+func plan_cell(x: int, y: int, k: int) -> Array:
+	if over or not inb(x, y):
+		return ["skip", 0]
+	var i := idx(x, y)
+	if bld[i] >= 0:
+		return ["skip", 0]
+	if terrain[i] == 2:
+		return ["err.rock", 0]
+	if terrain[i] == 1 and ctrl[i] != 3:
+		return ["err.water", 0]
+	if road[i] == k or ctrl[i] == 3:
+		return ["skip", 0]
+	if road[i] > 0 and k < road[i]:
+		return ["skip", 0]
+	var cost: int = D.TOOL_INFO["avenue"]["cost"] - 2 if road[i] > 0 else D.TOOL_INFO["road"]["cost"] if k == 1 else D.TOOL_INFO["avenue"]["cost"]
+	return ["", cost]
+
+
+## Lays a road that was already paid for (construction crews finish it). Returns false if the cell is no longer valid.
+## `bump` = false lets the crew batch the network-version change so the map is not redrawn for every tile.
+func place_road_prepaid(x: int, y: int, k: int, bump: bool = true) -> bool:
+	if not inb(x, y):
+		return false
+	var i := idx(x, y)
+	if bld[i] >= 0 or terrain[i] == 2 or (terrain[i] == 1 and ctrl[i] != 3):
+		return false
+	if road[i] >= k:
+		return true
+	road[i] = k
+	if bump:
+		net_ver += 1
+	return true
+
+
 func _place_ctrl(x: int, y: int, c: int) -> String:
 	var i := idx(x, y)
 	if road[i] == 0:

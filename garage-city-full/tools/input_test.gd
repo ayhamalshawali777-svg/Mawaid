@@ -36,15 +36,14 @@ func _process(_d: float) -> bool:
 		game._start_play()
 	elif frame == 5:
 		# draw a road from (4,3) to (20,3) quickly (skipping cells -> interpolation)
+		game.zoom = 1.0
+		game.pan = Vector2.ZERO
 		game._select_tool("road")
 		_mouse(true, _cp(4, 3))
 		_move(_cp(12, 3))
 		_move(_cp(12, 8))
 		_mouse(false, _cp(12, 8))
-		var n := 0
-		for i in game.sim.NCELLS:
-			if game.sim.road[i] > 0:
-				n += 1
+		var n := _roads()
 		print("road cells after drag: ", n, " money ", game.sim.money)
 		# signal on a junction: create one
 		_mouse(true, _cp(12, 5), MOUSE_BUTTON_LEFT)
@@ -83,7 +82,11 @@ func _process(_d: float) -> bool:
 		quit()
 	return false
 
+## Roads are planned first: approve the plan and let the crew finish before counting.
 func _roads() -> int:
+	game.confirm_plan()
+	for k in 400:
+		game.build.update(0.05)
 	var n := 0
 	for i in game.sim.NCELLS:
 		if game.sim.road[i] > 0:

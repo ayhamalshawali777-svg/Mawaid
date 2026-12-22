@@ -80,12 +80,14 @@ func _draw() -> void:
 	_symbols = bool(Save.get_setting("symbols"))
 	_draw_water_waves()
 	_draw_roadworks()
+	game.build.draw_ground(self, anim_t)
 	_draw_signals()
 	_draw_junction_warnings()
 	_draw_buildings()
 	if _fx_on:
 		life.draw_ground_life(self, game.night, game.rain)
 	_draw_cars()
+	game.build.draw_vehicles(self, anim_t)
 	if _fx_on:
 		life.draw_sky_life(self, game.night, game.rain)
 	if game.night:

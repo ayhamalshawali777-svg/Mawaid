@@ -10,6 +10,7 @@ const SettingsView = preload("res://scripts/ui/settings_view.gd")
 const TerrainLayer = preload("res://scripts/game/terrain_layer.gd")
 const GroundLayer = preload("res://scripts/game/ground_layer.gd")
 const SceneryLayer = preload("res://scripts/game/scenery_layer.gd")
+const Construction = preload("res://scripts/game/construction.gd")
 const WorldView = preload("res://scripts/game/world_view.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const Snd = preload("res://scripts/systems/snd.gd")
@@ -52,6 +53,12 @@ var hud: Hud
 var terrain: TerrainLayer
 var ground: GroundLayer
 var scenery: SceneryLayer
+var build: Construction
+var plan_bar: PanelContainer
+var plan_lbl: Label
+var plan_ok: Button
+var plan_no: Button
+var _bar_ver := -1
 var world: WorldView
 var layer: CanvasLayer
 var ui_root: Control
@@ -90,6 +97,8 @@ func _ready() -> void:
 	sand = w == "sand"
 	tool = stage["tools"][0]
 
+	build = Construction.new()
+	build.setup(sim)
 	ground = GroundLayer.new()
 	ground.setup(sim)
 	add_child(ground)
@@ -98,6 +107,7 @@ func _ready() -> void:
 	add_child(terrain)
 	scenery = SceneryLayer.new()
 	scenery.setup(sim)
+	scenery.build_ref = build
 	add_child(scenery)
 	world = WorldView.new()
 	world.setup(self)
@@ -114,6 +124,7 @@ func _ready() -> void:
 	layer.add_child(ui_root)
 	ui_root.add_child(_make_frame())
 	_build_hud()
+	_make_plan_bar()
 	zoom = DEFAULT_ZOOM
 	var base_sz := Vector2(D.COLS * CELL, D.ROWS * CELL)
 	pan = (base_sz - base_sz * zoom) * 0.5
@@ -576,6 +587,9 @@ func _show_result() -> void:
 
 ## Android back button: pause / resume while playing.
 func on_back() -> void:
+	if phase == "play" and not build.plan.is_empty():
+		cancel_plan()
+		return
 	if phase == "perk":
 		return
 	if phase == "play":
@@ -794,6 +808,10 @@ func _key(k: InputEventKey) -> void:
 			_on_zoom_button(-1)
 		KEY_0:
 			_on_zoom_button(0)
+		KEY_ENTER, KEY_KP_ENTER:
+			confirm_plan()
+		KEY_BACKSPACE, KEY_DELETE:
+			cancel_plan()
 		KEY_ESCAPE:
 			on_back()
 
@@ -867,9 +885,71 @@ func _release() -> void:
 
 
 func _apply(t: String, c: Vector2i, first: bool) -> void:
+	if t == "road" or t == "avenue":
+		# roads are *planned* first; a crew builds them once the player approves the plan
+		_report(build.plan_add(c.x, c.y, 1 if t == "road" else 2))
+		return
+	if t == "erase" and build.plan_has(c.x, c.y):
+		build.plan_remove(c.x, c.y)
+		return
 	if t == "erase" and not first and sim.bld[sim.idx(c.x, c.y)] >= 0:
 		return
 	_report(sim.build(t, c.x, c.y))
+
+
+# ------------------------------------------------------------------ road plan: approve / cancel
+func _make_plan_bar() -> void:
+	plan_bar = PanelContainer.new()
+	plan_bar.add_theme_stylebox_override("panel", Ui.panel_box(14, 0.96, 10))
+	plan_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	plan_bar.add_child(hb)
+	var ic := Control.new()
+	ic.custom_minimum_size = Vector2(4, 4)
+	hb.add_child(ic)
+	plan_lbl = Ui.label("", 18, Ui.C_TEXT)
+	plan_lbl.custom_minimum_size = Vector2(200, 0)
+	plan_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hb.add_child(plan_lbl)
+	plan_ok = Ui.button("", Vector2(150, 46), Color(0.3, 0.8, 0.45))
+	plan_ok.pressed.connect(confirm_plan)
+	hb.add_child(plan_ok)
+	plan_no = Ui.button("", Vector2(120, 46), Color(0.9, 0.35, 0.3))
+	plan_no.pressed.connect(cancel_plan)
+	hb.add_child(plan_no)
+	plan_bar.visible = false
+	ui_root.add_child(plan_bar)
+
+
+func _refresh_plan_bar() -> void:
+	var show := phase == "play" and not build.plan.is_empty()
+	if plan_bar.visible != show:
+		plan_bar.visible = show
+	if not show:
+		return
+	plan_lbl.text = Tr.t("plan.info", [build.plan.size(), build.plan_total()])
+	plan_ok.text = "✔ " + Tr.t("plan.build")
+	plan_no.text = "✖ " + Tr.t("plan.cancel")
+	plan_ok.disabled = build.plan_total() > sim.money
+	plan_bar.reset_size()
+	plan_bar.position = Vector2((1280.0 - plan_bar.size.x) * 0.5, 572.0)
+
+
+func confirm_plan() -> void:
+	if phase != "play":
+		return
+	var r := build.confirm()
+	if r == "":
+		Snd.sfx("place")
+		_toast(Tr.t("plan.crew"), 2.2)
+	else:
+		_report(r)
+
+
+func cancel_plan() -> void:
+	build.plan_clear()
+	Snd.sfx("click")
 
 
 func _report(msg: String) -> void:
@@ -895,6 +975,11 @@ func _process(delta: float) -> void:
 			_show_result()
 		elif not sim.perk_choices.is_empty():
 			_show_perks()
+	if phase == "play":
+		build.update(delta)
+	if build.plan_ver != _bar_ver or plan_bar.visible != (phase == "play" and not build.plan.is_empty()):
+		_bar_ver = build.plan_ver
+		_refresh_plan_bar()
 	var i := 0
 	while i < popups.size():
 		popups[i]["age"] += delta

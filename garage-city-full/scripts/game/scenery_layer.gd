@@ -14,6 +14,8 @@ const DENSITY := {"meadow": 0.88, "autumn": 0.86, "oldtown": 0.93, "desert": 0.9
 var sim
 var theme := "meadow"
 var _ver := -1
+var _cver := -1
+var build_ref = null
 var lamps: PackedVector2Array = PackedVector2Array()      # glow points for the night pass
 var lamp_bases: PackedVector2Array = PackedVector2Array()
 
@@ -24,8 +26,12 @@ func setup(s) -> void:
 
 
 func _process(_delta: float) -> void:
-	if sim != null and sim.net_ver != _ver:
+	if sim == null:
+		return
+	var cv: int = build_ref.clear_ver if build_ref != null else 0
+	if sim.net_ver != _ver or cv != _cver:
 		_ver = sim.net_ver
+		_cver = cv
 		queue_redraw()
 
 
@@ -84,6 +90,8 @@ func _draw_nature() -> void:
 		for x in COLS:
 			var i: int = y * COLS + x
 			if sim.terrain[i] != 0 or sim.road[i] != 0 or sim.bld[i] >= 0:
+				continue
+			if build_ref != null and build_ref.is_cleared(x, y):
 				continue
 			if _near_building(x, y):
 				continue

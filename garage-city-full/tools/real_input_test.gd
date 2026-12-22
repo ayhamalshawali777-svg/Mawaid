@@ -13,7 +13,11 @@ func _init() -> void:
 func _cp(x: int, y: int) -> Vector2:
 	return game.MAP_OFF + Vector2((x + 0.5) * 38, (y + 0.5) * 38)
 
+## Roads are planned first: approve the plan and let the crew finish before counting.
 func _roads() -> int:
+	game.confirm_plan()
+	for k in 400:
+		game.build.update(0.05)
 	var n := 0
 	for i in game.sim.NCELLS:
 		if game.sim.road[i] > 0:
@@ -52,6 +56,8 @@ func _process(_d: float) -> bool:
 	elif frame == 10:
 		game._start_play()
 	elif frame == 15:
+		game.zoom = 1.0
+		game.pan = Vector2.ZERO
 		game._select_tool("road")
 		var b := _roads()
 		_touch(true, _cp(4, 12))

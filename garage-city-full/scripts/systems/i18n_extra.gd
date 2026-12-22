@@ -2,6 +2,7 @@ extends RefCounted
 ## Texts added for the main version: perks, one-way streets, VIP, combos, events, regions, daily challenge.
 
 const EN := {
+	"plan.info": "%d tiles  -  $%d", "plan.build": "Build", "plan.cancel": "Cancel", "plan.crew": "The road crew is on its way!",
 	"set.symbols": "Symbols on cars", "set.vibrate": "Vibrate on crash",
 	"help.p7.t": "One-way streets, VIPs and combos",
 	"help.p7.b": "One-way streets: cars drive only in the arrow's direction, a bit faster. Paint your own with the One-way tool.\nVIP cars (gold crown) pay 3x but have little patience. Combo cars show a second colour: they visit both garages and pay a bonus.",
@@ -13,12 +14,13 @@ const EN := {
 	"region.2.name": "Old Town", "region.2.desc": "One-way streets, VIP guests and power cuts.",
 	"region.3.name": "Sunset Highway", "region.3.desc": "Combo jobs, festivals and a fast highway.",
 	"region.4.name": "Frost Metro", "region.4.desc": "Ice, storms and everything at once.",
-	"stage.1.tip": "Cars appear at houses and need a garage of the SAME colour.\nDrag to draw roads from each house to the blue Repair garage.\nYellow triangles mark junctions where cars can CRASH - keep them simple.\nKeep cars moving - patient drivers don't last forever!",
+	"stage.1.tip": "Cars appear at houses and need a garage of the SAME colour.\nDrag to PLAN a road from each house to the blue Repair garage, then press Build - a crew paves it in seconds.\nYellow triangles mark junctions where cars can CRASH - keep them simple.\nKeep cars moving - patient drivers don't last forever!",
 	"err.fixed": "This part of the city is built in - it cannot be removed.",
 	"toast.blackout": "POWER CUT! Signals are dark - junctions can crash!",
 	"toast.festival": "FESTIVAL! Twice the traffic for a while.",
 	"pop.blackout": "Power cut!", "pop.festival": "Festival!", "pop.insured": "Insured!",
 	"tool.oneway": "One-way",
+	"tip.road": "Drag to PLAN a street, then press Build - the crew paves it in seconds", "tip.avenue": "Plan fast roads (also upgrades streets), then press Build",
 	"tip.oneway": "Drag along a road to paint a one-way arrow. Cars then drive only that way, a little faster. Tap a cell to clear it.",
 	"perk.title": "Choose a perk", "perk.sub": "One card helps you for the rest of this level.",
 	"perk.patience.n": "Patient Drivers", "perk.patience.d": "Drivers wait 20% longer before getting angry.",
@@ -78,6 +80,7 @@ const EN := {
 }
 
 const AR := {
+	"plan.info": "%d مربع  -  $%d", "plan.build": "ابنِ", "plan.cancel": "إلغاء", "plan.crew": "طاقم الإنشاء في الطريق!",
 	"set.symbols": "رموز على السيارات", "set.vibrate": "اهتزاز عند الحادث",
 	"help.p7.t": "اتجاه واحد ومهمّون ومزدوجة",
 	"help.p7.b": "شوارع الاتجاه الواحد: تسير السيارات باتجاه السهم فقط وبسرعة أكبر قليلاً. ارسم شوارعك بأداة الاتجاه الواحد.\nالسيارات المهمة (تاج ذهبي) تدفع 3 أضعاف لكن صبرها قليل. السيارات المزدوجة بلون ثانٍ: تزور كراجين وتدفع مكافأة.",
@@ -89,12 +92,13 @@ const AR := {
 	"region.2.name": "المدينة القديمة", "region.2.desc": "شوارع باتجاه واحد وضيوف مهمون وانقطاع كهرباء.",
 	"region.3.name": "طريق الغروب", "region.3.desc": "مهام مزدوجة ومهرجانات وطريق سريع.",
 	"region.4.name": "مترو الصقيع", "region.4.desc": "جليد وعواصف وكل شيء معاً.",
-	"stage.1.tip": "تظهر السيارات عند البيوت وتحتاج كراجاً بنفس لونها.\nاسحب لرسم طريق من كل بيت إلى كراج الصيانة الأزرق.\nالمثلثات الصفراء تعني تقاطعاً قد يسبب حادثاً، فاجعل الطرق بسيطة.\nأبقِ السيارات تتحرك، فصبر السائقين محدود!",
+	"stage.1.tip": "تظهر السيارات عند البيوت وتحتاج كراجاً بنفس لونها.\nاسحب لتخطيط طريق من كل بيت إلى كراج الصيانة الأزرق، ثم اضغط ابنِ ليعبّده الطاقم خلال ثوانٍ.\nالمثلثات الصفراء تعني تقاطعاً قد يسبب حادثاً، فاجعل الطرق بسيطة.\nأبقِ السيارات تتحرك، فصبر السائقين محدود!",
 	"err.fixed": "هذا الجزء مبني مسبقاً في المدينة ولا يمكن إزالته.",
 	"toast.blackout": "انقطاع الكهرباء! الإشارات مطفأة والتقاطعات خطرة!",
 	"toast.festival": "مهرجان! ضعف الزحام لفترة.",
 	"pop.blackout": "انقطاع كهرباء!", "pop.festival": "مهرجان!", "pop.insured": "مؤمَّن!",
 	"tool.oneway": "اتجاه واحد",
+	"tip.road": "اسحب لتخطيط شارع ثم اضغط ابنِ - يعبّده الطاقم خلال ثوانٍ", "tip.avenue": "خطّط طريقاً سريعاً (يطوّر الشوارع أيضاً) ثم اضغط ابنِ",
 	"tip.oneway": "اسحب على طريق لرسم سهم اتجاه واحد. تسير السيارات في هذا الاتجاه فقط وبسرعة أكبر قليلاً. المس خانة لمسحه.",
 	"perk.title": "اختر ميزة", "perk.sub": "تفيدك بطاقة واحدة طوال بقية هذه المرحلة.",
 	"perk.patience.n": "سائقون صابرون", "perk.patience.d": "ينتظر السائقون أطول بنسبة 20% قبل أن يغضبوا.",

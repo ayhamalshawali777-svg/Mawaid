@@ -3,6 +3,7 @@ extends SceneTree
 const Sim = preload("res://scripts/core/sim.gd")
 const D = preload("res://scripts/core/data.gd")
 const Bot = preload("res://tools/bot.gd")
+const Construction = preload("res://scripts/game/construction.gd")
 var fails := 0
 
 func check(name: String, ok: bool) -> void:
@@ -81,5 +82,32 @@ func _init() -> void:
 	check("signal is live normally", s6.signal_live(ci))
 	s6.blackout_until = 20.0
 	check("signal is dark during a power cut", not s6.signal_live(ci))
+	# --- road planning + construction crew
+	var s7 = Sim.new()
+	s7.setup(D.stage_by_id(1).duplicate(true), 5)
+	var cr = Construction.new()
+	cr.setup(s7)
+	var m7: int = s7.money
+	var planned := 0
+	for x in range(5, 11):
+		if cr.plan_add(x, 9, 1) == "":
+			planned += 1
+	check("planning does not build or charge", planned == 6 and s7.road[s7.idx(7, 9)] == 0 and s7.money == m7)
+	check("plan cost is the sum of the tiles", cr.plan_total() == planned * D.TOOL_INFO["road"]["cost"])
+	cr.plan_remove(10, 9)
+	check("a planned tile can be removed", cr.plan.size() == planned - 1)
+	check("confirming pays up front", cr.confirm() == "" and s7.money == m7 - (planned - 1) * D.TOOL_INFO["road"]["cost"] and cr.busy())
+	check("tiles are not roads before the crew arrives", s7.road[s7.idx(7, 9)] == 0)
+	for k in 400:
+		cr.update(0.05)
+	var built := 0
+	for x in range(5, 10):
+		if s7.road[s7.idx(x, 9)] == 1:
+			built += 1
+	check("crew finishes the planned road", built == planned - 1 and not cr.busy())
+	check("avenue upgrade is plannable", cr.plan_add(6, 9, 2) == "")
+	check("planning is refused without money", (func():
+		s7.money = 0
+		return cr.plan_add(8, 10, 1) == "err.money").call())
 	print("fails: ", fails)
 	quit(1 if fails > 0 else 0)
