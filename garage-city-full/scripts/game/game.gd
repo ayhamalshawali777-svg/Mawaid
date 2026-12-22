@@ -24,9 +24,9 @@ const Lv = preload("res://scripts/core/levels.gd")
 signal exit_menu
 signal go_stage(id: int)
 
-const MAP_OFF := Vector2(32, 60)          # top-left of the map window (between the HUD bars)
-const VIEW := Vector2(1216, 566)          # size of the map window
-const ZOOM_MIN := 0.93                    # whole map fits in the window
+const MAP_OFF := Vector2(0, 60)          # top-left of the map window (between the HUD bars)
+const VIEW := Vector2(1280, 566)          # size of the map window: the map runs edge to edge, left to right
+const ZOOM_MIN := 1280.0 / 1216.0         # the map exactly fills the screen width (it scrolls up/down)
 const CELL := D.CELL
 const DRAG_TOOLS := ["road", "avenue", "erase", "bridge", "oneway"]
 const ZOOM_MAX := 3.2
@@ -179,7 +179,9 @@ func _make_frame() -> Control:
 		ci.draw_rect(Rect2(0, MAP_OFF.y + VIEW.y, 1280, 720.0 - MAP_OFF.y - VIEW.y), bg)
 		ci.draw_rect(Rect2(0, MAP_OFF.y, MAP_OFF.x, VIEW.y), bg)
 		ci.draw_rect(Rect2(MAP_OFF.x + VIEW.x, MAP_OFF.y, 1280.0 - MAP_OFF.x - VIEW.x, VIEW.y), bg)
-		ci.draw_rect(Rect2(MAP_OFF.x - 1, MAP_OFF.y - 1, VIEW.x + 2, VIEW.y + 2), Color(0.4, 0.5, 0.75, 0.35), false, 2.0))
+		var edge := Color(0.4, 0.5, 0.75, 0.35)
+		ci.draw_line(Vector2(0, MAP_OFF.y), Vector2(1280, MAP_OFF.y), edge, 2.0)
+		ci.draw_line(Vector2(0, MAP_OFF.y + VIEW.y), Vector2(1280, MAP_OFF.y + VIEW.y), edge, 2.0))
 	return fr
 
 
