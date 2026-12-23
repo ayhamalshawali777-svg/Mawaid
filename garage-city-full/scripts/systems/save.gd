@@ -10,6 +10,8 @@ const DEFAULT_SETTINGS := {
 	"music_on": true,
 	"music_vol": 0.5,
 	"music_track": 0,
+	"city_on": true,       # quiet city ambience (traffic, workshops, people) during a stage
+	"city_vol": 0.5,
 	"finger_offset": true,
 	"show_fps": false,
 	"fx": false,         # cinematic look is opt-in (lighting, moving water and trees)
@@ -21,7 +23,7 @@ const DEFAULT_SETTINGS := {
 const MAX_FILE_BYTES := 64 * 1024      # a real save is < 2 KB; anything bigger is not ours
 const MAX_STAGE := 120
 const SETTING_RANGES := {              # numeric settings: [min, max]
-	"sfx_vol": [0.0, 1.0], "music_vol": [0.0, 1.0], "music_track": [0, 2], "text_size": [0, 2],
+	"sfx_vol": [0.0, 1.0], "music_vol": [0.0, 1.0], "city_vol": [0.0, 1.0], "music_track": [0, 2], "text_size": [0, 2],
 }
 
 static var data := {"stars": {}, "best_endless": 0, "settings": {}}

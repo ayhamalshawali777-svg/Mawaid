@@ -16,3 +16,18 @@ static func apply() -> void:
 	var n := _node()
 	if n:
 		n.apply()
+
+static func city_enter() -> void:
+	var n := _node()
+	if n:
+		n.city_enter()
+
+static func city_leave() -> void:
+	var n := _node()
+	if n:
+		n.city_leave()
+
+static func city_preview() -> void:
+	var n := _node()
+	if n:
+		n.city_preview()

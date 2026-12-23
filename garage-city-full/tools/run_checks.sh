@@ -18,6 +18,7 @@ run "input (headless)"      "touch road cells added: 7.*" "$G" --headless --path
 if command -v xvfb-run >/dev/null; then
 	X=(xvfb-run -a -s "-screen 0 1280x720x24" "$G" --path . --rendering-driver opengl3 --resolution 1280x720)
 	run "menu/stage navigation" "fails: 0"  "${X[@]}" -s tools/tests/nav_test.gd
+	run "city sound + cash"     "fails: 0"  "${X[@]}" -s tools/tests/audio_test.gd
 	run "real touch + mouse"    "TOUCH roads added: 8" "${X[@]}" -s tools/tests/real_input_test.gd
 fi
 exit $fail

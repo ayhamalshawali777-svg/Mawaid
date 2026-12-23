@@ -97,6 +97,14 @@ var pan := Vector2.ZERO      # map origin offset from MAP_OFF (<= 0 when zoomed 
 var _touch_mode := false     # last pointer was a finger (enables the finger lift)
 
 
+func _enter_tree() -> void:
+	Snd.city_enter()
+
+
+func _exit_tree() -> void:
+	Snd.city_leave()
+
+
 func _ready() -> void:
 	sim = Sim.new()
 	stage = stage_override if not stage_override.is_empty() else D.stage_by_id(stage_id)

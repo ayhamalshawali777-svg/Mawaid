@@ -51,6 +51,7 @@ func _build() -> void:
 	_toggle_with_slider(v, Tr.t("set.sfx"), "sfx_on", "sfx_vol", true)
 	# music
 	_toggle_with_slider(v, Tr.t("set.music"), "music_on", "music_vol", false)
+	_toggle_with_slider(v, Tr.t("set.city"), "city_on", "city_vol", false)
 	# tune
 	var trow := _row(v, Tr.t("set.tune"))
 	var track: int = int(Save.get_setting("music_track"))
@@ -149,6 +150,8 @@ func _toggle_with_slider(parent: Control, title: String, on_key: String, vol_key
 		Snd.apply())
 	if is_sfx:
 		sl.drag_ended.connect(func(_c: bool): Snd.sfx("ding"))
+	elif vol_key == "city_vol":
+		sl.drag_ended.connect(func(_c: bool): Snd.city_preview())
 	row.add_child(sl)
 
 

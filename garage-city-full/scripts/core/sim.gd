@@ -1604,7 +1604,7 @@ func _finish_service(b: Building, a: Dictionary) -> void:
 		var pay1 := int(round(base * perk_pay))
 		money += pay1
 		popup.emit(pos, "+$%d" % pay1, Color(0.55, 1.0, 0.6))
-		sfx.emit("ding")
+		sfx.emit("cash")
 		b.out.append(a)
 		_release_combo(b)
 		return
@@ -1621,7 +1621,7 @@ func _finish_service(b: Building, a: Dictionary) -> void:
 	served += 1
 	wait_sum += time - float(a["born"])
 	popup.emit(pos, "+$%d" % pay, Color(1.0, 0.9, 0.35) if mult > 1.0 else Color(0.55, 1.0, 0.6))
-	sfx.emit("ding")
+	sfx.emit("cash")
 
 
 ## Put waiting combo cars back on the road (needs a free door slot).
