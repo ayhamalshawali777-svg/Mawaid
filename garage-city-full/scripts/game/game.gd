@@ -1044,22 +1044,22 @@ func _apply(t: String, c: Vector2i, first: bool) -> String:
 # ------------------------------------------------------------------ road plan: approve / cancel
 func _make_plan_bar() -> void:
 	plan_bar = PanelContainer.new()
-	plan_bar.add_theme_stylebox_override("panel", Ui.panel_box(14, 0.96, 10))
+	plan_bar.add_theme_stylebox_override("panel", Ui.panel_box(12, 0.93, 6))
 	plan_bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 12)
+	hb.add_theme_constant_override("separation", 8)
 	plan_bar.add_child(hb)
 	var ic := Control.new()
 	ic.custom_minimum_size = Vector2(4, 4)
 	hb.add_child(ic)
-	plan_lbl = Ui.label("", 22, Ui.C_TEXT)
-	plan_lbl.custom_minimum_size = Vector2(330, 0)
+	plan_lbl = Ui.label("", 18, Ui.C_TEXT)
+	plan_lbl.custom_minimum_size = Vector2(250, 0)
 	plan_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	hb.add_child(plan_lbl)
-	plan_ok = Ui.button("", Vector2(180, 56), Color(0.3, 0.8, 0.45))
+	plan_ok = Ui.button("", Vector2(138, 46), Color(0.3, 0.8, 0.45))
 	plan_ok.pressed.connect(confirm_plan)
 	hb.add_child(plan_ok)
-	plan_no = Ui.button("", Vector2(150, 56), Color(0.9, 0.35, 0.3))
+	plan_no = Ui.button("", Vector2(118, 46), Color(0.9, 0.35, 0.3))
 	plan_no.pressed.connect(cancel_plan)
 	hb.add_child(plan_no)
 	plan_bar.visible = false
@@ -1082,7 +1082,39 @@ func _refresh_plan_bar() -> void:
 	plan_no.text = "✖ " + Tr.t("plan.cancel")
 	plan_ok.disabled = build.plan_total() > sim.money
 	plan_bar.reset_size()
-	plan_bar.position = Vector2((1280.0 - plan_bar.size.x) * 0.5, MAP_OFF.y + VIEW.y - plan_bar.size.y - 6.0)
+	_place_plan_bar()
+
+
+## Puts the small plan bar in the corner of the map window that is furthest from the planned road, so it never hides it.
+func _place_plan_bar() -> void:
+	if not plan_bar.visible or build.plan.is_empty():
+		return
+	var lo := Vector2(1.0e9, 1.0e9)
+	var hi := Vector2(-1.0e9, -1.0e9)
+	for e in build.plan:
+		var p := map_pos() + Vector2((float(e["x"]) + 0.5) * CELL, (float(e["y"]) + 0.5) * CELL) * zoom
+		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.y))
+		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.y))
+	var pad := 30.0
+	var area := Rect2(lo - Vector2(pad, pad), hi - lo + Vector2(pad, pad) * 2.0)
+	var sz := plan_bar.size
+	var m := 8.0
+	var left := m
+	var right := 1280.0 - sz.x - m
+	var top := MAP_OFF.y + m
+	var bottom := MAP_OFF.y + VIEW.y - sz.y - m
+	var best := Vector2(right, bottom)
+	var best_d := -1.0
+	for c in [Vector2(right, bottom), Vector2(left, bottom), Vector2(right, top), Vector2(left, top)]:
+		var r := Rect2(c, sz)
+		var d := 1.0e9 if not r.intersects(area) else -1.0
+		if d < 0.0:
+			# overlapping: prefer the corner whose centre is furthest from the plan
+			d = r.get_center().distance_to(area.get_center()) - 5000.0
+		if d > best_d or best_d < 0.0:
+			best_d = d
+			best = c
+	plan_bar.position = best
 
 
 func confirm_plan() -> void:
@@ -1159,6 +1191,7 @@ func _process(delta: float) -> void:
 		lay.scale = zs
 	world.position = map_pos() + shake_off
 	world.scale = zs
+	_place_plan_bar()
 	vignette.visible = bool(Save.get_setting("fx"))
 	hud.update_hud(sim, delta)
 
