@@ -23,6 +23,7 @@ func _cp(x: int, y: int) -> Vector2:
 	return game.MAP_OFF + Vector2((x + 0.5) * 38, (y + 0.5) * 38)
 
 func _init() -> void:
+	(load("res://scripts/core/levels.gd") as GDScript).set("test_full_area", true)
 	host = Control.new()
 	host.theme = Ui.theme()
 	root.add_child(host)

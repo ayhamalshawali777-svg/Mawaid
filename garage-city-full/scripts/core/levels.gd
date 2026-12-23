@@ -4,6 +4,7 @@ extends RefCounted
 
 const Mapgen = preload("res://scripts/core/mapgen.gd")
 const Goals = preload("res://scripts/core/goals.gd")
+const D = preload("res://scripts/core/data.gd")
 
 const PER_REGION := 6
 const REGION_COUNT := 5
@@ -86,6 +87,24 @@ static func tools_for(id: int, layout: String, extra: Dictionary) -> Array:
 	return t
 
 
+## Playable map size per stage [x, y, w, h] in cells, centred in the 36x18 world. The town starts small and grows with every
+## stage (14x8 up to the full 36x18): every step adds a column or a row, every third stage both, so each new stage hands the player fresh ground to build on. Endless / daily use the full map.
+const AREA_W := [14, 15, 15, 16, 16, 17, 19, 20, 21, 23, 23, 24, 25, 25, 26, 27, 27, 28, 29, 29, 30, 31, 31, 32, 33, 33, 34, 35, 35, 36]
+const AREA_H := [8, 8, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12, 13, 13, 13, 14, 14, 14, 15, 15, 15, 16, 16, 16, 17, 17, 17, 18, 18]
+
+
+static var test_full_area := false      # tools/*_test.gd drive the game with fixed screen coordinates
+
+
+static func area_of(id: int) -> Array:
+	if id < 1 or test_full_area:
+		return [0, 0, D.COLS, D.ROWS]
+	var i := clampi(id, 1, LEVEL_COUNT) - 1
+	var w: int = AREA_W[i]
+	var h: int = AREA_H[i]
+	return [(D.COLS - w) / 2, (D.ROWS - h) / 2, w, h]
+
+
 ## id: 1..30 campaign, 0 = endless, -1 = daily challenge.
 static func get_level(id: int, seed_override: int = -1) -> Dictionary:
 	if id == 0:
@@ -108,9 +127,10 @@ static func get_level(id: int, seed_override: int = -1) -> Dictionary:
 	var water: String = row[4]
 	var map: Dictionary = Mapgen.generate(id * 7919 + 31, {
 		"water": water, "layout": layout, "garages": garage_types, "houses": n_houses,
-		"rocks": 4 + id / 5,
+		"rocks": 4 + id / 5, "area": area_of(id),
 	})
 	var s := _base(id, types, row[3], extra, map)
+	s["area"] = area_of(id)
 	s["name_en"] = row[0]
 	s["name_ar"] = row[1]
 	s["layout"] = layout
@@ -133,6 +153,10 @@ static func get_level(id: int, seed_override: int = -1) -> Dictionary:
 		s["star_wait"] = 26.0
 	else:
 		s["star_wait"] = maxf(20.0 - 0.18 * float(id - 3), 14.0)
+	# a small town means short trips: waits are shorter, so the 3-star limit is tighter there (full-size map = unchanged)
+	var ar: Array = s["area"]
+	var fill := clampf((float(int(ar[2]) * int(ar[3])) / float(D.COLS * D.ROWS) - 0.17) / 0.83, 0.0, 1.0)
+	s["star_wait"] = float(s["star_wait"]) * lerpf(0.7, 1.0, fill)
 	s["star_angry"] = 2 if id <= 8 else 1
 	s["grow"] = {"first": int(38 - id * 0.3), "every": int(31 - id * 0.25), "max": n_houses + 5 + id / 6}
 	# landmarks (special buildings with their own road requirement) appear only in advanced stages
@@ -172,6 +196,7 @@ static func _base(id: int, types: Array, weather: String, extra: Dictionary, map
 		"types": types, "weights": _weights(types),
 		"houses": map["houses"], "garages": map["garages"], "water": map["water"], "rocks": map["rocks"],
 		"roads": map["roads"], "oneways": map["oneways"], "bridges": map["bridges"],
+		"area": [0, 0, D.COLS, D.ROWS],
 	}
 
 

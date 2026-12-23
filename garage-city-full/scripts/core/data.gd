@@ -1,8 +1,8 @@
 extends RefCounted
 ## Static game data: grid constants, service types, stage definitions.
 
-const COLS := 32
-const ROWS := 16
+const COLS := 36
+const ROWS := 18
 const CELL := 38
 
 # Service types -------------------------------------------------------------

@@ -226,6 +226,8 @@ func _distance_image(wdist: PackedInt32Array) -> Image:
 	for cy in ROWS:
 		for cx in COLS:
 			var ci: int = cy * COLS + cx
+			if sim.terrain[ci] == 3:
+				continue
 			if sim.terrain[ci] != 1:
 				for py in range(cy * CELL / res, (cy + 1) * CELL / res):
 					for px in range(cx * CELL / res, (cx + 1) * CELL / res):
@@ -239,7 +241,7 @@ func _distance_image(wdist: PackedInt32Array) -> Image:
 					var best := 4.0 * CELL
 					for ny in range(maxi(cy - 4, 0), mini(cy + 5, ROWS)):
 						for nx in range(maxi(cx - 4, 0), mini(cx + 5, COLS)):
-							if sim.terrain[ny * COLS + nx] == 1:
+							if sim.terrain[ny * COLS + nx] == 1 or sim.terrain[ny * COLS + nx] == 3:
 								continue
 							var dx: float = maxf(maxf(float(nx * CELL) - p.x, p.x - float((nx + 1) * CELL)), 0.0)
 							var dy: float = maxf(maxf(float(ny * CELL) - p.y, p.y - float((ny + 1) * CELL)), 0.0)

@@ -41,6 +41,8 @@ static func spot(sim_ref, theme_name: String, build, x: int, y: int) -> Dictiona
 	var i: int = y * COLS + x
 	if sim_ref.terrain[i] != 0 or sim_ref.road[i] != 0 or sim_ref.bld[i] >= 0:
 		return {}
+	if y <= sim_ref.area.position.y:       # crowns would poke out over the edge of the town
+		return {}
 	if build != null and build.is_cleared(x, y):
 		return {}
 	for dy in range(-1, 2):

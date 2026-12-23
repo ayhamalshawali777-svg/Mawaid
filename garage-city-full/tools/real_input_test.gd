@@ -7,6 +7,7 @@ var game
 var phase_step := 0
 
 func _init() -> void:
+	(load("res://scripts/core/levels.gd") as GDScript).set("test_full_area", true)
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
 
@@ -71,15 +72,15 @@ func _process(_d: float) -> bool:
 		var e := InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT
 		e.pressed = true
-		e.position = _cp(4, 14)
+		e.position = _cp(14, 14)
 		root.push_input(e)
 		var mm := InputEventMouseMotion.new()
-		mm.position = _cp(10, 14)
+		mm.position = _cp(20, 14)
 		root.push_input(mm)
 		e = InputEventMouseButton.new()
 		e.button_index = MOUSE_BUTTON_LEFT
 		e.pressed = false
-		e.position = _cp(10, 14)
+		e.position = _cp(20, 14)
 		root.push_input(e)
 		print("MOUSE roads added: ", _roads() - b2)
 		# wheel zoom
@@ -156,7 +157,7 @@ func _process(_d: float) -> bool:
 		game._release()
 		game._press_now(Vector2(640, 300), "")
 		game._release()
-		print("double-tap fits the map: ", is_equal_approx(game.zoom, game.ZOOM_MIN), " (expect true)")
+		print("double-tap fits the map: ", is_equal_approx(game.zoom, game.zoom_min), " (expect true)")
 		game._press_now(Vector2(640, 300), "")
 		game._release()
 		game._press_now(Vector2(640, 300), "")

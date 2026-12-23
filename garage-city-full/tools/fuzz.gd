@@ -27,13 +27,13 @@ func _init() -> void:
 				for k in 3:
 					var tl: String = tools[rng.randi() % tools.size()]
 					# bias roads into lines so networks actually form
-					var x := rng.randi_range(0, 31)
-					var y := rng.randi_range(0, 15)
+					var x := rng.randi_range(0, D.COLS - 1)
+					var y := rng.randi_range(0, D.ROWS - 1)
 					if tl == "road" or tl == "avenue":
 						var n := rng.randi_range(2, 8)
 						var horiz := rng.randf() < 0.5
 						for q in n:
-							sim.build(tl, clampi(x + (q if horiz else 0), 0, 31), clampi(y + (0 if horiz else q), 0, 15))
+							sim.build(tl, clampi(x + (q if horiz else 0), 0, D.COLS - 1), clampi(y + (0 if horiz else q), 0, D.ROWS - 1))
 					elif tl == "oneway":
 						sim.set_oneway(x, y, rng.randi_range(-1, 3))
 					else:
@@ -43,7 +43,7 @@ func _init() -> void:
 				t += 0.5
 				# invariants
 				for c in sim.cars:
-					if c.cur < 0 or c.cur >= 512:
+					if c.cur < 0 or c.cur >= sim.NCELLS:
 						errs += 1
 						print("bad car cell")
 				for i in sim.slot_car.size():

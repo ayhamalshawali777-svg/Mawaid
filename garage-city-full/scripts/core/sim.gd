@@ -95,7 +95,8 @@ class Car:
 
 
 var st: Dictionary = {}
-var terrain := PackedByteArray()   # 0 land, 1 water, 2 rock
+var terrain := PackedByteArray()   # 0 land, 1 water, 2 rock, 3 outside the stage area
+var area := Rect2i(0, 0, COLS, ROWS)   # the playable part of the world (grows with the stage)
 var road := PackedByteArray()      # 0 none, 1 street, 2 avenue
 var ctrl := PackedByteArray()      # 0 none, 1 signal, 2 roundabout, 3 bridge
 var bld := PackedInt32Array()
@@ -160,6 +161,8 @@ var last_cost := 0
 # ---------------------------------------------------------------- setup
 func setup(stage: Dictionary, seed_val: int = 7) -> void:
 	st = stage
+	var ar: Array = st.get("area", [0, 0, COLS, ROWS])
+	area = Rect2i(int(ar[0]), int(ar[1]), int(ar[2]), int(ar[3]))
 	rng.seed = seed_val
 	terrain.resize(NCELLS)
 	terrain.fill(0)
@@ -181,6 +184,10 @@ func setup(stage: Dictionary, seed_val: int = 7) -> void:
 	_prev.resize(NCELLS * 4)
 	_hk.resize(256)
 	_hv.resize(256)
+	for yy in ROWS:                       # ground outside the stage's playable area is not part of the town yet
+		for xx in COLS:
+			if not area.has_point(Vector2i(xx, yy)):
+				terrain[yy * COLS + xx] = 3
 	for w in st["water"]:
 		for yy in range(w[1], w[1] + w[3]):
 			for xx in range(w[0], w[0] + w[2]):
@@ -381,8 +388,8 @@ func _update_landmarks(dt: float) -> void:
 ## A random free 2x2 spot with a clear one-cell ring for roads, or (-1,-1).
 func _landmark_spot() -> Vector2i:
 	var cands: Array = []
-	for y in range(1, ROWS - 2):
-		for x in range(1, COLS - 2):
+	for y in range(area.position.y + 1, area.end.y - 2):
+		for x in range(area.position.x + 1, area.end.x - 2):
 			var ok := true
 			var open_edge := 0
 			for yy in range(y - 1, y + 3):
@@ -466,7 +473,7 @@ func idx(x: int, y: int) -> int:
 
 
 func inb(x: int, y: int) -> bool:
-	return x >= 0 and x < COLS and y >= 0 and y < ROWS
+	return x >= area.position.x and x < area.end.x and y >= area.position.y and y < area.end.y
 
 
 func cell_x(i: int) -> int:
@@ -629,7 +636,7 @@ func build(tool: String, x: int, y: int) -> String:
 
 func _place_road(x: int, y: int, k: int) -> String:
 	var i := idx(x, y)
-	if bld[i] >= 0:
+	if bld[i] >= 0 or terrain[i] == 3:
 		return "skip"
 	if terrain[i] == 2:
 		return "err.rock"
@@ -685,7 +692,7 @@ func place_road_prepaid(x: int, y: int, k: int, bump: bool = true) -> bool:
 	if not inb(x, y):
 		return false
 	var i := idx(x, y)
-	if bld[i] >= 0 or terrain[i] == 2 or (terrain[i] == 1 and ctrl[i] != 3):
+	if bld[i] >= 0 or terrain[i] >= 2 or (terrain[i] == 1 and ctrl[i] != 3):
 		return false
 	if road[i] >= k:
 		return true
@@ -729,7 +736,7 @@ func _place_ctrl(x: int, y: int, c: int) -> String:
 
 func _place_bridge(x: int, y: int) -> String:
 	var i := idx(x, y)
-	if bld[i] >= 0:
+	if bld[i] >= 0 or terrain[i] == 3:
 		return "skip"
 	if terrain[i] == 2:
 		return "err.rock"
@@ -856,7 +863,7 @@ func _upgrade(x: int, y: int, is_bay: bool) -> String:
 
 
 func can_place_garage(x: int, y: int) -> bool:
-	if x < 0 or y < 0 or x + 1 >= COLS or y + 1 >= ROWS:
+	if not inb(x, y) or not inb(x + 1, y + 1):
 		return false
 	for yy in range(y, y + 2):
 		for xx in range(x, x + 2):
@@ -1079,13 +1086,13 @@ func _update_events(dt: float) -> void:
 	if kind == "power":
 		blackout_until = time + 16.0
 		toast.emit("toast.blackout")
-		popup.emit(Vector2(COLS * CELL * 0.5, 40.0), "pop.blackout", Color(1.0, 0.85, 0.3))
+		popup.emit(Vector2((area.position.x + area.size.x * 0.5) * CELL, (area.position.y + 1) * CELL), "pop.blackout", Color(1.0, 0.85, 0.3))
 		sfx.emit("angry")
 		return
 	if kind == "festival":
 		festival_until = time + 26.0
 		toast.emit("toast.festival")
-		popup.emit(Vector2(COLS * CELL * 0.5, 40.0), "pop.festival", Color(1.0, 0.5, 0.9))
+		popup.emit(Vector2((area.position.x + area.size.x * 0.5) * CELL, (area.position.y + 1) * CELL), "pop.festival", Color(1.0, 0.5, 0.9))
 		return
 	var cands: Array = []
 	for i in NCELLS:
@@ -1169,8 +1176,8 @@ func _update_growth(dt: float) -> void:
 	if _house_count >= int(st["grow"]["max"]) + 3:
 		return
 	for _try in 80:
-		var x := rng.randi_range(1, COLS - 2)
-		var y := rng.randi_range(1, ROWS - 2)
+		var x := rng.randi_range(area.position.x + 1, area.end.x - 2)
+		var y := rng.randi_range(area.position.y + 1, area.end.y - 2)
 		var i := idx(x, y)
 		if terrain[i] != 0 or road[i] != 0 or bld[i] >= 0:
 			continue

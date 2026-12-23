@@ -103,7 +103,9 @@ func _compute_water_dist() -> void:
 	_wdist.fill(0)
 	var q: Array = []
 	for i in COLS * ROWS:
-		if sim.terrain[i] != 1:
+		if sim.terrain[i] == 3:
+			_wdist[i] = 99                  # outside the stage area: not shore
+		elif sim.terrain[i] != 1:
 			_wdist[i] = 0
 			q.append(i)
 		else:
@@ -174,7 +176,7 @@ func _draw_water() -> void:
 			for d in 4:
 				var nx: int = x + [0, 1, 0, -1][d]
 				var ny: int = y + [-1, 0, 1, 0][d]
-				if _is_water(nx, ny) or nx < 0 or nx >= COLS or ny < 0 or ny >= ROWS:
+				if _is_water(nx, ny) or nx < 0 or nx >= COLS or ny < 0 or ny >= ROWS or sim.terrain[ny * COLS + nx] == 3:
 					continue
 				for k in 4:
 					_edge(base, d, 18.0 - float(k) * 4.5, Color(shallow.r, shallow.g, shallow.b, 0.16))
@@ -232,7 +234,7 @@ func _draw_land_details(pal: Array) -> void:
 	for y in ROWS:
 		for x in COLS:
 			var i: int = y * COLS + x
-			if sim.terrain[i] == 1:
+			if sim.terrain[i] == 1 or sim.terrain[i] == 3:
 				continue
 			var ox: float = x * CELL
 			var oy: float = y * CELL

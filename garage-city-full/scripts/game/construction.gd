@@ -171,25 +171,26 @@ func busy() -> bool:
 
 # ------------------------------------------------------------------ crews
 func _edge_point(p: Vector2) -> Vector2:
-	var dl := p.x
-	var dr := MAP_W - p.x
-	var dt := p.y
-	var db := MAP_H - p.y
+	var ar := Rect2(Vector2(sim.area.position) * CELL, Vector2(sim.area.size) * CELL)
+	var dl := p.x - ar.position.x
+	var dr := ar.end.x - p.x
+	var dt := p.y - ar.position.y
+	var db := ar.end.y - p.y
 	var m := minf(minf(dl, dr), minf(dt, db))
 	if m == dl:
-		return Vector2(-30.0, p.y)
+		return Vector2(ar.position.x - 30.0, p.y)
 	if m == dr:
-		return Vector2(MAP_W + 30.0, p.y)
+		return Vector2(ar.end.x + 30.0, p.y)
 	if m == dt:
-		return Vector2(p.x, -30.0)
-	return Vector2(p.x, MAP_H + 30.0)
+		return Vector2(p.x, ar.position.y - 30.0)
+	return Vector2(p.x, ar.end.y + 30.0)
 
 
 ## Passability of a grid cell for the crews: -1 = blocked (building, water, rock), otherwise the driving cost.
 ## They prefer existing roads, avoid trees, and never cross buildings.
 func _cell_cost(x: int, y: int, ok: Dictionary) -> float:
 	var i: int = y * COLS + x
-	if sim.bld[i] >= 0:
+	if sim.bld[i] >= 0 or sim.terrain[i] == 3:
 		return -1.0
 	if ok.has(i):
 		return 1.0
@@ -232,7 +233,7 @@ func _route(from: Vector2i, goal: Vector2i, ok: Dictionary) -> Array:
 		for d in 4:
 			var nx: int = cx + [1, -1, 0, 0][d]
 			var ny: int = cy + [0, 0, 1, -1][d]
-			if nx < 0 or ny < 0 or nx >= COLS or ny >= ROWS:
+			if not sim.inb(nx, ny):
 				continue
 			var ni: int = ny * COLS + nx
 			if not cost_cache.has(ni):
@@ -255,7 +256,8 @@ func _route(from: Vector2i, goal: Vector2i, ok: Dictionary) -> Array:
 		for i in n:
 			var x: int = i % COLS
 			var y: int = i / COLS
-			if (x == 0 or y == 0 or x == COLS - 1 or y == ROWS - 1) and dist[i] < best:
+			var ar: Rect2i = sim.area
+			if (x == ar.position.x or y == ar.position.y or x == ar.end.x - 1 or y == ar.end.y - 1) and dist[i] < best:
 				best = dist[i]
 				target = i
 	if target < 0:

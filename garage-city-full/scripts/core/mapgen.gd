@@ -3,8 +3,13 @@ extends RefCounted
 ## Produces water, rocks, houses, garages and optional pre-built roads / one-way streets / bridges.
 ## The same seed always gives the same map, so campaign levels are hand-tuned but cheap to store.
 
-const COLS := 32
-const ROWS := 16
+const FULL_COLS := 36
+const FULL_ROWS := 18
+
+var COLS := FULL_COLS             # size of the playable area; everything is generated in local coordinates
+var ROWS := FULL_ROWS             # and shifted to the area's place in the world at the end
+var _ox := 0
+var _oy := 0
 
 var rng := RandomNumberGenerator.new()
 var occ := PackedByteArray()      # 0 free, 1 water, 2 reserved (rock / building / road)
@@ -35,6 +40,11 @@ func _free(x: int, y: int) -> bool:
 
 func build(seed_val: int, p: Dictionary) -> Dictionary:
 	rng.seed = seed_val
+	var area: Array = p.get("area", [0, 0, FULL_COLS, FULL_ROWS])
+	_ox = int(area[0])
+	_oy = int(area[1])
+	COLS = int(area[2])
+	ROWS = int(area[3])
 	occ.resize(COLS * ROWS)
 	occ.fill(0)
 	_make_water(str(p.get("water", "none")), int(p.get("river_w", 2)))
@@ -54,11 +64,11 @@ func build(seed_val: int, p: Dictionary) -> Dictionary:
 		var want := -1
 		if split:
 			want = _big[gi % 2]
-		var spot := _find_spot(2, 4, near and gi < 3, 5, COLS - 3, want)
+		var spot := _find_spot(2, 4, near and gi < 3, _sx(5), COLS - 3, want)
 		if spot.x < 0:
-			spot = _find_spot(2, 3, false, 3, COLS - 3, want)
+			spot = _find_spot(2, 3, false, 2, COLS - 3, want)
 		if spot.x < 0:
-			spot = _find_spot(2, 3, false, 3, COLS - 3)
+			spot = _find_spot(2, 3, false, 2, COLS - 3)
 		if spot.x < 0:
 			continue
 		_reserve(spot.x, spot.y, 2, 2)
@@ -72,7 +82,7 @@ func build(seed_val: int, p: Dictionary) -> Dictionary:
 			if int(g[0]) > 1:
 				continue
 			var other: int = _big[1] if sides[k] == _big[0] else _big[0]
-			var sp2 := _find_spot(2, 3, false, 3, COLS - 3, other)
+			var sp2 := _find_spot(2, 3, false, 2, COLS - 3, other)
 			if sp2.x >= 0:
 				_reserve(sp2.x, sp2.y, 2, 2)
 				garages.append([int(g[0]), sp2.x, sp2.y])
@@ -101,17 +111,42 @@ func build(seed_val: int, p: Dictionary) -> Dictionary:
 			continue
 		occ[_i(x, y)] = 2
 		rocks.append([x, y])
-	return {
+	return _shifted({
 		"water": _rects(), "rocks": rocks, "houses": houses, "garages": garages,
 		"roads": roads, "oneways": oneways, "bridges": bridges,
-	}
+	})
+
+
+## Moves every generated coordinate (x, y are always the first two numbers) to the area's place in the world.
+func _shifted(m: Dictionary) -> Dictionary:
+	if _ox == 0 and _oy == 0:
+		return m
+	for k in m:
+		var arr: Array = m[k]
+		for j in arr.size():
+			var e: Array = arr[j]
+			if str(k) == "garages":
+				e[1] = int(e[1]) + _ox
+				e[2] = int(e[2]) + _oy
+			else:
+				e[0] = int(e[0]) + _ox
+				e[1] = int(e[1]) + _oy
+	return m
+
+
+func _sx(v: float) -> int:      # scale a column constant written for the 32-wide map
+	return int(round(v * float(COLS) / 32.0))
+
+
+func _sy(v: float) -> int:
+	return int(round(v * float(ROWS) / 16.0))
 
 
 # ---------------------------------------------------------------- water
 func _make_water(style: String, w: int) -> void:
 	match style:
 		"v":
-			var base := rng.randi_range(12, 19)
+			var base := rng.randi_range(_sx(12), _sx(19))
 			var amp := rng.randf_range(0.8, 2.2)
 			var ph := rng.randf() * TAU
 			for y in ROWS:
@@ -119,7 +154,7 @@ func _make_water(style: String, w: int) -> void:
 				for k in w:
 					_wet(xc + k, y)
 		"h":
-			var base := rng.randi_range(6, 9)
+			var base := rng.randi_range(_sy(6), _sy(9))
 			var amp := rng.randf_range(0.8, 2.0)
 			var ph := rng.randf() * TAU
 			for x in COLS:
@@ -135,19 +170,23 @@ func _make_water(style: String, w: int) -> void:
 				for k in w:
 					_wet(xx, int(yy) + k)
 		"lake":
-			_ellipse(rng.randi_range(12, 20), rng.randi_range(5, 10), rng.randf_range(3.0, 5.0), rng.randf_range(2.2, 3.6))
+			_ellipse(rng.randi_range(_sx(12), _sx(20)), rng.randi_range(_sy(5), _sy(10)), rng.randf_range(3.0, 5.0) * float(COLS) / 32.0, rng.randf_range(2.2, 3.6) * float(ROWS) / 16.0)
 		"lakes":
-			_ellipse(rng.randi_range(9, 13), rng.randi_range(3, 5), rng.randf_range(2.2, 3.2), rng.randf_range(1.6, 2.4))
-			_ellipse(rng.randi_range(19, 25), rng.randi_range(10, 13), rng.randf_range(2.6, 3.8), rng.randf_range(1.8, 2.6))
+			var kx := float(COLS) / 32.0
+			var ky := float(ROWS) / 16.0
+			_ellipse(rng.randi_range(_sx(9), _sx(13)), rng.randi_range(_sy(3), _sy(5)), rng.randf_range(2.2, 3.2) * kx, rng.randf_range(1.6, 2.4) * ky)
+			_ellipse(rng.randi_range(_sx(19), _sx(25)), rng.randi_range(_sy(10), _sy(13)), rng.randf_range(2.6, 3.8) * kx, rng.randf_range(1.8, 2.6) * ky)
 		"moat":
-			var cx := rng.randi_range(14, 18)
-			var cy := rng.randi_range(6, 9)
-			_ellipse(cx, cy, 6.5, 4.5)
+			var cx := rng.randi_range(_sx(14), _sx(18))
+			var cy := rng.randi_range(_sy(6), _sy(9))
+			var mx := float(COLS) / 32.0
+			var my := float(ROWS) / 16.0
+			_ellipse(cx, cy, 6.5 * mx, 4.5 * my)
 			# carve the middle back to land (island)
 			for y in ROWS:
 				for x in COLS:
-					var dx := (float(x) - cx) / 3.8
-					var dy := (float(y) - cy) / 2.4
+					var dx := (float(x) - cx) / (3.8 * mx)
+					var dy := (float(y) - cy) / (2.4 * my)
 					if dx * dx + dy * dy < 1.0 and occ[_i(x, y)] == 1:
 						occ[_i(x, y)] = 0
 
@@ -192,7 +231,7 @@ func _add_road(x: int, y: int, k: int) -> void:
 
 
 func _make_highway() -> void:
-	var yh := rng.randi_range(6, 9)
+	var yh := rng.randi_range(_sy(6), _sy(9))
 	var x := 0
 	while x < COLS:
 		if occ[_i(x, yh)] == 1:
@@ -206,10 +245,10 @@ func _make_highway() -> void:
 
 
 func _make_oldtown() -> void:
-	var ya := rng.randi_range(3, 5)
-	var yb := rng.randi_range(10, 12)
-	var xa := rng.randi_range(8, 12)
-	var xb := rng.randi_range(19, 24)
+	var ya := rng.randi_range(maxi(_sy(3), 2), maxi(_sy(5), 3))
+	var yb := rng.randi_range(mini(_sy(10), ROWS - 4), mini(_sy(12), ROWS - 3))
+	var xa := rng.randi_range(_sx(8), _sx(12))
+	var xb := rng.randi_range(_sx(19), _sx(24))
 	# a rectangular loop; the horizontals run one way each, the verticals are two-way
 	for x in range(xa, xb + 1):
 		_add_road(x, ya, 1)

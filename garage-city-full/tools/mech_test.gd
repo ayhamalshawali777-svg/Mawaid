@@ -89,52 +89,55 @@ func _init() -> void:
 	cr.setup(s7)
 	var m7: int = s7.money
 	var planned := 0
-	for x in range(5, 11):
+	for x in range(12, 18):
 		if cr.plan_add(x, 9, 1) == "":
 			planned += 1
-	check("planning does not build or charge", planned == 6 and s7.road[s7.idx(7, 9)] == 0 and s7.money == m7)
+	check("planning does not build or charge", planned == 6 and s7.road[s7.idx(14, 9)] == 0 and s7.money == m7)
 	check("plan cost is the sum of the tiles (+ clearing fees)", cr.plan_total() == planned * D.TOOL_INFO["road"]["cost"] + cr.plan_fees())
-	cr.plan_remove(10, 9)
+	cr.plan_remove(17, 9)
 	check("a planned tile can be removed", cr.plan.size() == planned - 1)
 	var due: int = cr.plan_total()
 	check("confirming pays up front", cr.confirm() == "" and s7.money == m7 - due and cr.busy())
-	check("tiles are not roads before the crew arrives", s7.road[s7.idx(7, 9)] == 0)
+	check("tiles are not roads before the crew arrives", s7.road[s7.idx(14, 9)] == 0)
 	for k in 400:
 		cr.update(0.05)
 	var built := 0
-	for x in range(5, 10):
+	for x in range(12, 17):
 		if s7.road[s7.idx(x, 9)] == 1:
 			built += 1
 	check("crew finishes the planned road", built == planned - 1 and not cr.busy())
-	check("avenue upgrade is plannable", cr.plan_add(6, 9, 2) == "")
+	check("avenue upgrade is plannable", cr.plan_add(13, 9, 2) == "")
 	check("planning is refused without money", (func():
 		s7.money = 0
-		return cr.plan_add(8, 10, 1) == "err.money").call())
+		return cr.plan_add(15, 10, 1) == "err.money").call())
 	# --- landmarks: depot needs an avenue, clinic needs a garage of its type nearby, early stages have none
 	check("stage 1 has no landmarks", D.stage_by_id(1)["landmarks"].is_empty() and D.stage_by_id(11)["landmarks"].is_empty())
 	check("depots start at stage 12, clinics at 17", D.stage_by_id(12)["landmarks"] == ["depot"] and D.stage_by_id(17)["landmarks"].has("clinic"))
 	var s8 = Sim.new()
 	s8.setup(D.stage_by_id(18).duplicate(true), 5)
 	var spot := Vector2i(-1, -1)
-	for yy in range(3, 12):
-		for xx in range(3, 28):
-			if spot.x < 0:
-				var free := true
-				for qy in range(yy - 1, yy + 3):
-					for qx in range(xx - 1, xx + 3):
-						if s8.bld[s8.idx(qx, qy)] >= 0 or s8.road[s8.idx(qx, qy)] != 0 or s8.terrain[s8.idx(qx, qy)] != 0:
-							free = false
-				if free:
+	var spot2 := Vector2i(-1, -1)
+	for yy in range(s8.area.position.y + 2, s8.area.end.y - 3):
+		for xx in range(s8.area.position.x + 2, s8.area.end.x - 4):
+			var free := true
+			for qy in range(yy - 1, yy + 3):
+				for qx in range(xx - 1, xx + 3):
+					if s8.bld[s8.idx(qx, qy)] >= 0 or s8.road[s8.idx(qx, qy)] != 0 or s8.terrain[s8.idx(qx, qy)] != 0:
+						free = false
+			if free:
+				if spot.x < 0:
 					spot = Vector2i(xx, yy)
+				elif spot2.x < 0 and absi(xx - spot.x) + absi(yy - spot.y) >= 6:
+					spot2 = Vector2i(xx, yy)
 	var dep = s8._add_landmark("depot", spot.x, spot.y)
 	check("street next to depot refused", s8.plan_cell(spot.x - 1, spot.y, 1)[0] == "err.need_avenue" and s8.build("road", spot.x - 1, spot.y) == "err.need_avenue")
 	check("avenue next to depot accepted", s8.plan_cell(spot.x - 1, spot.y, 2)[0] == "")
 	check("a street further away is fine", s8.plan_cell(spot.x - 2, spot.y, 1)[0] != "err.need_avenue")
-	var cl = s8._add_landmark("clinic", spot.x, spot.y + 4 if spot.y < 8 else spot.y - 4, 1)
+	var cl = s8._add_landmark("clinic", spot2.x, spot2.y, 1)
 	check("clinic starts locked", not cl.unlocked)
 	var cl_err: String = s8.plan_cell(cl.x - 1, cl.y, 2)[0]
 	check("road next to locked clinic refused", cl_err == "err.need_garage")
-	s8._add_garage(1, clampi(cl.x + 3, 0, 29), cl.y)
+	s8._add_garage(1, cl.x + 3, cl.y)
 	s8._update_landmarks(0.1)
 	check("clinic unlocks when its garage is built nearby", cl.unlocked and s8.plan_cell(cl.x - 1, cl.y, 1)[0] != "err.need_garage")
 	# landmark traffic pays more

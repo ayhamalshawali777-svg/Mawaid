@@ -3,6 +3,7 @@ extends Node2D
 ## Drawing lives in terrain_layer.gd / world_view.gd, the HUD in ui/hud.gd.
 
 const D = preload("res://scripts/core/data.gd")
+const Levels = preload("res://scripts/core/levels.gd")
 const Venues = preload("res://scripts/core/venues.gd")
 const Sim = preload("res://scripts/core/sim.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
@@ -12,6 +13,7 @@ const TerrainLayer = preload("res://scripts/game/terrain_layer.gd")
 const GroundLayer = preload("res://scripts/game/ground_layer.gd")
 const SceneryLayer = preload("res://scripts/game/scenery_layer.gd")
 const TreeLayer = preload("res://scripts/game/tree_layer.gd")
+const VoidLayer = preload("res://scripts/game/void_layer.gd")
 const Construction = preload("res://scripts/game/construction.gd")
 const WorldView = preload("res://scripts/game/world_view.gd")
 const Save = preload("res://scripts/systems/save.gd")
@@ -28,10 +30,13 @@ const MAP_OFF := Vector2(0, 60)          # top-left of the map window (between t
 const VIEW := Vector2(1280, 566)          # size of the map window: the map runs edge to edge, left to right
 ## Normal speed runs the whole simulation (cars, spawns, patience, garages) at 0.75x: calmer and more believable.
 const TIME_SCALE := 0.75
-const ZOOM_MIN := 1280.0 / 1216.0         # the map exactly fills the screen width (it scrolls up/down)
+# The playable area grows from stage to stage, so the zoom limits depend on it (see _setup_camera)
+var zoom_min := 1.0                          # the stage area exactly fills the screen width (it scrolls up/down)
+var zoom_max := 3.2
+var zoom_close := 1.5                        # double-tap close-up
+var area_px := Rect2(0, 0, 1216, 608)        # the playable area in map pixels
 const CELL := D.CELL
 const DRAG_TOOLS := ["road", "avenue", "erase", "bridge", "oneway"]
-const ZOOM_MAX := 3.2
 const DEFAULT_ZOOM := 1.5
 const FINGER_LIFT := 30.0   # logical px the build point is moved above a fingertip
 
@@ -65,6 +70,7 @@ var terrain: TerrainLayer
 var ground: GroundLayer
 var scenery: SceneryLayer
 var trees: TreeLayer
+var cover: VoidLayer
 var build: Construction
 var plan_bar: PanelContainer
 var plan_lbl: Label
@@ -129,6 +135,9 @@ func _ready() -> void:
 	world = WorldView.new()
 	world.setup(self)
 	add_child(world)
+	cover = VoidLayer.new()
+	cover.setup(sim.area)
+	add_child(cover)
 
 	vignette = _make_vignette()
 	add_child(vignette)
@@ -142,10 +151,11 @@ func _ready() -> void:
 	ui_root.add_child(_make_frame())
 	_build_hud()
 	_make_plan_bar()
-	zoom = DEFAULT_ZOOM
+	_setup_camera()
+	zoom = maxf(DEFAULT_ZOOM, zoom_min)
 	pan = Vector2.ZERO
 	_clamp_pan()
-	pan = (VIEW - Vector2(D.COLS * CELL, D.ROWS * CELL) * zoom) * 0.5
+	pan = (VIEW - area_px.size * zoom) * 0.5 - area_px.position * zoom
 	_clamp_pan()
 	_show_intro()
 
@@ -384,6 +394,22 @@ func _intro_extra(full: bool = true) -> Control:
 	if vid > 0 and full:
 		var vd: Dictionary = Venues.def(vid)
 		v.add_child(_row_icon("house", Tr.t("intro.venue", [Venues.name_of(vid, Tr.is_ar()), Tr.t("venue.rule." + str(vd["rule"]))]), Color(1.0, 0.85, 0.45)))
+	var ar: Array = stage.get("area", [0, 0, D.COLS, D.ROWS])
+	var sid: int = int(stage.get("id", 0))
+	if full and sid >= 1:
+		var ow := int(ar[2])
+		var oh := int(ar[3])
+		var pw := ow
+		var ph := oh
+		if sid >= 2:
+			var pa: Array = Levels.area_of(sid - 1)
+			pw = int(pa[2])
+			ph = int(pa[3])
+			var key := "intro.map_grow" if ow > pw and oh > ph else ("intro.map_w" if ow > pw else "intro.map_h")
+			var args: Array = [ow, oh, ow - pw, oh - ph] if key == "intro.map_grow" else [ow, oh, maxi(ow - pw, oh - ph)]
+			v.add_child(_row_icon("fit", Tr.t(key, args), Color(0.6, 0.85, 1.0)))
+		else:
+			v.add_child(_row_icon("fit", Tr.t("intro.map_first", [ow, oh]), Color(0.6, 0.85, 1.0)))
 	if not full:
 		v.add_child(_row_icon("car", Tr.t("intro.gridlock", [int(stage["max_cars"])]), Ui.C_DIM))
 		return v
@@ -667,22 +693,35 @@ func map_pos() -> Vector2:
 	return MAP_OFF + pan
 
 
+## Zoom limits from the stage's playable area: a small early town is shown big, the full map smaller.
+func _setup_camera() -> void:
+	var a: Rect2i = sim.area
+	area_px = Rect2(Vector2(a.position) * CELL, Vector2(a.size) * CELL)
+	var fit_w: float = VIEW.x / area_px.size.x
+	var fit_all: float = minf(fit_w, VIEW.y / area_px.size.y)
+	# a big town fills the screen width at the widest view; a tiny early one may be shown whole (with the table around it)
+	zoom_min = fit_w if fit_w <= 1.3 else clampf(fit_all, 1.3, fit_w)
+	zoom_max = maxf(3.2, zoom_min * 1.7)
+	zoom_close = clampf(maxf(DEFAULT_ZOOM, zoom_min * 1.4), zoom_min, zoom_max)
+
+
 func _clamp_pan() -> void:
-	var sz := Vector2(D.COLS * CELL, D.ROWS * CELL) * zoom
-	# smaller than the window: centred; larger: the map edge may not leave the window
+	var sz := area_px.size * zoom
+	var tl := area_px.position * zoom
+	# smaller than the window: centred; larger: the area's edge may not leave the window
 	if sz.x <= VIEW.x:
-		pan.x = (VIEW.x - sz.x) * 0.5
+		pan.x = (VIEW.x - sz.x) * 0.5 - tl.x
 	else:
-		pan.x = clampf(pan.x, VIEW.x - sz.x, 0.0)
+		pan.x = clampf(pan.x, VIEW.x - sz.x - tl.x, -tl.x)
 	if sz.y <= VIEW.y:
-		pan.y = (VIEW.y - sz.y) * 0.5
+		pan.y = (VIEW.y - sz.y) * 0.5 - tl.y
 	else:
-		pan.y = clampf(pan.y, VIEW.y - sz.y, 0.0)
+		pan.y = clampf(pan.y, VIEW.y - sz.y - tl.y, -tl.y)
 
 
 ## Zooms by `factor` keeping the map point under `focus` (screen coordinates) fixed.
 func zoom_at(factor: float, focus: Vector2) -> void:
-	var nz := clampf(zoom * factor, ZOOM_MIN, ZOOM_MAX)
+	var nz := clampf(zoom * factor, zoom_min, zoom_max)
 	if is_equal_approx(nz, zoom):
 		return
 	var m := (focus - map_pos()) / zoom
@@ -695,7 +734,7 @@ func _on_zoom_button(dir: int) -> void:
 	Snd.sfx("click")
 	var centre := MAP_OFF + VIEW * 0.5
 	if dir == 0:
-		zoom = ZOOM_MIN
+		zoom = zoom_min
 		pan = Vector2.ZERO
 		_clamp_pan()
 	else:
@@ -924,12 +963,12 @@ func _ptr_tap(p: Vector2) -> void:
 		_tap_t = -10000
 		_ptr_pan = false
 		Snd.sfx("click")
-		if zoom > ZOOM_MIN + 0.08:
-			zoom = ZOOM_MIN
+		if zoom > zoom_min + 0.08:
+			zoom = zoom_min
 			pan = Vector2.ZERO
 			_clamp_pan()
 		else:
-			zoom_at(DEFAULT_ZOOM / zoom, p)
+			zoom_at(zoom_close / zoom, p)
 		return
 	_tap_t = now
 	_tap_p = p
@@ -1117,7 +1156,7 @@ func _process(delta: float) -> void:
 	_flush_if_due()
 	_keyboard_pan(delta)
 	var zs := Vector2(zoom, zoom)
-	for lay in [ground, terrain, scenery, trees]:
+	for lay in [ground, terrain, scenery, trees, cover]:
 		lay.position = map_pos() + shake_off
 		lay.scale = zs
 	world.position = map_pos() + shake_off
@@ -1132,7 +1171,7 @@ func _flush_if_due() -> void:
 
 
 func _keyboard_pan(delta: float) -> void:
-	if phase != "play" or Vector2(D.COLS * CELL, D.ROWS * CELL).x * zoom <= VIEW.x and Vector2(D.COLS * CELL, D.ROWS * CELL).y * zoom <= VIEW.y:
+	if phase != "play" or area_px.size.x * zoom <= VIEW.x and area_px.size.y * zoom <= VIEW.y:
 		return
 	var v := Vector2.ZERO
 	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
