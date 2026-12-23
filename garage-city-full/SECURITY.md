@@ -6,10 +6,15 @@ Audit of the whole project (scripts, resources, export configuration). Result: n
 | Area | Finding |
 |---|---|
 | Network | **None.** No HTTP/socket/multiplayer code; the Android build requests **zero permissions** (checked with `aapt dump permissions`). Nothing is sent off the device, so there is nothing to intercept. |
-| Code execution | No `OS.execute`, `OS.shell_open`, `Expression`, `str_to_var`/`bytes_to_var`, dynamic `load()` of user paths or plugins. All `load()` calls point at bundled `res://` files. |
+| Code execution | No `OS.execute`, `Expression`, `str_to_var`/`bytes_to_var`, dynamic `load()` of user paths or plugins. All `load()` calls point at bundled `res://` files. The only `OS.shell_open` is the optional backup e-mail draft (`mailto:`): the address must pass a strict check (no `?`, `&`, commas, line breaks) and subject/body are URL-encoded, so nothing can be injected into the link (`tools/tests/backup_test.gd`). |
 | Local data | Only `user://garage_city_save.json` (stars, best score, settings). Reading it is now **hardened** (see below). |
 | Backups | Android auto-backup is disabled (`user_data_backup/allow=false`), so the save is not copied to cloud storage. |
 | Third-party code | None besides the Godot engine templates; no ad/analytics SDK (add one only after updating the privacy policy). |
+
+## Progress backup (no account, no server)
+Instead of a cloud login (which would need a server, network permission and stored e-mail addresses) progress can be backed up as a short code
+(`scripts/systems/backup.gd`). The code has a version and checksum, decoding is strict, restoring only ever *raises* progress, and pasted text is length-limited.
+The optional e-mail address stays on the device and is validated on load as well.
 
 ## Fixes made in this audit
 - `scripts/systems/save.gd` previously merged whatever JSON it found into memory. A corrupted or hand-edited file could crash the game (wrong types) or store arbitrary values. Now:

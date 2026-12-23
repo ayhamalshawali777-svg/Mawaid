@@ -7,6 +7,7 @@ const Save = preload("res://scripts/systems/save.gd")
 const Snd = preload("res://scripts/systems/snd.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const SettingsView = preload("res://scripts/ui/settings_view.gd")
+const BackupView = preload("res://scripts/ui/backup_view.gd")
 const HelpView = preload("res://scripts/ui/help_view.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const Art = preload("res://scripts/game/art.gd")
@@ -314,7 +315,16 @@ func _show_home() -> void:
 	sl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	sl.add_theme_constant_override("outline_size", 5)
 	sr.add_child(sl)
+	var bk := Ui.button("☁ " + Tr.t("backup.menu"), Vector2(0, 38))     # optional progress backup (no account)
+	bk.add_theme_font_size_override("font_size", Ui.ts(16))
+	bk.pressed.connect(func(): _snd(); _open_backup())
+	sr.add_child(bk)
 	v.add_child(sr)
+
+
+func _open_backup() -> void:
+	var bv := BackupView.open(self)
+	bv.restored.connect(_show_home)           # refresh the star count behind the dialog
 
 
 func _show_world() -> void:

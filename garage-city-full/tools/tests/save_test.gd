@@ -3,6 +3,20 @@ extends SceneTree
 const Save := preload("res://scripts/systems/save.gd")
 var fails := 0
 
+# The tests write the real save file, so keep the developer's own save safe and put it back afterwards.
+var _kept := {}
+func _keep_save() -> void:
+	for p in [Save.PATH, Save.PATH + ".bak"]:
+		if FileAccess.file_exists(p):
+			_kept[p] = FileAccess.get_file_as_bytes(p)
+func _restore_save() -> void:
+	for p in [Save.PATH, Save.PATH + ".bak", Save.PATH + ".tmp"]:
+		DirAccess.remove_absolute(p)
+	for p in _kept:
+		var f := FileAccess.open(p, FileAccess.WRITE)
+		f.store_buffer(_kept[p])
+		f.close()
+
 func check(name: String, ok: bool) -> void:
 	if not ok:
 		fails += 1
@@ -19,6 +33,7 @@ func _fresh() -> void:
 	Save.load_data()
 
 func _init() -> void:
+	_keep_save()
 	# 1. garbage / wrong shapes never crash and fall back to defaults
 	for bad in ["", "not json", "[1,2,3]", "null", "{\"stars\": 5, \"settings\": \"x\"}", "{\"stars\": {\"1\": \"abc\", \"zzz\": 3, \"9999\": 3, \"2\": 99, \"3\": -4}}"]:
 		_write(bad); DirAccess.remove_absolute(Save.PATH + ".bak"); _fresh()
@@ -38,6 +53,10 @@ func _init() -> void:
 	check("valid bool kept", Save.get_setting("vibrate") == false)
 	check("endless clamp", Save.best_endless() == 100000000)
 	check("unknown setting read", Save.get_setting("nope") == null)
+	_write(JSON.stringify({"settings": {"backup_email": "a@b.com?cc=evil@x.com"}})); _fresh()
+	check("bad backup e-mail dropped", Save.get_setting("backup_email") == "")
+	_write(JSON.stringify({"settings": {"backup_email": "me@example.com"}})); _fresh()
+	check("good backup e-mail kept", Save.get_setting("backup_email") == "me@example.com")
 	# 3. oversized file ignored
 	_write("{\"stars\":{\"1\":3}}" + " ".repeat(Save.MAX_FILE_BYTES)); DirAccess.remove_absolute(Save.PATH + ".bak"); _fresh()
 	check("oversize ignored", Save.stars(1) == 0)
@@ -48,7 +67,6 @@ func _init() -> void:
 	_write("corrupted!!"); _fresh()
 	check("backup restores", Save.stars(1) >= 0)
 	# cleanup so the test leaves no trace
-	for p in [Save.PATH, Save.PATH + ".bak", Save.PATH + ".tmp"]:
-		DirAccess.remove_absolute(p)
+	_restore_save()
 	print("fails: ", fails)
 	quit(fails)

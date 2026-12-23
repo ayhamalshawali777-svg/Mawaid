@@ -2,6 +2,17 @@ extends RefCounted
 ## Texts added for the main version: perks, one-way streets, VIP, combos, events, regions, daily challenge.
 
 const EN := {
+	"backup.title": "Back up your progress",
+	"backup.explain": "Optional, no account. Your progress becomes a short code: keep it or e-mail it to yourself (this opens your own mail app, the game sends nothing), then paste it here on any device to restore your stars.",
+	"backup.your_code": "Your progress code", "backup.copy": "Copy code", "backup.copied": "Code copied.",
+	"backup.email_label": "Send it to your e-mail",
+	"backup.send": "E-mail me the code", "backup.bad_email": "That e-mail address does not look right.",
+	"backup.mail_subject": "Pit Stop City - progress backup", "backup.mail_body": "Your Pit Stop City progress code:\n\n%s\n\nOpen the game > Settings > Back up progress, paste this code and press Restore.",
+	"backup.mail_opened": "Your mail app is open with the code. Press send.", "backup.no_mail_app": "No mail app found. The code was copied, paste it into a message yourself.",
+	"backup.restore_title": "Restore on this device", "backup.paste_hint": "Paste your code here", "backup.paste": "Paste", "backup.restore": "Restore",
+	"backup.restored": "Restored! +%d stars.", "backup.nothing_new": "Nothing new: this device already has that progress.",
+	"backup.err_format": "That is not a valid progress code.", "backup.err_check": "The code has a typo. Check it and try again.", "backup.err_version": "This code is from a newer version of the game.",
+	"backup.menu": "Back up progress",
 	"lm.road": "PLAIN ROAD ONLY", "lm.served": "OPENS AFTER %d CARS", "err.need_road": "Quiet zone: only plain roads may reach this building",
 	"err.need_served": "Not open yet: keep serving cars", "toast.venue_new": "A new building has opened in town!", "toast.venue_open": "It is open - connect it with a road!",
 	"pop.newvenue": "New building", "intro.venue": "New building: %s - %s",
@@ -97,6 +108,17 @@ const EN := {
 }
 
 const AR := {
+	"backup.title": "حفظ التقدم",
+	"backup.explain": "اختياري وبلا حساب. يتحول تقدمك إلى رمز قصير: احتفظ به أو أرسله لإيميلك (يفتح تطبيق البريد عندك واللعبة لا ترسل شيئاً)، ثم الصقه هنا على أي جهاز لتستعيد نجومك.",
+	"backup.your_code": "رمز تقدمك", "backup.copy": "نسخ الرمز", "backup.copied": "تم نسخ الرمز.",
+	"backup.email_label": "أرسله إلى إيميلك",
+	"backup.send": "أرسل الرمز لإيميلي", "backup.bad_email": "عنوان الإيميل غير صحيح.",
+	"backup.mail_subject": "مدينة المحطات - نسخة احتياطية للتقدم", "backup.mail_body": "رمز تقدمك في Pit Stop City:\n\n%s\n\nافتح اللعبة > الإعدادات > حفظ التقدم، ثم الصق الرمز واضغط استعادة.",
+	"backup.mail_opened": "فُتح تطبيق البريد ومعه الرمز. اضغط إرسال.", "backup.no_mail_app": "لا يوجد تطبيق بريد. نُسخ الرمز، الصقه في رسالة بنفسك.",
+	"backup.restore_title": "الاستعادة على هذا الجهاز", "backup.paste_hint": "الصق رمزك هنا", "backup.paste": "لصق", "backup.restore": "استعادة",
+	"backup.restored": "تمت الاستعادة! +%d نجمة.", "backup.nothing_new": "لا جديد: هذا الجهاز يحوي هذا التقدم أصلاً.",
+	"backup.err_format": "هذا ليس رمز تقدم صالحاً.", "backup.err_check": "في الرمز خطأ إملائي. راجعه وحاول مرة أخرى.", "backup.err_version": "هذا الرمز من نسخة أحدث من اللعبة.",
+	"backup.menu": "حفظ التقدم",
 	"lm.road": "طريق عادي فقط", "lm.served": "يفتح بعد %d سيارة", "err.need_road": "منطقة هادئة: يُسمح بالطرق العادية فقط للوصول إلى هذا المبنى",
 	"err.need_served": "لم يفتح بعد: تابع خدمة السيارات", "toast.venue_new": "افتُتح مبنى جديد في المدينة!", "toast.venue_open": "فُتح المبنى، صِله بطريق!",
 	"pop.newvenue": "مبنى جديد", "intro.venue": "مبنى جديد: %s - %s",

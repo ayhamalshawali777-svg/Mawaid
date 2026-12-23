@@ -12,6 +12,7 @@ const DEFAULT_SETTINGS := {
 	"music_track": 0,
 	"city_on": true,       # quiet city ambience (traffic, workshops, people) during a stage
 	"city_vol": 0.5,
+	"backup_email": "",    # optional address the player typed to e-mail a backup code to; stays on the device
 	"finger_offset": true,
 	"show_fps": false,
 	"fx": false,         # cinematic look is opt-in (lighting, moving water and trees)
@@ -80,7 +81,9 @@ static func _sanitize(raw: Dictionary) -> Dictionary:
 			var def = DEFAULT_SETTINGS[k]
 			if typeof(def) == TYPE_BOOL and typeof(v) == TYPE_BOOL:
 				out["settings"][k] = v
-			elif typeof(def) == TYPE_STRING and typeof(v) == TYPE_STRING and (v == "" or v == "ar" or v == "en"):
+			elif k == "lang" and typeof(v) == TYPE_STRING and (v == "" or v == "ar" or v == "en"):
+				out["settings"][k] = v
+			elif k == "backup_email" and typeof(v) == TYPE_STRING and (v == "" or is_valid_email(v)):
 				out["settings"][k] = v
 			elif (typeof(def) == TYPE_INT or typeof(def) == TYPE_FLOAT) and _is_num(v):
 				var r: Array = SETTING_RANGES.get(k, [0, 1])
@@ -92,6 +95,15 @@ static func _sanitize(raw: Dictionary) -> Dictionary:
 		if key.length() <= 16:
 			out["daily"] = {"key": key, "best": int(clampf(float(d["best"]), 0.0, 100000000.0))}
 	return out
+
+
+## Strict e-mail shape check (also guards the mailto: link built from it).
+static func is_valid_email(s: String) -> bool:
+	if s.length() > 120:
+		return false
+	var re := RegEx.new()
+	re.compile("^[A-Za-z0-9._%+\\-]{1,64}@[A-Za-z0-9\\-]+(\\.[A-Za-z0-9\\-]+)*\\.[A-Za-z]{2,24}$")
+	return re.search(s) != null
 
 
 static func _is_num(v) -> bool:

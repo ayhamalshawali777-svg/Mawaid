@@ -23,7 +23,7 @@ scripts/main.gd  screen manager (menu <-> stage, loading veil, Android back butt
 scripts/core/    sim.gd (headless simulation), data.gd, levels.gd (campaign/endless/daily), mapgen.gd, goals.gd, venues.gd
 scripts/game/    game.gd (input, camera, modals), *_layer.gd (ground, water, trees, scenery, void), construction*.gd (crews), art helpers
 scripts/ui/      menu.gd, hud.gd, help_view.gd, settings_view.gd, widgets.gd, icons.gd, ui.gd
-scripts/systems/ i18n.gd + i18n_extra.gd (EN/AR), save.gd (validated save file), audio/music/sfx
+scripts/systems/ i18n.gd + i18n_extra.gd (EN/AR), save.gd (validated save file), backup.gd (progress code), audio/music/sfx/city_sound
 audio/           pre-rendered music tracks (made by tools/dev/render_music.gd)
 assets/icons/    Android launcher icons;  icon.png = app icon;  store/ = Google Play graphics (not packed into the game)
 tools/tests/     automated tests (mech, dig, input, nav, save, fuzz, bot) - never packed into the game

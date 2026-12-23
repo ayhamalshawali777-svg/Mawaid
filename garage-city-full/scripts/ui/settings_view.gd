@@ -5,6 +5,7 @@ const Ui = preload("res://scripts/ui/ui.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const Snd = preload("res://scripts/systems/snd.gd")
+const BackupView = preload("res://scripts/ui/backup_view.gd")
 
 signal closed
 signal language_changed
@@ -80,6 +81,11 @@ func _build() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.custom_minimum_size = Vector2(840, 0)
 	v.add_child(hint)
+
+	var brow := _row(v, Tr.t("backup.title"))
+	var bb := Ui.button("☁ " + Tr.t("backup.menu"), Vector2(260, 48))
+	bb.pressed.connect(func(): Snd.sfx("click"); BackupView.open(self))
+	brow.add_child(bb)
 
 	var bottom := HBoxContainer.new()
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
