@@ -697,10 +697,8 @@ func map_pos() -> Vector2:
 func _setup_camera() -> void:
 	var a: Rect2i = sim.area
 	area_px = Rect2(Vector2(a.position) * CELL, Vector2(a.size) * CELL)
-	var fit_w: float = VIEW.x / area_px.size.x
-	var fit_all: float = minf(fit_w, VIEW.y / area_px.size.y)
-	# a big town fills the screen width at the widest view; a tiny early one may be shown whole (with the table around it)
-	zoom_min = fit_w if fit_w <= 1.3 else clampf(fit_all, 1.3, fit_w)
+	# the town always fills the screen width at the widest view (it scrolls up / down), however few tiles it has
+	zoom_min = VIEW.x / area_px.size.x
 	zoom_max = maxf(3.2, zoom_min * 1.7)
 	zoom_close = clampf(maxf(DEFAULT_ZOOM, zoom_min * 1.4), zoom_min, zoom_max)
 
