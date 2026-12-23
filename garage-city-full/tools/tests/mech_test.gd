@@ -1,8 +1,8 @@
 extends SceneTree
-## Unit-style checks for the main-version mechanics: godot --headless --path . -s tools/mech_test.gd
+## Unit-style checks for the main-version mechanics: godot --headless --path . -s tools/tests/mech_test.gd
 const Sim = preload("res://scripts/core/sim.gd")
 const D = preload("res://scripts/core/data.gd")
-const Bot = preload("res://tools/bot.gd")
+const Bot = preload("res://tools/dev/bot.gd")
 const Construction = preload("res://scripts/game/construction.gd")
 var fails := 0
 

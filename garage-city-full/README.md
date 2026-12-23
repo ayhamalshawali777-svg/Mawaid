@@ -19,21 +19,26 @@ This is the **main version**. The earlier prototype lives untouched in `../garag
 
 ## Project layout
 ```
-scripts/core/    sim.gd (headless simulation), data.gd, levels.gd (campaign/endless/daily), mapgen.gd, goals.gd (tuned goals)
-scripts/game/    game.gd (input, camera, modals), terrain_layer.gd, world_view.gd, art.gd
+scripts/main.gd  screen manager (menu <-> stage, loading veil, Android back button)
+scripts/core/    sim.gd (headless simulation), data.gd, levels.gd (campaign/endless/daily), mapgen.gd, goals.gd, venues.gd
+scripts/game/    game.gd (input, camera, modals), *_layer.gd (ground, water, trees, scenery, void), construction*.gd (crews), art helpers
 scripts/ui/      menu.gd, hud.gd, help_view.gd, settings_view.gd, widgets.gd, icons.gd, ui.gd
-scripts/systems/ i18n.gd + i18n_extra.gd (EN/AR), save.gd, audio/music/sfx
-tools/           bot.gd, bot_test.gd, tune.gd, mech_test.gd, fuzz.gd, dump.gd, *_shots.gd, input tests
+scripts/systems/ i18n.gd + i18n_extra.gd (EN/AR), save.gd (validated save file), audio/music/sfx
+audio/           pre-rendered music tracks (made by tools/dev/render_music.gd)
+assets/icons/    Android launcher icons;  icon.png = app icon;  store/ = Google Play graphics (not packed into the game)
+tools/tests/     automated tests (mech, dig, input, nav, save, fuzz, bot) - never packed into the game
+tools/shots/     screenshot drivers for visual review;  tools/dev/ bot + balance/tuning tools;  tools/icon/ icon generator (Python)
+tools/run_checks.sh   one-command quality gate (compile + all tests)
 ```
 
 ## Run / test
 ```
-godot --path .                                           # run
-godot --headless --path . -s tools/mech_test.gd          # mechanics checks
-godot --headless --path . -s tools/bot_test.gd -- all 1.0 3   # bot win-rate per level
-godot --headless --path . -s tools/tune.gd               # regenerate scripts/core/goals.gd
-godot --headless --path . -s tools/fuzz.gd               # random-input invariant soak
-godot --headless --path . -s tools/dump.gd -- 17 60      # ASCII map of a level after the bot plays 60s
+godot --path .                                   # run
+GODOT=/path/to/godot tools/run_checks.sh         # compile every script + run every test (needs xvfb-run for the windowed ones)
+godot --headless --path . -s tools/tests/bot_test.gd -- all 1.0 3   # bot win-rate per level
+godot --headless --path . -s tools/dev/tune.gd                      # regenerate scripts/core/goals.gd
+godot --headless --path . -s tools/tests/fuzz.gd                    # random-input invariant soak (~6 min)
+godot --headless --path . -s tools/dev/dump.gd -- 17 60             # ASCII map of a level after the bot plays 60s
 ```
 
 ## Export

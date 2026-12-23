@@ -15,7 +15,6 @@ const ROWS := D.ROWS
 const MAP_W := D.COLS * D.CELL
 const MAP_H := D.ROWS * D.CELL
 const C_WATER2 := Color(0.62, 0.82, 0.96)
-const HOUSE_COLS := [Color(0.95, 0.80, 0.62), Color(0.93, 0.72, 0.72), Color(0.78, 0.86, 0.95), Color(0.88, 0.85, 0.66), Color(0.82, 0.76, 0.92)]
 
 var game            # the Game node: sim, hover/tool state, popups, effects
 var sim
@@ -64,12 +63,6 @@ func _process(delta: float) -> void:
 			elif sim.ctrl[i] == 0 and sim.nbr_count(i) >= 3:
 				_junctions.append(i)
 	queue_redraw()
-
-
-func _rr(r: Rect2, color: Color, radius: int = 4) -> void:
-	_sb.bg_color = color
-	_sb.set_corner_radius_all(radius)
-	draw_style_box(_sb, r)
 
 
 func _txt(pos: Vector2, text: String, size: int, color: Color, width: float = -1.0, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> void:
@@ -160,16 +153,6 @@ func _draw_night_lights() -> void:
 		Art.glow(self, o + fwd * 20.0, 26.0, Color(1.0, 0.95, 0.65, 0.42))
 		Art.glow(self, o + fwd * 7.0, 13.0, Color(1.0, 0.95, 0.7, 0.4))
 		Art.glow(self, o - fwd * 11.0, 9.0, Color(1.0, 0.15, 0.1, 0.45))
-
-
-func _draw_water_waves() -> void:
-	for i in _water:
-		var x: int = i % COLS
-		var y: int = i / COLS
-		var ph := anim_t * 1.3 + float(x * 7 + y * 3)
-		var wy: float = y * CELL + CELL * 0.5 + sin(ph) * 3.0
-		draw_line(Vector2(x * CELL + 8, wy), Vector2(x * CELL + 20, wy), Color(C_WATER2.r, C_WATER2.g, C_WATER2.b, 0.55), 2.0)
-		draw_line(Vector2(x * CELL + 22, wy + 9), Vector2(x * CELL + 31, wy + 9), Color(C_WATER2.r, C_WATER2.g, C_WATER2.b, 0.4), 2.0)
 
 
 func _draw_roadworks() -> void:
@@ -474,7 +457,6 @@ func _draw_cars() -> void:
 				Icons.rr(self, Rect2(c.pos.x - 9, c.pos.y - 15, bw, 4), Color(0, 0, 0, 0.6), 2)
 				var rc := Color(1.0, 0.8, 0.2).lerp(Color(1.0, 0.2, 0.15), 1.0 - frac / 0.6)
 				Icons.rr(self, Rect2(c.pos.x - 9, c.pos.y - 15, maxf(bw * (frac / 0.6), 2.0), 4), rc, 2)
-
 
 
 func _draw_fx() -> void:

@@ -1,5 +1,5 @@
 extends SceneTree
-## Scrollable tool bar: xvfb-run godot ... -s tools/toolbar_shots.gd -- <outdir>   (env STAGE)
+## Scrollable tool bar: xvfb-run godot ... -s tools/shots/toolbar_shots.gd -- <outdir>   (env STAGE)
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 var out := "/tmp"

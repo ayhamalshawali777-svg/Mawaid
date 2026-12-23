@@ -6,7 +6,6 @@ const Icons = preload("res://scripts/ui/icons.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 
 const HOUSE_ROOFS := [Color(0.82, 0.32, 0.2), Color(0.28, 0.42, 0.72), Color(0.6, 0.36, 0.2), Color(0.32, 0.6, 0.38), Color(0.62, 0.32, 0.58)]
-const HOUSE_WALLS := [Color(0.93, 0.86, 0.74), Color(0.88, 0.9, 0.92), Color(0.95, 0.9, 0.8), Color(0.9, 0.88, 0.8), Color(0.92, 0.86, 0.9)]
 
 
 ## Deterministic pseudo random value in [0,1) from integer coordinates.
@@ -132,32 +131,6 @@ const ADOBE := [Color(0.9, 0.78, 0.58), Color(0.86, 0.68, 0.5), Color(0.94, 0.84
 
 static func sd_of(v: int) -> int:
 	return v * 3 + 17
-
-
-static func _shingles(ci: CanvasItem, r: Rect2, col: Color, rows: int, vertical: bool = false) -> void:
-	# rows of shingle ticks give the roof its texture
-	for k in rows:
-		var f: float = (float(k) + 0.5) / float(rows)
-		if vertical:
-			var xx: float = r.position.x + r.size.x * f
-			ci.draw_line(Vector2(xx, r.position.y), Vector2(xx, r.end.y), col.darkened(0.2), 0.9)
-		else:
-			var yy: float = r.position.y + r.size.y * f
-			ci.draw_line(Vector2(r.position.x, yy), Vector2(r.end.x, yy), col.darkened(0.2), 0.9)
-			var off: float = 0.0 if k % 2 == 0 else 2.0
-			var xx2: float = r.position.x + 2.0 + off
-			while xx2 < r.end.x - 1.0:
-				ci.draw_line(Vector2(xx2, yy), Vector2(xx2, yy - r.size.y / float(rows)), col.darkened(0.12), 0.7)
-				xx2 += 4.0
-
-
-static func _chimney(ci: CanvasItem, p: Vector2, snow: bool) -> void:
-	ci.draw_rect(Rect2(p + Vector2(1.5, 2.0), Vector2(5, 5)), Color(0, 0, 0, 0.3))
-	ci.draw_rect(Rect2(p, Vector2(5, 5)), Color(0.5, 0.28, 0.24))
-	ci.draw_rect(Rect2(p + Vector2(1, 1), Vector2(3, 3)), Color(0.12, 0.1, 0.1))
-	ci.draw_line(p + Vector2(0, 0.5), p + Vector2(5, 0.5), Color(1, 1, 1, 0.25), 1.0)
-	if snow:
-		ci.draw_rect(Rect2(p + Vector2(-0.5, -0.8), Vector2(6, 2.2)), Color(0.96, 0.98, 1.0))
 
 
 static func _window(ci: CanvasItem, r: Rect2, shutters: bool = false, wall: Color = Color.WHITE, curtain: Color = Color(0, 0, 0, 0)) -> void:
@@ -574,17 +547,6 @@ static func _lobes(ci: CanvasItem, c: Vector2, ring: float, lr: float, n: int, c
 		var v: float = (hash2(sd, k, 7) - 0.5) * vary
 		var cc := Color(clampf(col.r + v, 0, 1), clampf(col.g + v * 1.2, 0, 1), clampf(col.b + v * 0.6, 0, 1))
 		ci.draw_circle(c + Vector2(cos(a), sin(a)) * ring, lr * (0.9 + hash2(sd, k, 9) * 0.25), cc)
-
-
-## Star-shaped polygon drawn as a triangle fan (robust: never fails triangulation).
-static func _star_fill(ci: CanvasItem, c: Vector2, r: float, n: int, inner: float, rot: float, col: Color) -> void:
-	var m: int = n * 2
-	for k in m:
-		var a0: float = rot + PI * float(k) / float(n)
-		var a1: float = rot + PI * float(k + 1) / float(n)
-		var r0: float = r if k % 2 == 0 else r * inner
-		var r1: float = r if (k + 1) % 2 == 0 else r * inner
-		ci.draw_colored_polygon(PackedVector2Array([c, c + Vector2(cos(a0), sin(a0)) * r0, c + Vector2(cos(a1), sin(a1)) * r1]), col)
 
 
 ## Little details around the foot of a plant: grass tufts, fallen leaves / petals, mushrooms, snow drifts, pebbles.

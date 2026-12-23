@@ -1,5 +1,5 @@
 extends SceneTree
-## Screenshots of the menu screens and every help page: LANG_SET=ar xvfb-run godot --path . -s tools/ui_shots.gd -- <out_dir>
+## Screenshots of the menu screens and every help page: LANG_SET=ar xvfb-run godot --path . -s tools/shots/ui_shots.gd -- <out_dir>
 const Menu = preload("res://scripts/ui/menu.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Save = preload("res://scripts/systems/save.gd")

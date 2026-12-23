@@ -13,7 +13,6 @@ var _oy := 0
 
 var rng := RandomNumberGenerator.new()
 var occ := PackedByteArray()      # 0 free, 1 water, 2 reserved (rock / building / road)
-var water_cells: Array = []
 var rocks: Array = []
 var houses: Array = []
 var garages: Array = []

@@ -1,8 +1,8 @@
 extends SceneTree
-## Screenshots of the new mechanics: STAGE=n [LANG_SET=ar] xvfb-run godot --path . -s tools/feature_shots.gd -- <out_dir>
+## Screenshots of the new mechanics: STAGE=n [LANG_SET=ar] xvfb-run godot --path . -s tools/shots/feature_shots.gd -- <out_dir>
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
-const Bot = preload("res://tools/bot.gd")
+const Bot = preload("res://tools/dev/bot.gd")
 const Save = preload("res://scripts/systems/save.gd")
 var out := "/tmp"
 var frame := 0

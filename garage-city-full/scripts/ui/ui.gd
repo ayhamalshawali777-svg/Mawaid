@@ -2,7 +2,6 @@ extends RefCounted
 ## Shared UI helpers: theme, styled buttons, star rows.
 
 const C_BG := Color(0.202, 0.245, 0.301)
-const C_PANEL := Color(0.221, 0.264, 0.320)
 const C_BTN := Color(0.317, 0.388, 0.480)
 const C_BTN_H := Color(0.426, 0.526, 0.656)
 const C_BTN_P := Color(0.29, 0.36, 0.56)

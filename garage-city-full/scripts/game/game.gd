@@ -330,29 +330,12 @@ func _close_modal() -> void:
 		modal = null
 
 
-func _goal_text() -> String:
-	var s := ""
-	if stage.get("score_mode", false):
-		var dd: int = stage["duration"]
-		s = Tr.t("daily.goal", [dd / 60, dd % 60])
-	elif int(stage["goal"]) > 0:
-		var d: int = stage["duration"]
-		s = Tr.t("modal.goal", [int(stage["goal"]), d / 60, d % 60])
-	else:
-		s = Tr.t("modal.goal_endless")
-	return s + "\n" + Tr.t("modal.limits", [int(stage["max_acc"]), int(stage["max_angry"])])
-
-
 func _stage_title() -> String:
 	if stage["id"] > 0:
 		return Tr.t("modal.stage_title", [stage["id"], Tr.t("stage.%d.name" % stage["id"])])
 	if stage["id"] < 0:
 		return Tr.t("daily.title")
 	return Tr.t("modal.endless_title")
-
-
-func _controls_hint() -> String:
-	return Tr.t("controls.touch" if DisplayServer.is_touchscreen_available() else "controls.pc")
 
 
 func _row_icon(icon: String, text: String, col: Color = Ui.C_TEXT) -> Control:

@@ -12,7 +12,6 @@ const MAP_W := D.COLS * D.CELL
 const MAP_H := D.ROWS * D.CELL
 
 const C_GRASS := Color(0.33, 0.52, 0.27)
-const C_WATER := Color(0.13, 0.36, 0.58)
 const C_WATER2 := Color(0.3, 0.58, 0.8)
 const C_SAND := Color(0.82, 0.74, 0.54)
 const C_ROAD := Color(0.235, 0.245, 0.275)

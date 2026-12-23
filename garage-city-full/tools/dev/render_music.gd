@@ -1,6 +1,6 @@
 extends SceneTree
 ## Renders the three tunes to res://audio/trackN.res so the game does not synthesise them on the phone:
-##   godot --headless --path . -s tools/render_music.gd
+##   godot --headless --path . -s tools/dev/render_music.gd
 const Music = preload("res://scripts/systems/music.gd")
 
 func _init() -> void:

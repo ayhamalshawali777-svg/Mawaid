@@ -1,5 +1,5 @@
 extends SceneTree
-## Excavation crew checks: godot --headless --path . -s tools/dig_test.gd
+## Excavation crew checks: godot --headless --path . -s tools/tests/dig_test.gd
 const Sim = preload("res://scripts/core/sim.gd")
 const D = preload("res://scripts/core/data.gd")
 const Construction = preload("res://scripts/game/construction.gd")

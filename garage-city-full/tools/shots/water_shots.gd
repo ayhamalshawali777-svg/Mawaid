@@ -1,5 +1,5 @@
 extends SceneTree
-## Water close-ups over time: xvfb-run godot --path . -s tools/water_shots.gd -- <outdir>   (STAGE, WEATHER optional)
+## Water close-ups over time: xvfb-run godot --path . -s tools/shots/water_shots.gd -- <outdir>   (STAGE, WEATHER optional)
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Save = preload("res://scripts/systems/save.gd")

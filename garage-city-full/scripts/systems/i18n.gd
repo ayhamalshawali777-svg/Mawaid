@@ -22,7 +22,7 @@ const EN := {
 	"tool.road": "Road", "tool.avenue": "Avenue", "tool.signal": "Signal", "tool.round": "Roundabout",
 	"tool.bridge": "Bridge", "tool.erase": "Erase", "tool.bay": "+Bay", "tool.turbo": "Turbo",
 	"tool.refund": "refund",
-	"tip.road": "Drag to draw streets", "tip.avenue": "Fast roads (also upgrades streets)",
+
 	"tip.signal": "Traffic light for a junction (no crashes)",
 	"tip.round": "Roundabout for a junction (no crashes, keeps flowing)",
 	"tip.bridge": "Cross water, or cross another road without a junction",
@@ -63,12 +63,9 @@ const EN := {
 	"lose.gridlock": "Gridlock - too many cars on the road", "lose.time": "Time's up",
 	"stage.0.name": "Endless City", "stage.1.name": "Quiet District", "stage.2.name": "Market Street",
 	"stage.3.name": "River Crossing", "stage.4.name": "Foggy Night", "stage.5.name": "Express Lane", "stage.6.name": "Rush Hour",
-	"stage.0.tip": "No goal - survive as long as you can! Every car served scores a point.",
-	"stage.1.tip": "Cars appear at houses and need a garage of the SAME colour.\nDrag to draw roads from each house to the blue Repair garage.\nYellow triangles mark junctions where cars can CRASH - keep them simple.\nKeep cars moving - patient drivers don't last forever!",
-	"stage.2.tip": "Fuel cars are quick, repair cars slow. Junctions without signals can cause CRASHES.\nPlace a Signal on a busy junction. Use +Bay and Turbo to speed up garages.",
-	"stage.3.tip": "A river splits the city! Build BRIDGES over water.\nA bridge also lets one road cross another with no crash risk.\nRain makes roads slippery - be careful.",
-	"stage.4.tip": "Low visibility: accidents are more likely. ROUNDABOUTS never crash and keep traffic flowing.\nRoadworks may block a street - plan a second route!",
-	"stage.5.tip": "AVENUES are fast roads. Plan long express routes around the lake.\nA second garage of a busy colour beats an overloaded one!",
+
+
+
 	"stage.6.tip": "EMERGENCY cars (white) have right of way at signals but very little patience - missing one costs 2 strikes.\nAll garages, rain, roadworks and rush hours. Good luck!",
 	"hud.cap.time": "Time", "hud.cap.served": "Served", "hud.cap.money": "Money", "hud.cap.crash": "Crashes",
 	"hud.cap.angry": "Angry", "hud.cap.cars": "On road",
@@ -109,7 +106,7 @@ const AR := {
 	"tool.road": "طريق", "tool.avenue": "شارع سريع", "tool.signal": "إشارة", "tool.round": "دوّار",
 	"tool.bridge": "جسر", "tool.erase": "مسح", "tool.bay": "+ مكان", "tool.turbo": "تسريع",
 	"tool.refund": "استرجاع",
-	"tip.road": "اسحب لرسم الشوارع", "tip.avenue": "طرق سريعة (وترقّي الشوارع العادية)",
+
 	"tip.signal": "إشارة مرور للتقاطع (بدون حوادث)",
 	"tip.round": "دوّار للتقاطع (بدون حوادث ويبقي السير منتظماً)",
 	"tip.bridge": "اعبر الماء أو اعبر طريقاً آخر بدون تقاطع",
@@ -150,12 +147,9 @@ const AR := {
 	"lose.gridlock": "اختناق مروري - سيارات كثيرة على الطرق", "lose.time": "انتهى الوقت",
 	"stage.0.name": "مدينة بلا نهاية", "stage.1.name": "الحي الهادئ", "stage.2.name": "شارع السوق",
 	"stage.3.name": "عبور النهر", "stage.4.name": "ليل وضباب", "stage.5.name": "الطريق السريع", "stage.6.name": "ساعة الذروة",
-	"stage.0.tip": "لا يوجد هدف، اصمد أطول وقت ممكن! كل سيارة تُخدم تعطيك نقطة.",
-	"stage.1.tip": "تظهر السيارات عند البيوت وتحتاج كراجاً بنفس لونها.\nاسحب لرسم طريق من كل بيت إلى كراج الصيانة الأزرق.\nالمثلثات الصفراء تعني تقاطعاً قد يسبب حادثاً، فاجعل الطرق بسيطة.\nأبقِ السيارات تتحرك، فصبر السائقين محدود!",
-	"stage.2.tip": "سيارات الوقود سريعة وسيارات الصيانة بطيئة. التقاطعات بدون إشارة قد تسبب حوادث.\nضع إشارة مرور على التقاطع المزدحم. استخدم + مكان وتسريع لتسريع الكراجات.",
-	"stage.3.tip": "نهر يقسم المدينة! ابنِ جسوراً فوق الماء.\nالجسر يسمح أيضاً لطريق بالعبور فوق طريق آخر بدون خطر الحوادث.\nالمطر يجعل الطرق زلقة، فكن حذراً.",
-	"stage.4.tip": "الرؤية ضعيفة والحوادث أكثر احتمالاً. الدوّارات لا تسبب حوادث وتبقي السير منتظماً.\nقد تغلق أعمال الطرق شارعاً، فجهّز طريقاً بديلاً!",
-	"stage.5.tip": "الشوارع السريعة أسرع بكثير. خطط لطرق سريعة طويلة حول البحيرة.\nكراج ثانٍ من اللون المزدحم أفضل من كراج واحد مثقل!",
+
+
+
 	"stage.6.tip": "سيارات الطوارئ (البيضاء) لها أولوية عند الإشارات لكن صبرها قليل جداً، وإفشالها يحسب ضربتين.\nكل الكراجات، المطر، أعمال الطرق وساعات الذروة. بالتوفيق!",
 	"hud.cap.time": "الوقت", "hud.cap.served": "خُدمت", "hud.cap.money": "المال", "hud.cap.crash": "حوادث",
 	"hud.cap.angry": "غاضبون", "hud.cap.cars": "على الطريق",
@@ -182,10 +176,8 @@ const AR := {
 	"card.goal": "الهدف: %d سيارة",
 }
 
-
 static func is_ar() -> bool:
 	return Save.get_setting("lang") == "ar"
-
 
 static func t(key: String, args: Array = []) -> String:
 	var table: Dictionary = AR if is_ar() else EN
@@ -203,7 +195,6 @@ static func t(key: String, args: Array = []) -> String:
 		return s
 	return s % args
 
-
 ## Level names / tips come from the level table; tips fall back to the region tip.
 static func _stage_text(key: String) -> String:
 	var parts := key.split(".")
@@ -219,13 +210,11 @@ static func _stage_text(key: String) -> String:
 	var rid := Lv.region_of(maxi(id, 1))
 	return t("region.%d.tip" % rid)
 
-
 ## Font for the current language (Arabic mode uses a bundled Noto Sans Arabic with the default font as fallback).
 static func font() -> Font:
 	if not is_ar():
 		return ThemeDB.fallback_font
 	return font_ar()
-
 
 ## The Arabic font regardless of the current language (used for the "العربية" button).
 static func font_ar() -> Font:
@@ -239,10 +228,8 @@ static func font_ar() -> Font:
 			_font_ar = ThemeDB.fallback_font
 	return _font_ar
 
-
 static func text_dir() -> int:
 	return Control.TEXT_DIRECTION_RTL if is_ar() else Control.TEXT_DIRECTION_LTR
-
 
 ## Alignment for "start of the line" text (left in English, right in Arabic).
 static func start_align() -> int:

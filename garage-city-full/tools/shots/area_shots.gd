@@ -1,5 +1,5 @@
 extends SceneTree
-## The growing town: xvfb-run godot --path . -s tools/area_shots.gd -- <outdir>   (STAGES="1,8,16,30")
+## The growing town: xvfb-run godot --path . -s tools/shots/area_shots.gd -- <outdir>   (STAGES="1,8,16,30")
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Save = preload("res://scripts/systems/save.gd")

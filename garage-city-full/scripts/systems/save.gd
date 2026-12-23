@@ -18,6 +18,12 @@ const DEFAULT_SETTINGS := {
 	"text_size": 1,       # 0 normal, 1 large, 2 extra large
 }
 
+const MAX_FILE_BYTES := 64 * 1024      # a real save is < 2 KB; anything bigger is not ours
+const MAX_STAGE := 120
+const SETTING_RANGES := {              # numeric settings: [min, max]
+	"sfx_vol": [0.0, 1.0], "music_vol": [0.0, 1.0], "music_track": [0, 2], "text_size": [0, 2],
+}
+
 static var data := {"stars": {}, "best_endless": 0, "settings": {}}
 static var _loaded := false
 
@@ -26,24 +32,84 @@ static func load_data() -> void:
 	if _loaded:
 		return
 	_loaded = true
-	if FileAccess.file_exists(PATH):
-		var f := FileAccess.open(PATH, FileAccess.READ)
-		if f != null:
-			var parsed = JSON.parse_string(f.get_as_text())
-			if typeof(parsed) == TYPE_DICTIONARY:
-				for k in parsed:
-					data[k] = parsed[k]
-	if typeof(data["settings"]) != TYPE_DICTIONARY:
-		data["settings"] = {}
+	var raw = _read_json(PATH)
+	if raw == null:
+		raw = _read_json(PATH + ".bak")      # previous good copy if the main file was damaged
+	if raw != null:
+		data = _sanitize(raw)
+	else:
+		data = _sanitize({})
 	if data["settings"].get("lang", "") == "":
 		var loc := OS.get_locale_language()
 		data["settings"]["lang"] = "ar" if loc == "ar" else "en"
 
 
+## Reads and parses a JSON dictionary; returns null for a missing, oversized or malformed file.
+static func _read_json(path: String):
+	if not FileAccess.file_exists(path):
+		return null
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or f.get_length() > MAX_FILE_BYTES:
+		return null
+	var json := JSON.new()
+	if json.parse(f.get_as_text()) != OK:
+		return null
+	return json.data if typeof(json.data) == TYPE_DICTIONARY else null
+
+
+## Rebuilds the save from known keys only, forcing every value into a valid type and range,
+## so a corrupted or hand-edited file can never crash the game or inject unexpected data.
+static func _sanitize(raw: Dictionary) -> Dictionary:
+	var out := {"stars": {}, "best_endless": 0, "settings": {}}
+	var st = raw.get("stars", {})
+	if typeof(st) == TYPE_DICTIONARY:
+		for k in st:
+			var id := str(k)
+			if id.is_valid_int() and int(id) >= 1 and int(id) <= MAX_STAGE and _is_num(st[k]):
+				out["stars"][id] = int(clampf(float(st[k]), 0.0, 3.0))
+	if _is_num(raw.get("best_endless", 0)):
+		out["best_endless"] = int(clampf(float(raw.get("best_endless", 0)), 0.0, 100000000.0))
+	var ss = raw.get("settings", {})
+	if typeof(ss) == TYPE_DICTIONARY:
+		for k in DEFAULT_SETTINGS:
+			if not ss.has(k):
+				continue
+			var v = ss[k]
+			var def = DEFAULT_SETTINGS[k]
+			if typeof(def) == TYPE_BOOL and typeof(v) == TYPE_BOOL:
+				out["settings"][k] = v
+			elif typeof(def) == TYPE_STRING and typeof(v) == TYPE_STRING and (v == "" or v == "ar" or v == "en"):
+				out["settings"][k] = v
+			elif (typeof(def) == TYPE_INT or typeof(def) == TYPE_FLOAT) and _is_num(v):
+				var r: Array = SETTING_RANGES.get(k, [0, 1])
+				var n := clampf(float(v), float(r[0]), float(r[1]))
+				out["settings"][k] = int(n) if typeof(def) == TYPE_INT else n
+	var d = raw.get("daily", null)
+	if typeof(d) == TYPE_DICTIONARY and typeof(d.get("key", null)) == TYPE_STRING and _is_num(d.get("best", 0)):
+		var key := String(d["key"])
+		if key.length() <= 16:
+			out["daily"] = {"key": key, "best": int(clampf(float(d["best"]), 0.0, 100000000.0))}
+	return out
+
+
+static func _is_num(v) -> bool:
+	return typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT
+
+
+## Writes to a temporary file first and swaps it in, so a crash mid-write cannot destroy the save.
 static func save_data() -> void:
-	var f := FileAccess.open(PATH, FileAccess.WRITE)
-	if f != null:
-		f.store_string(JSON.stringify(data))
+	var tmp := PATH + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data))
+	f.close()
+	var da := DirAccess.open("user://")
+	if da == null:
+		return
+	if FileAccess.file_exists(PATH):
+		da.copy(PATH, PATH + ".bak")
+	da.rename(tmp, PATH)
 
 
 # ---- settings ---------------------------------------------------------------
@@ -53,11 +119,13 @@ static func get_setting(key: String):
 		return data["settings"][key]
 	if key == "finger_offset":
 		return OS.has_feature("mobile")
-	return DEFAULT_SETTINGS[key]
+	return DEFAULT_SETTINGS.get(key)
 
 
 static func set_setting(key: String, value) -> void:
 	load_data()
+	if not DEFAULT_SETTINGS.has(key):
+		return
 	data["settings"][key] = value
 	save_data()
 

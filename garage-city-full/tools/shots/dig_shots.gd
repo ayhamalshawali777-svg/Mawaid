@@ -1,5 +1,5 @@
 extends SceneTree
-## Shows trees/rocks being cleared: xvfb-run godot --path . -s tools/dig_shots.gd -- <outdir>
+## Shows trees/rocks being cleared: xvfb-run godot --path . -s tools/shots/dig_shots.gd -- <outdir>
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Save = preload("res://scripts/systems/save.gd")

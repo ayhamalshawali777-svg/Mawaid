@@ -601,10 +601,6 @@ func garage_at_cell(x: int, y: int) -> Building:
 	return b if b.kind == "garage" and not b.removed else null
 
 
-func house_count() -> int:
-	return _house_count
-
-
 # ---------------------------------------------------------------- building actions
 ## Returns "" on success, "skip" for a silent no-op, otherwise an error message.
 func build(tool: String, x: int, y: int) -> String:

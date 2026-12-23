@@ -1,6 +1,6 @@
 extends SceneTree
 ## Menu <-> stage navigation through the real main scene, with frame timings:
-## xvfb-run godot --path . --rendering-driver opengl3 -s tools/nav_test.gd
+## xvfb-run godot --path . --rendering-driver opengl3 -s tools/tests/nav_test.gd
 var main
 var frame := 0
 var last := 0

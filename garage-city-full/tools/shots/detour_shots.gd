@@ -1,5 +1,5 @@
 extends SceneTree
-## Crew detouring around a building: xvfb-run godot --path . -s tools/detour_shots.gd -- <outdir>
+## Crew detouring around a building: xvfb-run godot --path . -s tools/shots/detour_shots.gd -- <outdir>
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Save = preload("res://scripts/systems/save.gd")

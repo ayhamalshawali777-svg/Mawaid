@@ -1,8 +1,8 @@
 extends SceneTree
-## Prints an ASCII map of a level after the bot has played for N seconds: godot --headless -s tools/dump.gd -- id seconds
+## Prints an ASCII map of a level after the bot has played for N seconds: godot --headless -s tools/dev/dump.gd -- id seconds
 const Sim = preload("res://scripts/core/sim.gd")
 const D = preload("res://scripts/core/data.gd")
-const Bot = preload("res://tools/bot.gd")
+const Bot = preload("res://tools/dev/bot.gd")
 func _init() -> void:
 	var a := OS.get_cmdline_user_args()
 	var id := int(a[0])

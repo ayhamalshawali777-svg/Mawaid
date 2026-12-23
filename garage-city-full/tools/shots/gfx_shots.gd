@@ -1,8 +1,8 @@
 extends SceneTree
-## Graphics review shots: STAGE=n ZOOM=z PX=x PY=y WEATHER=day|night|rain|fog|snow|sand  xvfb-run godot --path . -s tools/gfx_shots.gd -- <png>
+## Graphics review shots: STAGE=n ZOOM=z PX=x PY=y WEATHER=day|night|rain|fog|snow|sand  xvfb-run godot --path . -s tools/shots/gfx_shots.gd -- <png>
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
-const Bot = preload("res://tools/bot.gd")
+const Bot = preload("res://tools/dev/bot.gd")
 const Save = preload("res://scripts/systems/save.gd")
 
 var out := "/tmp/gfx.png"

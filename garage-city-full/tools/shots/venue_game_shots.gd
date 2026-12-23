@@ -1,5 +1,5 @@
 extends SceneTree
-## A stage with its featured venue: xvfb-run godot ... -s tools/venue_game_shots.gd -- <out.png>   (env STAGE, LANG_SET)
+## A stage with its featured venue: xvfb-run godot ... -s tools/shots/venue_game_shots.gd -- <out.png>   (env STAGE, LANG_SET)
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Save = preload("res://scripts/systems/save.gd")

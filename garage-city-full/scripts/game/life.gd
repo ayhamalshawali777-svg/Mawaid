@@ -22,7 +22,6 @@ var flies: Array = []              # butterflies (day) / fireflies (night)
 var leaves: Array = []
 var weed := {"x": -60.0, "y": 300.0, "on": false, "wait": 14.0}
 var _ver := -1
-var _tmp_glow: Node = null
 
 const SKIN := [Color(0.95, 0.8, 0.65), Color(0.85, 0.65, 0.5), Color(0.65, 0.45, 0.32), Color(0.45, 0.3, 0.22)]
 const SHIRT := [Color(0.85, 0.25, 0.25), Color(0.25, 0.5, 0.85), Color(0.95, 0.75, 0.2), Color(0.3, 0.65, 0.4), Color(0.7, 0.4, 0.8), Color(0.95, 0.95, 0.95)]

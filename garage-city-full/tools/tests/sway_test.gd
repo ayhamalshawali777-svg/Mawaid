@@ -1,5 +1,5 @@
 extends SceneTree
-## Checks that the trees sway: xvfb-run godot --path . -s tools/sway_test.gd
+## Checks that the trees sway: xvfb-run godot --path . -s tools/tests/sway_test.gd
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Save = preload("res://scripts/systems/save.gd")

@@ -1,9 +1,9 @@
 extends SceneTree
-## Screenshot driver: xvfb-run godot --path . -s tools/shots.gd -- <out_dir>
+## Screenshot driver: xvfb-run godot --path . -s tools/shots/shots.gd -- <out_dir>
 const Game = preload("res://scripts/game/game.gd")
 const Menu = preload("res://scripts/ui/menu.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
-const Bot = preload("res://tools/bot.gd")
+const Bot = preload("res://tools/dev/bot.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const SettingsView = preload("res://scripts/ui/settings_view.gd")
 

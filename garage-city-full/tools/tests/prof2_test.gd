@@ -1,5 +1,5 @@
 extends SceneTree
-## Per-layer load profile (headless ok): godot --headless --path . -s tools/prof2_test.gd
+## Per-layer load profile (headless ok): godot --headless --path . -s tools/tests/prof2_test.gd
 const Sim = preload("res://scripts/core/sim.gd")
 const D = preload("res://scripts/core/data.gd")
 const GroundLayer = preload("res://scripts/game/ground_layer.gd")

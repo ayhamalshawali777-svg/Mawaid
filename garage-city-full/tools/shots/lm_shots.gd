@@ -1,5 +1,5 @@
 extends SceneTree
-## Landmarks: xvfb-run godot --path . -s tools/lm_shots.gd -- <outdir>   (STAGE env, default 18)
+## Landmarks: xvfb-run godot --path . -s tools/shots/lm_shots.gd -- <outdir>   (STAGE env, default 18)
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Save = preload("res://scripts/systems/save.gd")

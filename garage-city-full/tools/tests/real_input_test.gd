@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pushes touch / mouse events through the REAL viewport pipeline (GUI first, then _unhandled_input)
-## against the actual main scene. Run: xvfb-run godot --path . --rendering-driver opengl3 -s tools/real_input_test.gd
+## against the actual main scene. Run: xvfb-run godot --path . --rendering-driver opengl3 -s tools/tests/real_input_test.gd
 var main
 var frame := 0
 var game

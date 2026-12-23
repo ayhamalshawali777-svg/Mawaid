@@ -1,3 +1,12 @@
 .godot/
 build/
+builds/
 *.apk.idsig
+*.aab
+# never commit signing material or credentials
+*.keystore
+*.jks
+*.p12
+*.pem
+export_credentials.cfg
+.env

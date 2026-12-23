@@ -1,5 +1,5 @@
 extends SceneTree
-## Intro modal in a given language / text size: LANG_SET=ar TEXT=2 STAGE=1 xvfb-run godot -s tools/intro_shots.gd -- <out.png>
+## Intro modal in a given language / text size: LANG_SET=ar TEXT=2 STAGE=1 xvfb-run godot -s tools/shots/intro_shots.gd -- <out.png>
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Save = preload("res://scripts/systems/save.gd")

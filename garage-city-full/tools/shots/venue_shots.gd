@@ -1,5 +1,5 @@
 extends SceneTree
-## Contact sheet of all 30 venues: xvfb-run godot --path . -s tools/venue_shots.gd -- <out.png>   (env THEME=meadow|snow|desert|oldtown)
+## Contact sheet of all 30 venues: xvfb-run godot --path . -s tools/shots/venue_shots.gd -- <out.png>   (env THEME=meadow|snow|desert|oldtown)
 const VenueArt = preload("res://scripts/game/venue_art.gd")
 const Venues = preload("res://scripts/core/venues.gd")
 class Sheet extends Node2D:

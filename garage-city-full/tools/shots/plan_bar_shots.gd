@@ -1,5 +1,5 @@
 extends SceneTree
-## Plan bar placement: LANG_SET=en|ar xvfb-run godot -s tools/plan_bar_shots.gd -- <outdir>
+## Plan bar placement: LANG_SET=en|ar xvfb-run godot -s tools/shots/plan_bar_shots.gd -- <outdir>
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Save = preload("res://scripts/systems/save.gd")
