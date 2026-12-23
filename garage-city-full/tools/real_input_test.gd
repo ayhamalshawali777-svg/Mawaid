@@ -53,8 +53,8 @@ func _process(_d: float) -> bool:
 	frame += 1
 	if frame == 5:
 		main._start(2)
-		game = main.cur
 	elif frame == 10:
+		game = main.cur
 		game._start_play()
 	elif frame == 15:
 		game.zoom = 1.0

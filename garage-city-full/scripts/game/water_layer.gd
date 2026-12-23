@@ -216,37 +216,61 @@ func setup(s, wdist: PackedInt32Array) -> void:
 
 
 ## Distance from every water pixel to the nearest land (in cells, capped at 4), at 4 px per texel.
-func _distance_image(wdist: PackedInt32Array) -> Image:
+## Two-pass chamfer transform over the texel grid: a few hundred thousand simple steps instead of a search per texel.
+func _distance_image(_wdist: PackedInt32Array) -> Image:
 	var res := 4
 	var w := COLS * CELL / res
 	var h := ROWS * CELL / res
-	var data := PackedByteArray()
-	data.resize(w * h)
-	data.fill(255)
+	var per := CELL / res
+	var cap := 4.0 * CELL / float(res)               # texels
+	var d := PackedFloat32Array()
+	d.resize(w * h)
 	for cy in ROWS:
 		for cx in COLS:
-			var ci: int = cy * COLS + cx
-			if sim.terrain[ci] == 3:
+			var t: int = sim.terrain[cy * COLS + cx]
+			var v := 0.0 if (t != 1 and t != 3) else 1.0e6
+			for py in range(cy * per, (cy + 1) * per):
+				var row := py * w
+				for px in range(cx * per, (cx + 1) * per):
+					d[row + px] = v
+	var a1 := 1.0
+	var a2 := 1.41421
+	for y in h:
+		for x in w:
+			var i := y * w + x
+			var v := d[i]
+			if v == 0.0:
 				continue
-			if sim.terrain[ci] != 1:
-				for py in range(cy * CELL / res, (cy + 1) * CELL / res):
-					for px in range(cx * CELL / res, (cx + 1) * CELL / res):
-						data[py * w + px] = 0
+			if x > 0:
+				v = minf(v, d[i - 1] + a1)
+			if y > 0:
+				v = minf(v, d[i - w] + a1)
+				if x > 0:
+					v = minf(v, d[i - w - 1] + a2)
+				if x < w - 1:
+					v = minf(v, d[i - w + 1] + a2)
+			d[i] = v
+	for y in range(h - 1, -1, -1):
+		for x in range(w - 1, -1, -1):
+			var i := y * w + x
+			var v := d[i]
+			if v == 0.0:
 				continue
-			if int(wdist[ci]) > 4:
-				continue
-			for py in range(cy * CELL / res, (cy + 1) * CELL / res):
-				for px in range(cx * CELL / res, (cx + 1) * CELL / res):
-					var p := Vector2((float(px) + 0.5) * res, (float(py) + 0.5) * res)
-					var best := 4.0 * CELL
-					for ny in range(maxi(cy - 4, 0), mini(cy + 5, ROWS)):
-						for nx in range(maxi(cx - 4, 0), mini(cx + 5, COLS)):
-							if sim.terrain[ny * COLS + nx] == 1 or sim.terrain[ny * COLS + nx] == 3:
-								continue
-							var dx: float = maxf(maxf(float(nx * CELL) - p.x, p.x - float((nx + 1) * CELL)), 0.0)
-							var dy: float = maxf(maxf(float(ny * CELL) - p.y, p.y - float((ny + 1) * CELL)), 0.0)
-							best = minf(best, sqrt(dx * dx + dy * dy))
-					data[py * w + px] = clampi(int(best / (4.0 * CELL) * 255.0), 0, 255)
+			if x < w - 1:
+				v = minf(v, d[i + 1] + a1)
+			if y < h - 1:
+				v = minf(v, d[i + w] + a1)
+				if x < w - 1:
+					v = minf(v, d[i + w + 1] + a2)
+				if x > 0:
+					v = minf(v, d[i + w - 1] + a2)
+			d[i] = v
+	var data := PackedByteArray()
+	data.resize(w * h)
+	for i in w * h:
+		var v: float = d[i]
+		# water texels: distance from the texel centre to the nearest land texel centre, minus half a texel
+		data[i] = 0 if v == 0.0 else clampi(int((v - 0.5) / cap * 255.0), 0, 255)
 	return Image.create_from_data(w, h, false, Image.FORMAT_R8, data)
 
 

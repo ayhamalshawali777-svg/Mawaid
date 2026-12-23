@@ -146,6 +146,11 @@ class Traffic extends Node2D:
 
 
 # ---------------------------------------------------------------- helpers
+## Back from a stage: the menu is kept alive, so just show the home page again (stars and unlocks are re-read).
+func reset() -> void:
+	_show_home()
+
+
 func _clear_content() -> void:
 	for ch in content.get_children():
 		ch.queue_free()
