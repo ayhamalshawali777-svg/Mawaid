@@ -1,8 +1,8 @@
-# Privacy policy — Garage City
+# Privacy policy — Pit Stop City
 
 Last updated: when you publish, put the date here.
 
-Garage City does not collect, transmit or share any personal information.
+Pit Stop City does not collect, transmit or share any personal information.
 The game stores your progress (stars, best scores) and settings (language, sound, options) only in the app's private storage on your device.
 It does not request any permission, does not use the network, and contains no analytics or advertising code.
 

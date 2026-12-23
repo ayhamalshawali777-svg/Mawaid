@@ -252,13 +252,13 @@ func _show_home() -> void:
 	screen = "home"
 	_clear_content()
 	var v := _center_box(4)
-	var title := Ui.label("GARAGE CITY", 84, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	var title := Ui.label("PIT STOP CITY", 84, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	title.add_theme_constant_override("outline_size", 14)
 	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
 	title.add_theme_constant_override("shadow_offset_y", 5)
 	v.add_child(title)
-	var ar := Ui.label("مدينة الكراجات", 36, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER)
+	var ar := Ui.label("مدينة المحطات", 36, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER)
 	ar.add_theme_font_override("font", Tr.font_ar())
 	ar.text_direction = Control.TEXT_DIRECTION_RTL
 	ar.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))

@@ -3,8 +3,8 @@ config_version=5
 
 [application]
 
-config/name="Garage City"
-config/description="Garage City: a road-building traffic puzzle with one-way streets, VIP and combo cars, events and perk cards."
+config/name="Pit Stop City"
+config/description="Pit Stop City: a road-building traffic puzzle with one-way streets, VIP and combo cars, events and perk cards."
 config/version="1.2.0"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")

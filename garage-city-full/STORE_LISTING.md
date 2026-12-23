@@ -1,7 +1,7 @@
 # Store listing draft
 
 ## English
-**Title:** Garage City: Traffic Puzzle
+**Title:** Pit Stop City: Traffic Puzzle
 **Short description (80):** Build roads, serve cars, beat the rush. A calm-but-tricky traffic puzzle.
 **Full description:**
 Houses send out cars — every car needs a garage of the same colour. Draw roads with your finger, add signals, roundabouts,
@@ -16,7 +16,7 @@ bridges and one-way streets, and keep the city flowing before drivers lose patie
 * No ads required to play. Works offline.
 
 ## العربية
-**العنوان:** مدينة الكراجات: لغز المرور
+**العنوان:** مدينة المحطات: لغز المرور
 **وصف قصير:** ابنِ الطرق، اخدم السيارات، واهزم الزحام.
 **الوصف الكامل:**
 البيوت ترسل سيارات، وكل سيارة تحتاج كراجاً بنفس لونها. ارسم الطرق بإصبعك، وضع الإشارات والدوّارات والجسور وشوارع الاتجاه الواحد،
