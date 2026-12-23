@@ -72,10 +72,7 @@ var scenery: SceneryLayer
 var trees: TreeLayer
 var cover: VoidLayer
 var build: Construction
-var plan_bar: PanelContainer
-var plan_lbl: Label
-var plan_ok: Button
-var plan_no: Button
+var _plan_shown := false
 var _bar_ver := -1
 var world: WorldView
 var layer: CanvasLayer
@@ -150,7 +147,6 @@ func _ready() -> void:
 	layer.add_child(ui_root)
 	ui_root.add_child(_make_frame())
 	_build_hud()
-	_make_plan_bar()
 	_setup_camera()
 	zoom = maxf(DEFAULT_ZOOM, zoom_min)
 	pan = Vector2.ZERO
@@ -206,6 +202,8 @@ func _build_hud() -> void:
 	hud.menu_pressed.connect(_on_menu_pressed)
 	hud.speed_pressed.connect(_set_speed)
 	hud.tool_pressed.connect(_select_tool)
+	hud.plan_confirm.connect(confirm_plan)
+	hud.plan_cancel.connect(cancel_plan)
 	hud.zoom_pressed.connect(_on_zoom_button)
 	ui_root.add_child(hud)
 	ui_root.move_child(hud, 1)
@@ -1042,79 +1040,20 @@ func _apply(t: String, c: Vector2i, first: bool) -> String:
 
 
 # ------------------------------------------------------------------ road plan: approve / cancel
-func _make_plan_bar() -> void:
-	plan_bar = PanelContainer.new()
-	plan_bar.add_theme_stylebox_override("panel", Ui.panel_box(12, 0.93, 6))
-	plan_bar.mouse_filter = Control.MOUSE_FILTER_STOP
-	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
-	plan_bar.add_child(hb)
-	var ic := Control.new()
-	ic.custom_minimum_size = Vector2(4, 4)
-	hb.add_child(ic)
-	plan_lbl = Ui.label("", 18, Ui.C_TEXT)
-	plan_lbl.custom_minimum_size = Vector2(250, 0)
-	plan_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hb.add_child(plan_lbl)
-	plan_ok = Ui.button("", Vector2(138, 46), Color(0.3, 0.8, 0.45))
-	plan_ok.pressed.connect(confirm_plan)
-	hb.add_child(plan_ok)
-	plan_no = Ui.button("", Vector2(118, 46), Color(0.9, 0.35, 0.3))
-	plan_no.pressed.connect(cancel_plan)
-	hb.add_child(plan_no)
-	plan_bar.visible = false
-	ui_root.add_child(plan_bar)
-
-
+## The plan's price sits in the hint line at the bottom; the build / cancel buttons live in the top bar beside the speed buttons.
 func _refresh_plan_bar() -> void:
 	var show := phase == "play" and not build.plan.is_empty()
-	if plan_bar.visible != show:
-		plan_bar.visible = show
-	hud.hint_panel.visible = not show     # the plan bar takes the hint's place, keeping the map free
+	_plan_shown = show
 	if not show:
+		hud.set_plan(false, "", false)
 		return
 	var fees: int = build.plan_fees()
+	var text: String
 	if fees > 0:
-		plan_lbl.text = Tr.t("plan.info2", [build.plan.size(), build.plan_total(), fees])
+		text = Tr.t("plan.info2", [build.plan.size(), build.plan_total(), fees])
 	else:
-		plan_lbl.text = Tr.t("plan.info", [build.plan.size(), build.plan_total()])
-	plan_ok.text = "✔ " + Tr.t("plan.build")
-	plan_no.text = "✖ " + Tr.t("plan.cancel")
-	plan_ok.disabled = build.plan_total() > sim.money
-	plan_bar.reset_size()
-	_place_plan_bar()
-
-
-## Puts the small plan bar in the corner of the map window that is furthest from the planned road, so it never hides it.
-func _place_plan_bar() -> void:
-	if not plan_bar.visible or build.plan.is_empty():
-		return
-	var lo := Vector2(1.0e9, 1.0e9)
-	var hi := Vector2(-1.0e9, -1.0e9)
-	for e in build.plan:
-		var p := map_pos() + Vector2((float(e["x"]) + 0.5) * CELL, (float(e["y"]) + 0.5) * CELL) * zoom
-		lo = Vector2(minf(lo.x, p.x), minf(lo.y, p.y))
-		hi = Vector2(maxf(hi.x, p.x), maxf(hi.y, p.y))
-	var pad := 30.0
-	var area := Rect2(lo - Vector2(pad, pad), hi - lo + Vector2(pad, pad) * 2.0)
-	var sz := plan_bar.size
-	var m := 8.0
-	var left := m
-	var right := 1280.0 - sz.x - m
-	var top := MAP_OFF.y + m
-	var bottom := MAP_OFF.y + VIEW.y - sz.y - m
-	var best := Vector2(right, bottom)
-	var best_d := -1.0
-	for c in [Vector2(right, bottom), Vector2(left, bottom), Vector2(right, top), Vector2(left, top)]:
-		var r := Rect2(c, sz)
-		var d := 1.0e9 if not r.intersects(area) else -1.0
-		if d < 0.0:
-			# overlapping: prefer the corner whose centre is furthest from the plan
-			d = r.get_center().distance_to(area.get_center()) - 5000.0
-		if d > best_d or best_d < 0.0:
-			best_d = d
-			best = c
-	plan_bar.position = best
+		text = Tr.t("plan.info", [build.plan.size(), build.plan_total()])
+	hud.set_plan(true, text, build.plan_total() <= sim.money)
 
 
 func confirm_plan() -> void:
@@ -1164,7 +1103,7 @@ func _process(delta: float) -> void:
 			_show_perks()
 	if phase == "play":
 		build.update(delta)
-	if build.plan_ver != _bar_ver or plan_bar.visible != (phase == "play" and not build.plan.is_empty()):
+	if build.plan_ver != _bar_ver or _plan_shown != (phase == "play" and not build.plan.is_empty()):
 		_bar_ver = build.plan_ver
 		_refresh_plan_bar()
 	var i := 0
@@ -1191,7 +1130,6 @@ func _process(delta: float) -> void:
 		lay.scale = zs
 	world.position = map_pos() + shake_off
 	world.scale = zs
-	_place_plan_bar()
 	vignette.visible = bool(Save.get_setting("fx"))
 	hud.update_hud(sim, delta)
 

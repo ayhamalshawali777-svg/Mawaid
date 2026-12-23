@@ -10,6 +10,8 @@ const W = preload("res://scripts/ui/widgets.gd")
 
 signal menu_pressed
 signal speed_pressed(index: int)
+signal plan_confirm
+signal plan_cancel
 signal tool_pressed(tool_id: String)
 signal zoom_pressed(dir: int)   # +1 in, -1 out, 0 = fit whole map
 
@@ -35,6 +37,9 @@ var _prog := 0.0
 var _time_frac := 0.0
 var toast_t := 0.0
 var _hint_t := 0.0
+var plan_ok: Button
+var plan_no: Button
+var plan_text := ""
 
 
 func setup(stage_def: Dictionary) -> void:
@@ -78,7 +83,7 @@ func _build_top() -> void:
 	bmenu.pressed.connect(func(): menu_pressed.emit())
 	hb.add_child(bmenu)
 	lbl_name = Ui.label("", Ui.hs(18), Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_LEFT, false)
-	lbl_name.custom_minimum_size = Vector2(176, 0)
+	lbl_name.custom_minimum_size = Vector2(150, 0)
 	lbl_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl_name.clip_text = true
 	var sid: int = stage["id"]
@@ -96,6 +101,17 @@ func _build_top() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(sp)
+	# road plan: build / cancel (only while a plan is drawn); the price is shown in the hint line below
+	plan_ok = Ui.button("✔", Vector2(50, 44), Color(0.3, 0.8, 0.45))
+	plan_ok.add_theme_font_size_override("font_size", 24)
+	plan_ok.visible = false
+	plan_ok.pressed.connect(func(): plan_confirm.emit())
+	hb.add_child(plan_ok)
+	plan_no = Ui.button("✖", Vector2(50, 44), Color(0.9, 0.35, 0.3))
+	plan_no.add_theme_font_size_override("font_size", 24)
+	plan_no.visible = false
+	plan_no.pressed.connect(func(): plan_cancel.emit())
+	hb.add_child(plan_no)
 	# no pause button: the clock only runs at 1x, 2x or 3x
 	var icons := ["play", "ff2", "ff3"]
 	for i in 3:
@@ -288,6 +304,15 @@ func set_tool(tid: String) -> void:
 	_hint_t = 5.0
 
 
+func set_plan(active: bool, text: String, can_afford: bool) -> void:
+	plan_ok.visible = active
+	plan_no.visible = active
+	plan_ok.disabled = not can_afford
+	plan_text = text if active else ""
+	if not active:
+		_hint_t = 0.0
+
+
 func set_speed(i: int) -> void:
 	for k in speed_buttons.size():
 		speed_buttons[k].set_pressed_no_signal(k + 1 == i)
@@ -333,7 +358,10 @@ func update_hud(sim, delta: float) -> void:
 		lbl_toast.modulate.a = clampf(toast_t * 2.0, 0.0, 1.0)
 	else:
 		lbl_toast.modulate.a = 0.0
-	if _hint_t > 0.0:
+	if plan_text != "":
+		lbl_hint.text = plan_text
+		hint_panel.modulate.a = 1.0
+	elif _hint_t > 0.0:
 		_hint_t -= delta
 		hint_panel.modulate.a = clampf(_hint_t, 0.0, 1.0)
 	else:
