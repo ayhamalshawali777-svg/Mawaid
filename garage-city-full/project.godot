@@ -8,8 +8,11 @@ config/description="Pit Stop City: a road-building traffic puzzle with one-way s
 config/version="1.2.0"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
-config/icon="res://icon.svg"
+config/icon="res://icon.png"
 config/quit_on_go_back=false
+boot_splash/bg_color=Color(0.202, 0.245, 0.301, 1)
+boot_splash/image="res://icon.png"
+boot_splash/use_filter=true
 
 [autoload]
 
