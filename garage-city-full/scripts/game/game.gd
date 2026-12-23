@@ -71,6 +71,7 @@ var ground: GroundLayer
 var scenery: SceneryLayer
 var trees: TreeLayer
 var cover: VoidLayer
+var stage_override: Dictionary = {}      # tools/icon_scene.gd builds a hand-made scene
 var build: Construction
 var _plan_shown := false
 var _bar_ver := -1
@@ -98,7 +99,7 @@ var _touch_mode := false     # last pointer was a finger (enables the finger lif
 
 func _ready() -> void:
 	sim = Sim.new()
-	stage = D.stage_by_id(stage_id)
+	stage = stage_override if not stage_override.is_empty() else D.stage_by_id(stage_id)
 	sim.setup(stage, randi())
 	sim.popup.connect(_on_popup)
 	sim.sfx.connect(Snd.sfx)

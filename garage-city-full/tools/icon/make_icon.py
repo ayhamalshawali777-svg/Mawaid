@@ -1,256 +1,235 @@
-import math, sys, numpy as np
+"""Pit Stop City icon: dusk street in perspective, hero car, glowing garage. Pure code (PIL + numpy)."""
+import math, numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-U = 2            # supersample factor over the 1024 design grid
+U = 2
 N = 1024 * U
-
 def px(v): return int(round(v * U))
+def blank(): return Image.new("RGBA", (N, N), (0, 0, 0, 0))
+def over(base, *ls):
+    for l in ls: base = Image.alpha_composite(base, l)
+    return base
+def blur(img, r): return img.filter(ImageFilter.GaussianBlur(px(r)))
 
-def vgrad(w, h, top, bot):
-    t = np.linspace(0, 1, h)[:, None, None]
-    a = np.array(top, float)[None, None, :]; b = np.array(bot, float)[None, None, :]
-    arr = (a + (b - a) * t) * np.ones((1, w, 1))
-    return Image.fromarray(arr.astype(np.uint8), "RGBA")
+def vgrad(stops):
+    """stops: [(y0..1, (r,g,b)), ...] vertical gradient over the full canvas."""
+    ys = np.linspace(0, 1, N)
+    arr = np.zeros((N, 3))
+    for c in range(3):
+        arr[:, c] = np.interp(ys, [s[0] for s in stops], [s[1][c] for s in stops])
+    a = np.repeat(arr[:, None, :], N, axis=1).astype(np.uint8)
+    return Image.fromarray(np.dstack([a, np.full((N, N), 255, np.uint8)]), "RGBA")
 
-def radial(w, h, c, r, col, alpha, power=1.7):
-    y, x = np.mgrid[0:h, 0:w]
-    d = np.sqrt((x - c[0]) ** 2 + (y - c[1]) ** 2) / r
+def glow(c, r, col, alpha, power=2.0, sx=1.0, sy=1.0):
+    y, x = np.mgrid[0:N, 0:N]
+    d = np.sqrt(((x - px(c[0])) / (px(r) * sx)) ** 2 + ((y - px(c[1])) / (px(r) * sy)) ** 2)
     a = np.clip(1 - d, 0, 1) ** power * alpha
-    arr = np.zeros((h, w, 4), np.uint8)
+    arr = np.zeros((N, N, 4), np.uint8)
     arr[..., 0], arr[..., 1], arr[..., 2] = col
     arr[..., 3] = (a * 255).astype(np.uint8)
     return Image.fromarray(arr, "RGBA")
 
-def blank(): return Image.new("RGBA", (N, N), (0, 0, 0, 0))
+def poly_grad(pts, top, bot, y0, y1):
+    """polygon filled with a vertical gradient between y0 and y1 (design units)."""
+    m = Image.new("L", (N, N), 0)
+    ImageDraw.Draw(m).polygon([(px(x), px(y)) for x, y in pts], fill=255)
+    ys = np.linspace(0, 1, N)
+    t = np.clip((ys - y0 / 1024) / ((y1 - y0) / 1024), 0, 1)
+    arr = np.zeros((N, 3))
+    for c in range(3): arr[:, c] = top[c] + (bot[c] - top[c]) * t
+    a = np.repeat(arr[:, None, :], N, axis=1).astype(np.uint8)
+    g = Image.fromarray(np.dstack([a, np.full((N, N), 255, np.uint8)]), "RGBA")
+    out = blank(); out.paste(g, (0, 0), m); return out
 
-def drop_shadow(layer, off=(0, 18), blur=22, alpha=0.45, col=(6, 12, 30)):
-    a = layer.split()[3]
-    m = Image.new("L", layer.size, 0)
-    m.paste(a, (px(off[0]), px(off[1])))
-    m = m.filter(ImageFilter.GaussianBlur(px(blur)))
-    sh = Image.new("RGBA", layer.size, col + (0,))
-    sh.putalpha(m.point(lambda v: int(v * alpha)))
-    return sh
+def rrect_grad(box, r, top, bot):
+    m = Image.new("L", (N, N), 0)
+    ImageDraw.Draw(m).rounded_rectangle([px(box[0]), px(box[1]), px(box[2]), px(box[3])], px(r), fill=255)
+    ys = np.linspace(0, 1, N)
+    t = np.clip((ys - box[1] / 1024) / ((box[3] - box[1]) / 1024), 0, 1)
+    arr = np.zeros((N, 3))
+    for c in range(3): arr[:, c] = top[c] + (bot[c] - top[c]) * t
+    a = np.repeat(arr[:, None, :], N, axis=1).astype(np.uint8)
+    g = Image.fromarray(np.dstack([a, np.full((N, N), 255, np.uint8)]), "RGBA")
+    out = blank(); out.paste(g, (0, 0), m); return out
 
-def over(base, *layers):
-    for l in layers:
-        base = Image.alpha_composite(base, l)
-    return base
+def shadow(layer, off=(0, 10), r=10, a=0.5):
+    m = Image.new("L", layer.size, 0); m.paste(layer.split()[3], (px(off[0]), px(off[1])))
+    m = m.filter(ImageFilter.GaussianBlur(px(r)))
+    s = Image.new("RGBA", layer.size, (4, 6, 18, 0)); s.putalpha(m.point(lambda v: int(v * a))); return s
 
-def rrect(d, box, r, fill, outline=None, width=0):
-    d.rounded_rectangle([px(box[0]), px(box[1]), px(box[2]), px(box[3])], px(r), fill=fill, outline=outline, width=px(width) if width else 0)
+VX, VY = 512, 470          # vanishing point
+def road_x(y, half_at_bottom=640):
+    t = (y - VY) / (1024 - VY)
+    return half_at_bottom * t + 12
 
-def catmull(pts, n=40):
-    out = []
-    P = [pts[0]] + pts + [pts[-1]]
-    for i in range(1, len(P) - 2):
-        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
-        for j in range(n):
-            t = j / n
-            t2, t3 = t * t, t * t * t
-            out.append(tuple(0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3) for k in (0, 1)))
-    out.append(pts[-1])
-    return out
+def scene_bg():
+    bg = vgrad([(0, (14, 20, 64)), (0.22, (52, 38, 112)), (0.38, (190, 72, 120)), (0.45, (255, 140, 70)), (0.47, (255, 190, 100)), (1, (18, 22, 40))])
+    bg = over(bg, glow((VX, VY - 6), 520, (255, 170, 90), 0.85, 1.6, 1.0, 0.55), glow((VX, VY - 30), 180, (255, 235, 180), 0.9, 2.2))
+    # stars
+    rng = np.random.default_rng(3); st = blank(); d = ImageDraw.Draw(st)
+    for _ in range(70):
+        x, y = rng.uniform(0, 1024), rng.uniform(0, 250); r = rng.uniform(1.2, 2.6)
+        d.ellipse([px(x - r), px(y - r), px(x + r), px(y + r)], fill=(255, 255, 255, int(rng.uniform(90, 220))))
+    bg = over(bg, st)
+    # skyline: two layers
+    rng = np.random.default_rng(11)
+    for layer, (col, hmin, hmax, win) in enumerate(((( 74, 52, 120), 40, 150, 0.0), ((38, 30, 78), 60, 210, 1.0))):
+        sk = blank(); d = ImageDraw.Draw(sk); x = -20
+        while x < 1060:
+            w = rng.uniform(46, 100); h = rng.uniform(hmin, hmax)
+            d.rectangle([px(x), px(VY - h), px(x + w), px(VY + 4)], fill=col + (255,))
+            if win:
+                for wy in np.arange(VY - h + 14, VY - 8, 22):
+                    for wx in np.arange(x + 9, x + w - 10, 17):
+                        if rng.random() < 0.38: d.rectangle([px(wx), px(wy), px(wx + 7), px(wy + 11)], fill=(255, 205, 110, 230))
+            x += w + rng.uniform(-4, 6)
+        bg = over(bg, sk)
+    # ground either side of the road
+    ground = poly_grad([(0, VY), (1024, VY), (1024, 1024), (0, 1024)], (36, 40, 66), (12, 16, 30), VY, 1024)
+    bg = over(bg, ground)
+    # sidewalks / kerbs
+    for sgn in (-1, 1):
+        k = poly_grad([(VX + sgn * 14, VY), (VX + sgn * 52, VY), (VX + sgn * (road_x(1024) + 150), 1024), (VX + sgn * road_x(1024), 1024)], (120, 112, 140), (70, 70, 96), VY, 1024)
+        bg = over(bg, k)
+    # asphalt
+    asp = poly_grad([(VX - 12, VY), (VX + 12, VY), (VX + road_x(1024), 1024), (VX - road_x(1024), 1024)], (88, 72, 96), (30, 32, 46), VY, 1024)
+    bg = over(bg, asp)
+    # wet sheen from the horizon glow
+    bg = over(bg, glow((VX, VY + 80), 380, (255, 160, 90), 0.55, 1.8, 0.55, 1.0))
+    # lane dashes in perspective
+    ds = blank(); d = ImageDraw.Draw(ds)
+    for k in range(0, 14):
+        s0 = (k / 14) ** 1.9; s1 = s0 + (0.045 + 0.03 * s0)
+        y0 = VY + (1024 - VY) * s0; y1 = VY + (1024 - VY) * min(s1, 1.0)
+        w0 = 1.5 + 16 * s0; w1 = 1.5 + 16 * min(s1, 1.0)
+        d.polygon([(px(VX - w0), px(y0)), (px(VX + w0), px(y0)), (px(VX + w1), px(y1)), (px(VX - w1), px(y1))], fill=(255, 218, 120, 235))
+    bg = over(bg, ds)
+    # lamps
+    lamps = blank(); d = ImageDraw.Draw(lamps); gl = blank()
+    for sgn in (-1, 1):
+        for s in (0.10, 0.26, 0.50, 0.86):
+            y = VY + (1024 - VY) * s; x = VX + sgn * (road_x(y) + 26 + 60 * s); h = 40 + 330 * s; wd = 2 + 9 * s
+            d.rectangle([px(x - wd / 2), px(y - h), px(x + wd / 2), px(y)], fill=(40, 40, 62, 255))
+            hx = x - sgn * (14 + 40 * s)
+            d.line([px(x), px(y - h), px(hx), px(y - h - 6 * s - 2)], fill=(40, 40, 62, 255), width=px(2 + 6 * s))
+            lx, ly = hx, y - h - 4 * s
+            d.ellipse([px(lx - 3 - 8 * s), px(ly - 3 - 5 * s), px(lx + 3 + 8 * s), px(ly + 3 + 5 * s)], fill=(255, 238, 190, 255))
+            gl = over(gl, glow((lx, ly), 30 + 120 * s, (255, 200, 120), 0.8, 2.0))
+    bg = over(bg, lamps, gl)
+    return bg
 
-def thick(d, pts, w, fill):
-    for p in pts:
-        d.ellipse([px(p[0] - w / 2), px(p[1] - w / 2), px(p[0] + w / 2), px(p[1] + w / 2)], fill=fill)
+def wrench(size, col):
+    t = Image.new("RGBA", (px(size), px(size)), (0, 0, 0, 0)); d = ImageDraw.Draw(t); m = size / 2; s = size / 120
+    d.rounded_rectangle([px(m - 9 * s), px(m - 6 * s), px(m + 9 * s), px(m + 52 * s)], px(8 * s), fill=col)
+    d.ellipse([px(m - 22 * s), px(m - 40 * s), px(m + 22 * s), px(m + 4 * s)], fill=col)
+    d.rectangle([px(m - 8 * s), px(m - 46 * s), px(m + 8 * s), px(m - 18 * s)], fill=(0, 0, 0, 0))
+    return t.rotate(40, resample=Image.BICUBIC)
 
-def car(layer, c, ang, s, body, roof):
-    """top-down car centred at c (design units), heading `ang` radians."""
-    w, h = 118 * s, 62 * s
-    tmp = Image.new("RGBA", (px(w * 1.6), px(h * 1.9)), (0, 0, 0, 0))
-    d = ImageDraw.Draw(tmp)
-    cx, cy = tmp.size[0] / 2 / U, tmp.size[1] / 2 / U
-    rrect(d, (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), 20 * s, body)
-    # side shading
-    rrect(d, (cx - w / 2 + 3 * s, cy + h / 2 - 16 * s, cx + w / 2 - 3 * s, cy + h / 2 - 2 * s), 8 * s, tuple(max(0, int(c_ * 0.78)) for c_ in body[:3]) + (255,))
-    # glass + roof
-    rrect(d, (cx - w * 0.20, cy - h * 0.40, cx + w * 0.30, cy + h * 0.40), 10 * s, (34, 52, 84, 255))
-    rrect(d, (cx - w * 0.14, cy - h * 0.34, cx + w * 0.16, cy + h * 0.34), 8 * s, roof)
-    # headlights (front = +x)
-    for sy in (-1, 1):
-        d.ellipse([px(cx + w / 2 - 14 * s), px(cy + sy * h * 0.27 - 6 * s), px(cx + w / 2 - 2 * s), px(cy + sy * h * 0.27 + 6 * s)], fill=(255, 250, 200, 255))
-        d.ellipse([px(cx - w / 2 + 2 * s), px(cy + sy * h * 0.27 - 5 * s), px(cx - w / 2 + 10 * s), px(cy + sy * h * 0.27 + 5 * s)], fill=(230, 50, 50, 255))
-    glow = radial(tmp.size[0], tmp.size[1], (px(cx + w / 2 + 14 * s), px(cy)), px(70 * s), (255, 245, 190), 0.55)
-    tmp = Image.alpha_composite(glow, tmp)
-    tmp = tmp.rotate(-math.degrees(ang), resample=Image.BICUBIC, expand=True)
-    layer.alpha_composite(tmp, (px(c[0]) - tmp.size[0] // 2, px(c[1]) - tmp.size[1] // 2))
-
-def house(layer, x, y, s, wall, roof):
-    d = ImageDraw.Draw(layer)
-    rrect(d, (x, y + 26 * s, x + 84 * s, y + 80 * s), 6 * s, wall)
-    d.polygon([(px(x - 8 * s), px(y + 32 * s)), (px(x + 42 * s), px(y - 8 * s)), (px(x + 92 * s), px(y + 32 * s))], fill=roof)
-    rrect(d, (x + 32 * s, y + 46 * s, x + 52 * s, y + 80 * s), 4 * s, (120, 74, 44, 255))
-    rrect(d, (x + 10 * s, y + 44 * s, x + 26 * s, y + 58 * s), 3 * s, (255, 226, 140, 255))
-    rrect(d, (x + 58 * s, y + 44 * s, x + 74 * s, y + 58 * s), 3 * s, (255, 226, 140, 255))
-
-def tree(layer, x, y, r, col):
-    d = ImageDraw.Draw(layer)
-    d.ellipse([px(x - r * 0.9), px(y + r * 0.7), px(x + r * 0.9), px(y + r * 1.15)], fill=(20, 60, 30, 90))
-    for dx, dy, rr_, k in ((0, 0, r, 1.0), (-0.35, -0.25, r * 0.7, 1.15), (0.3, -0.3, r * 0.6, 1.25)):
-        c = tuple(min(255, int(v * k)) for v in col) + (255,)
-        d.ellipse([px(x + dx * r - rr_), px(y + dy * r - rr_), px(x + dx * r + rr_), px(y + dy * r + rr_)], fill=c)
-
-def wrench(d, cx, cy, s, col):
-    # simple wrench: handle + open jaw, rotated 45 degrees drawn on temp
-    tmp = Image.new("RGBA", (px(120 * s), px(120 * s)), (0, 0, 0, 0))
-    t = ImageDraw.Draw(tmp)
-    m = 60 * s
-    rrect(t, (m - 9 * s, m - 6 * s, m + 9 * s, m + 52 * s), 8 * s, col)
-    t.ellipse([px(m - 22 * s), px(m - 40 * s), px(m + 22 * s), px(m + 4 * s)], fill=col)
-    t.rectangle([px(m - 8 * s), px(m - 46 * s), px(m + 8 * s), px(m - 18 * s)], fill=(0, 0, 0, 0))
-    tmp = tmp.rotate(40, resample=Image.BICUBIC)
-    return tmp
-
-def build(mode="full"):
-    """mode: full (rounded icon), bg (adaptive background), fg (adaptive foreground), square (no rounding)."""
-    base = blank()
-    if mode in ("full", "bg", "square"):
-        bg = vgrad(N, N, (46, 134, 214, 255), (20, 52, 124, 255))
-        bg = over(bg, radial(N, N, (int(N * 0.66), int(N * 0.22)), int(N * 0.85), (140, 215, 255), 0.65),
-                  radial(N, N, (int(N * 0.12), int(N * 1.0)), int(N * 0.75), (70, 230, 170), 0.35))
-        # faint city grid in the background
-        g = blank(); gd = ImageDraw.Draw(g)
-        for i in range(0, 1100, 64):
-            gd.line([px(i), 0, px(i), N], fill=(255, 255, 255, 14), width=px(2))
-            gd.line([0, px(i), N, px(i)], fill=(255, 255, 255, 14), width=px(2))
-        base = over(bg, g)
-        if mode == "bg":
-            return base
-    if mode == "bg":
-        return base
-    fg = blank()
-    # ----- the map tile (floating slab with thickness)
-    tile = blank(); td = ImageDraw.Draw(tile)
-    T = (150, 215, 874, 800)         # top face
-    lip = 34
-    rrect(td, (T[0], T[1] + lip, T[2], T[3] + lip), 96, (46, 110, 44, 255))       # side
-    rrect(td, (T[0], T[1], T[2], T[3]), 96, (0, 0, 0, 255))
-    top = vgrad(N, N, (132, 204, 84, 255), (80, 164, 62, 255))
-    mask = Image.new("L", (N, N), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([px(T[0]), px(T[1]), px(T[2]), px(T[3])], px(96), fill=255)
-    grass = Image.new("RGBA", (N, N), (0, 0, 0, 0)); grass.paste(top, (0, 0), mask)
-    # subtle grass mottling
-    rng = np.random.default_rng(7)
-    mot = blank(); md = ImageDraw.Draw(mot)
-    for _ in range(46):
-        x = rng.uniform(T[0] + 30, T[2] - 30); y = rng.uniform(T[1] + 30, T[3] - 30); r = rng.uniform(26, 70)
-        md.ellipse([px(x - r), px(y - r * 0.7), px(x + r), px(y + r * 0.7)], fill=(255, 255, 255, 10) if rng.random() < 0.5 else (20, 70, 30, 12))
-    mot = mot.filter(ImageFilter.GaussianBlur(px(14)))
-    ml = Image.new("RGBA", (N, N), (0, 0, 0, 0)); ml.paste(mot, (0, 0), mask)
-    side = tile
-    fg = over(fg, drop_shadow(Image.alpha_composite(blank(), side), (0, 26), 26, 0.55), side, grass, ml)
-    # tile rim highlight
-    rim = blank(); rd = ImageDraw.Draw(rim)
-    rd.rounded_rectangle([px(T[0] + 2), px(T[1] + 2), px(T[2] - 2), px(T[3] - 2)], px(94), outline=(255, 255, 255, 70), width=px(4))
-    fg = over(fg, rim)
-    # ----- road (winding, clipped to the tile)
-    path = catmull([(120, 840), (300, 770), (400, 650), (540, 600), (660, 560), (704, 470)], 40)
-    road = blank(); rd = ImageDraw.Draw(road)
-    thick(rd, path, 132, (214, 222, 232, 255))                    # kerb
-    thick(rd, path, 116, (58, 67, 82, 255))                        # asphalt
-    # centre dashes
-    acc = 0.0
-    for i in range(1, len(path)):
-        a, b = path[i - 1], path[i]
-        seg = math.hypot(b[0] - a[0], b[1] - a[1]); acc += seg
-        if int(acc // 26) % 2 == 0:
-            rd.line([px(a[0]), px(a[1]), px(b[0]), px(b[1])], fill=(255, 214, 90, 255), width=px(6))
-    rl = Image.new("RGBA", (N, N), (0, 0, 0, 0)); rl.paste(road, (0, 0), mask)
-    fg = over(fg, drop_shadow(rl, (0, 6), 6, 0.35, (20, 40, 20)), rl)
-    # ----- trees and a house
-    tl = blank()
-    for (x, y, r, c) in ((810, 690, 40, (46, 140, 70)), (760, 735, 30, (58, 156, 78)), (218, 325, 34, (50, 148, 72)), (252, 640, 30, (60, 158, 80)), (610, 700, 26, (54, 150, 74))):
-        tree(tl, x, y, r, c)
-    fg = over(fg, tl)
-    hl = blank()
-    house(hl, 230, 300, 1.0, (250, 230, 198, 255), (204, 74, 66, 255))
-    fg = over(fg, drop_shadow(hl, (4, 10), 8, 0.35, (20, 40, 20)), hl)
-    # request bubble above the house
-    bl = blank(); bd = ImageDraw.Draw(bl)
-    bd.ellipse([px(298), px(262), px(340), px(304)], fill=(255, 120, 40, 255), outline=(255, 255, 255, 255), width=px(4))
-    bd.rounded_rectangle([px(316), px(270), px(322), px(288)], px(3), fill=(255, 255, 255, 255))
-    bd.ellipse([px(315.5), px(291), px(322.5), px(298)], fill=(255, 255, 255, 255))
-    fg = over(fg, bl)
-    # ----- the garage
-    gl = blank(); gd = ImageDraw.Draw(gl)
-    G = (574, 240, 836, 470)
-    rrect(gd, (G[0], G[1] + 22, G[2], G[3] + 22), 26, (28, 44, 96, 255))              # base/shadow lip
-    rrect(gd, G, 26, (66, 128, 255, 255))                                               # body
-    rrect(gd, (G[0], G[1], G[2], G[1] + 74), 26, (110, 166, 255, 255))                  # roof band
-    gd.rectangle([px(G[0]), px(G[1] + 40), px(G[2]), px(G[1] + 74)], fill=(110, 166, 255, 255))
-    gd.rectangle([px(G[0]), px(G[1] + 74), px(G[2]), px(G[1] + 82)], fill=(36, 80, 190, 255))
-    # roller door
-    D = (G[0] + 36, G[1] + 100, G[2] - 36, G[3] - 4)
-    rrect(gd, D, 14, (30, 40, 70, 255))
+def garage():
+    L = blank(); d = ImageDraw.Draw(L)
+    G = (392, 330, 632, 472)
+    L = over(L, glow((512, 470), 230, (255, 160, 70), 0.75, 1.8, 1.0, 0.7))
+    d = ImageDraw.Draw(L)
+    body = rrect_grad(G, 10, (92, 108, 190), (52, 62, 128)); L = over(L, body)
+    roof = rrect_grad((G[0] - 10, G[1] - 22, G[2] + 10, G[1] + 18), 8, (140, 156, 236), (98, 112, 204)); L = over(L, roof)
+    d = ImageDraw.Draw(L)
+    D = (G[0] + 28, G[1] + 40, G[2] - 28, G[3])
+    door = rrect_grad(D, 6, (255, 222, 140), (255, 130, 50)); L = over(L, door)
+    d = ImageDraw.Draw(L)
     for k in range(1, 5):
         y = D[1] + (D[3] - D[1]) * k / 5
-        gd.line([px(D[0] + 8), px(y), px(D[2] - 8), px(y)], fill=(70, 86, 128, 255), width=px(5))
-    # warm light spilling from the open bay
-    gl = over(gl, radial(N, N, (px((D[0] + D[2]) / 2), px(D[3] + 20)), px(150), (255, 200, 110), 0.5))
-    # wrench badge
-    gd = ImageDraw.Draw(gl)
-    cx, cy = (G[0] + G[2]) / 2, G[1] + 38
-    gd.ellipse([px(cx - 30), px(cy - 30), px(cx + 30), px(cy + 30)], fill=(255, 255, 255, 255))
-    w = wrench(gd, cx, cy, 0.95, (66, 128, 255, 255))
-    gl.alpha_composite(w, (px(cx) - w.size[0] // 2, px(cy) - w.size[1] // 2))
-    # cones at the corners
-    for cxn in (G[0] + 10, G[2] - 10):
-        gd.polygon([(px(cxn - 14), px(G[3] + 22)), (px(cxn + 14), px(G[3] + 22)), (px(cxn), px(G[3] - 16))], fill=(255, 146, 40, 255))
-        gd.rectangle([px(cxn - 6), px(G[3] - 2), px(cxn + 6), px(G[3] + 5)], fill=(255, 255, 255, 255))
-    fg = over(fg, drop_shadow(gl, (6, 16), 14, 0.5), gl)
-    # ----- cars on the road
-    cl = blank()
-    def at(t):
-        i = int(t * (len(path) - 2)); a, b = path[i], path[i + 1]
-        return a, math.atan2(b[1] - a[1], b[0] - a[0])
-    p, a = at(0.30); car(cl, p, a, 0.80, (232, 70, 70, 255), (250, 120, 120, 255))
-    p, a = at(0.74); car(cl, (p[0], p[1]), a, 1.15, (255, 196, 40, 255), (255, 222, 110, 255))
-    fg = over(fg, drop_shadow(cl, (3, 10), 8, 0.5), cl)
-    if mode == "fg":
-        return fg
-    out = over(base, fg)
-    # glossy sheen on the upper part
-    gloss = blank(); gdd = ImageDraw.Draw(gloss)
-    gdd.ellipse([px(-300), px(-760), px(1324), px(250)], fill=(255, 255, 255, 34))
-    gloss = gloss.filter(ImageFilter.GaussianBlur(px(30)))
-    out = over(out, gloss)
-    return out
+        d.line([px(D[0]), px(y), px(D[2]), px(y)], fill=(210, 110, 40, 160), width=px(3))
+    # sign
+    d.ellipse([px(512 - 26), px(G[1] - 8 - 26), px(512 + 26), px(G[1] - 8 + 26)], fill=(255, 255, 255, 255))
+    w = wrench(60, (66, 110, 230, 255)); L.alpha_composite(w, (px(512) - w.size[0] // 2, px(G[1] - 8) - w.size[1] // 2))
+    L = over(shadow(L, (0, 6), 6, 0.45), L)
+    L = over(L, glow((512, G[1] - 8), 60, (140, 190, 255), 0.5, 2.0))
+    # light spill onto the road
+    sp = glow((512, 560), 260, (255, 170, 80), 0.55, 1.7, 0.75, 1.0)
+    return over(sp, L)
+
+def car():
+    """rear view hero car, centred at x=512, wheels on y~846"""
+    C = blank()
+    cx = 512
+    # ground contact shadow + red tail-light bloom on the wet road
+    sh = blank(); sd = ImageDraw.Draw(sh)
+    sd.ellipse([px(cx - 270), px(800), px(cx + 270), px(884)], fill=(0, 0, 0, 200)); sh = blur(sh, 18)
+    C = over(C, sh)
+    C = over(C, glow((cx - 150, 900), 200, (255, 40, 50), 0.45, 1.6, 1.0, 0.7), glow((cx + 150, 900), 200, (255, 40, 50), 0.45, 1.6, 1.0, 0.7))
+    # tyres
+    for sx in (-1, 1):
+        t = rrect_grad((cx + sx * 205 - 34, 700, cx + sx * 205 + 34, 846), 22, (34, 34, 44), (8, 8, 12)); C = over(C, t)
+    # lower body
+    lower = poly_grad([(cx - 232, 640), (cx + 232, 640), (cx + 244, 770), (cx + 226, 812), (cx - 226, 812), (cx - 244, 770)], (236, 52, 62), (110, 16, 36), 640, 812)
+    # cabin
+    cab = poly_grad([(cx - 150, 500), (cx + 150, 500), (cx + 196, 650), (cx - 196, 650)], (255, 96, 96), (200, 36, 56), 500, 650)
+    C = over(C, shadow(over(lower, cab), (0, 10), 10, 0.55), cab, lower)
+    # rear glass with sunset reflection
+    glass = poly_grad([(cx - 124, 524), (cx + 124, 524), (cx + 160, 632), (cx - 160, 632)], (255, 150, 90), (22, 26, 62), 524, 632)
+    C = over(C, glass)
+    gs = blank(); gd = ImageDraw.Draw(gs)
+    gd.polygon([(px(cx - 70), px(524)), (px(cx - 20), px(524)), (px(cx - 66), px(632)), (px(cx - 116), px(632))], fill=(255, 255, 255, 34))
+    C = over(C, gs)
+    # spoiler lip + trunk highlight
+    sp = rrect_grad((cx - 214, 632, cx + 214, 650), 8, (255, 120, 120), (150, 24, 44)); C = over(C, sp)
+    hl = blank(); hd = ImageDraw.Draw(hl)
+    hd.line([(px(cx - 206), px(656)), (px(cx + 206), px(656))], fill=(255, 190, 190, 150), width=px(4))
+    hd.line([(px(cx - 236), px(700)), (px(cx - 232), px(770))], fill=(255, 170, 170, 120), width=px(5))
+    hd.line([(px(cx + 236), px(700)), (px(cx + 232), px(770))], fill=(120, 20, 40, 160), width=px(5))
+    C = over(C, blur(hl, 1.2))
+    # tail lights (bars), bright core + bloom
+    tl = blank(); td = ImageDraw.Draw(tl); bl = blank()
+    for sx in (-1, 1):
+        x0, x1 = (cx + sx * 40, cx + sx * 218) if sx > 0 else (cx - 218, cx - 40)
+        td.rounded_rectangle([px(x0), px(668), px(x1), px(706)], px(14), fill=(120, 4, 20, 255))
+        td.rounded_rectangle([px(x0 + 6), px(674), px(x1 - 6), px(700)], px(10), fill=(255, 52, 60, 255))
+        td.rounded_rectangle([px(x0 + 14), px(680), px(x1 - 14), px(690)], px(6), fill=(255, 190, 170, 255))
+        bl = over(bl, glow(((x0 + x1) / 2, 687), 150, (255, 40, 50), 0.85, 1.8, 1.0, 0.6))
+    C = over(C, tl, bl)
+    # bumper + diffuser + plate
+    bump = rrect_grad((cx - 212, 730, cx + 212, 806), 22, (60, 24, 40), (16, 10, 20)); C = over(C, bump)
+    pl = rrect_grad((cx - 56, 748, cx + 56, 790), 6, (250, 250, 255), (196, 200, 214)); C = over(C, pl)
+    pd = blank(); dd = ImageDraw.Draw(pd)
+    for i in range(6): dd.rectangle([px(cx - 44 + i * 15), px(760), px(cx - 36 + i * 15), px(778)], fill=(34, 40, 78, 255))
+    C = over(C, pd)
+    for sx in (-1, 1):
+        e = blank(); ed = ImageDraw.Draw(e)
+        ed.ellipse([px(cx + sx * 150 - 20), px(776), px(cx + sx * 150 + 20), px(800)], fill=(150, 150, 170, 255))
+        ed.ellipse([px(cx + sx * 150 - 12), px(780), px(cx + sx * 150 + 12), px(796)], fill=(30, 30, 40, 255))
+        C = over(C, e)
+    return C
+
+def finish(img):
+    # vignette + gentle gloss
+    y, x = np.mgrid[0:N, 0:N]
+    d = np.sqrt((x - N / 2) ** 2 + (y - N * 0.52) ** 2) / (N * 0.75)
+    v = np.zeros((N, N, 4), np.uint8); v[..., 0], v[..., 1], v[..., 2] = 6, 8, 24
+    v[..., 3] = (np.clip(d - 0.45, 0, 1) ** 1.5 * 230).astype(np.uint8)
+    img = over(img, Image.fromarray(v, "RGBA"))
+    g = blank(); ImageDraw.Draw(g).ellipse([px(-300), px(-820), px(1324), px(230)], fill=(255, 255, 255, 22))
+    return over(img, blur(g, 30))
 
 def rounded(img, r):
     m = Image.new("L", img.size, 0)
     ImageDraw.Draw(m).rounded_rectangle([0, 0, img.size[0] - 1, img.size[1] - 1], int(r * img.size[0] / 1024), fill=255)
-    o = Image.new("RGBA", img.size, (0, 0, 0, 0)); o.paste(img, (0, 0), m)
-    return o
+    o = Image.new("RGBA", img.size, (0, 0, 0, 0)); o.paste(img, (0, 0), m); return o
 
-
-def zoom(img, f, cy=520):
-    """scale the artwork about (512, cy) keeping the canvas size."""
-    n = img.size[0]
-    sz = int(n * f)
-    r = img.resize((sz, sz), Image.LANCZOS)
-    ox = int(n / 2 - (512 / 1024) * sz)
-    oy = int(n / 2 - (cy / 1024) * sz)
-    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    out.alpha_composite(r, (ox, oy)) if (ox >= 0 and oy >= 0) else out.paste(r.crop((max(0, -ox), max(0, -oy), max(0, -ox) + n, max(0, -oy) + n)), (max(0, ox), max(0, oy)))
-    return out
+def build():
+    bgl = scene_bg(); gar = garage(); c = car()
+    return bgl, gar, c
 
 if __name__ == "__main__":
     import os
     os.makedirs("out", exist_ok=True)
-    bgimg = build("bg"); fgimg = build("fg"); full = build("full")
-    # full icon: artwork enlarged a bit so it fills the square
-    fgz = zoom(fgimg, 1.10)
-    base = build("bg")
-    gl = base.copy()
-    ic = over(base, fgz)
-    ic.resize((1024, 1024), Image.LANCZOS).save("out/icon_1024_square.png")
-    ic.resize((512, 512), Image.LANCZOS).save("out/icon_512_square.png")
-    rounded(ic.resize((1024, 1024), Image.LANCZOS), 230).resize((512, 512), Image.LANCZOS).save("out/icon_512_round.png")
-    rounded(ic.resize((1024, 1024), Image.LANCZOS), 230).resize((192, 192), Image.LANCZOS).save("out/launcher_192.png")
-    # adaptive: foreground content inside the 66% safe zone
-    fg_ad = zoom(fgimg, 0.74, 520)
-    fg_ad.resize((432, 432), Image.LANCZOS).save("out/adaptive_fg_432.png")
-    bgimg.resize((432, 432), Image.LANCZOS).save("out/adaptive_bg_432.png")
+    bgl, gar, c = build()
+    full = finish(over(bgl, gar, c)).convert("RGBA")
+    full.resize((1024, 1024), Image.LANCZOS).save("out/icon_1024_square.png")
+    full.resize((512, 512), Image.LANCZOS).save("out/icon_512_square.png")
+    r = rounded(full.resize((1024, 1024), Image.LANCZOS), 230)
+    r.resize((512, 512), Image.LANCZOS).save("out/icon_512_round.png")
+    r.resize((192, 192), Image.LANCZOS).save("out/launcher_192.png")
+    # adaptive: background = scene with garage, foreground = hero car (inside the safe zone)
+    finish(over(bgl, gar)).resize((432, 432), Image.LANCZOS).save("out/adaptive_bg_432.png")
+    c.resize((432, 432), Image.LANCZOS).save("out/adaptive_fg_432.png")
     print("done")
