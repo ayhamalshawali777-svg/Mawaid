@@ -20,6 +20,7 @@ signal play_stage(id: int)
 var content: Control
 var screen := "home"
 var traffic
+var _quit_dlg: Control = null
 
 
 func _ready() -> void:
@@ -148,7 +149,58 @@ class Traffic extends Node2D:
 # ---------------------------------------------------------------- helpers
 ## Back from a stage: the menu is kept alive, so just show the home page again (stars and unlocks are re-read).
 func reset() -> void:
+	_close_quit()
 	_show_home()
+
+
+## "Quit the game?" small confirmation box.
+func _ask_quit() -> void:
+	if _quit_dlg != null:
+		return
+	var dlg := Control.new()
+	dlg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dlg.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0.07, 0.1, 0.17, 0.6)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dlg.add_child(dim)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", Ui.panel_box(18, 0.98, 22))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	panel.add_child(v)
+	var t := Ui.label(Tr.t("quit.title"), 34, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER, false)
+	t.custom_minimum_size = Vector2(440, 0)
+	v.add_child(t)
+	var body := Ui.label(Tr.t("quit.body"), 22, Ui.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER, true)
+	body.custom_minimum_size = Vector2(440, 0)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(body)
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 14)
+	hb.layout_direction = Control.LAYOUT_DIRECTION_RTL if Tr.is_ar() else Control.LAYOUT_DIRECTION_LTR
+	var yes := Ui.button(Tr.t("quit.yes"), Vector2(210, 58), Color(0.9, 0.35, 0.3))
+	yes.pressed.connect(func(): _snd(); get_tree().quit())
+	hb.add_child(yes)
+	var no := Ui.button(Tr.t("quit.no"), Vector2(210, 58), Color(0.3, 0.8, 0.45))
+	no.pressed.connect(func(): _snd(); _close_quit())
+	hb.add_child(no)
+	v.add_child(hb)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.add_child(panel)
+	dlg.add_child(cc)
+	add_child(dlg)
+	_quit_dlg = dlg
+
+
+func _close_quit() -> void:
+	if _quit_dlg != null:
+		_quit_dlg.queue_free()
+		_quit_dlg = null
 
 
 func _clear_content() -> void:
@@ -164,7 +216,10 @@ func _snd() -> void:
 func on_back() -> void:
 	if screen == "home":
 		if not OS.has_feature("web"):
-			get_tree().quit()
+			if _quit_dlg != null:
+				_close_quit()            # back again = stay
+			else:
+				_ask_quit()
 	elif screen == "levels":
 		_show_world()
 	else:
@@ -196,14 +251,14 @@ func _menu_button(icon: String, text: String, size: Vector2, accent: Color = Col
 func _show_home() -> void:
 	screen = "home"
 	_clear_content()
-	var v := _center_box(10)
-	var title := Ui.label("GARAGE CITY", 92, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	var v := _center_box(4)
+	var title := Ui.label("GARAGE CITY", 84, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	title.add_theme_constant_override("outline_size", 14)
 	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
 	title.add_theme_constant_override("shadow_offset_y", 5)
 	v.add_child(title)
-	var ar := Ui.label("مدينة الكراجات", 40, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER)
+	var ar := Ui.label("مدينة الكراجات", 36, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER)
 	ar.add_theme_font_override("font", Tr.font_ar())
 	ar.text_direction = Control.TEXT_DIRECTION_RTL
 	ar.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
@@ -214,7 +269,7 @@ func _show_home() -> void:
 	tag.add_theme_constant_override("outline_size", 6)
 	v.add_child(tag)
 	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 16)
+	sp.custom_minimum_size = Vector2(0, 6)
 	v.add_child(sp)
 	var b1 := _menu_button("play", Tr.t("menu.play"), Vector2(380, 62), Ui.C_GOOD, 28)
 	b1.pressed.connect(func(): _snd(); _show_world())
@@ -246,10 +301,10 @@ func _show_home() -> void:
 	var bs := Ui.button(Tr.t("menu.settings"), Vector2(190, 50))
 	bs.pressed.connect(func(): _snd(); _show_settings())
 	row2.add_child(bs)
-	if not OS.has_feature("mobile") and not OS.has_feature("web"):
-		var b3 := _menu_button("cross", Tr.t("menu.quit"), Vector2(380, 46), Color(0, 0, 0, 0), 18)
-		b3.pressed.connect(func(): get_tree().quit())
-		v.add_child(b3)
+	if not OS.has_feature("web"):
+		var b3 := Ui.button("✖  " + Tr.t("menu.quit"), Vector2(150, 50), Color(0.9, 0.35, 0.3))
+		b3.pressed.connect(func(): _snd(); _ask_quit())
+		row2.add_child(b3)
 	var tot: int = Save.total_stars()
 	var sr := HBoxContainer.new()
 	sr.alignment = BoxContainer.ALIGNMENT_CENTER
