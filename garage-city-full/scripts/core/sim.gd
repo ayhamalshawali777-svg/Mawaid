@@ -1595,13 +1595,18 @@ func _update_garages(dt: float) -> void:
 			b.active.append(b.parked.pop_front())
 
 
+## Stage income factor: 1.0 on the early stages, rising gradually on the advanced / hard ones (see Levels).
+func pay_k() -> float:
+	return float(st.get("pay_k", 1.0))
+
+
 func _finish_service(b: Building, a: Dictionary) -> void:
 	b.flash = 1.0
 	var pos := Vector2((b.x + 1) * CELL, b.y * CELL)
 	var base: int = D.TYPES[b.type]["pay"]
 	if int(a.get("then", -1)) >= 0 and not bool(a.get("stage2", false)):
 		# combo: first stop done, the car comes out again and heads for its second garage
-		var pay1 := int(round(base * perk_pay))
+		var pay1 := int(round(base * perk_pay * pay_k()))
 		money += pay1
 		popup.emit(pos, "+$%d" % pay1, Color(0.55, 1.0, 0.6))
 		sfx.emit("cash")
@@ -1616,7 +1621,7 @@ func _finish_service(b: Building, a: Dictionary) -> void:
 		mult = 1.6
 		combo_served += 1
 	mult *= float(a.get("mult", 1.0))
-	var pay: int = int(round(base * mult * perk_pay))
+	var pay: int = int(round(base * mult * perk_pay * pay_k()))
 	money += pay
 	served += 1
 	wait_sum += time - float(a["born"])
