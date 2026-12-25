@@ -59,6 +59,71 @@ static func dozer(ci: CanvasItem, pos: Vector2, ang: float, t: float, moving: bo
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## Mobile crane truck for bridge works: cab in front, outriggers and a lifting boom with a hanging load.
+static func crane(ci: CanvasItem, pos: Vector2, ang: float, t: float) -> void:
+	_shadow(ci, pos, ang, Vector2(48, 19))
+	var tyre := Color(0.07, 0.07, 0.09)
+	for wx in [-17.0, -8.0, 12.0]:
+		ci.draw_rect(Rect2(wx, -10.5, 6.5, 3.0), tyre)
+		ci.draw_rect(Rect2(wx, 7.5, 6.5, 3.0), tyre)
+	var yel := Color(0.98, 0.78, 0.1)
+	Icons.rrp(ci, Rect2(-23, -8.0, 33, 16), yel.darkened(0.35), 3.0)
+	Icons.rrp(ci, Rect2(-22.4, -7.4, 31.8, 14.8), yel, 3.0)
+	# outriggers
+	for sy in [-1.0, 1.0]:
+		ci.draw_rect(Rect2(-20, sy * 9.0 - 1.0, 14, 2.0), Color(0.25, 0.26, 0.3))
+		ci.draw_rect(Rect2(-21, sy * 9.0 - 2.0, 3.0, 4.0), Color(0.5, 0.5, 0.55))
+	# turntable and boom (swings a little as it lifts)
+	var sw: float = sin(t * 0.9) * 0.12
+	var base := Vector2(-6.0, 0.0)
+	ci.draw_circle(base, 5.0, Color(0.2, 0.2, 0.24))
+	ci.draw_circle(base, 3.6, Color(0.55, 0.57, 0.62))
+	var tip := base + Vector2.from_angle(sw) * 26.0
+	ci.draw_line(base, tip, Color(0.22, 0.23, 0.27), 4.2)
+	ci.draw_line(base, tip, yel.lightened(0.1), 2.6)
+	ci.draw_line(tip, tip + Vector2(0, 7.0 + sin(t * 1.6) * 1.2), Color(0.1, 0.1, 0.12), 1.0)
+	ci.draw_rect(Rect2(tip.x - 3.0, tip.y + 6.5 + sin(t * 1.6) * 1.2, 6.0, 2.4), Color(0.45, 0.32, 0.18))   # hanging plank
+	# cab
+	Icons.rrp(ci, Rect2(10, -8, 12, 16), yel.darkened(0.4), 3.2)
+	Icons.rrp(ci, Rect2(10.6, -7.4, 10.8, 14.8), Color(0.95, 0.5, 0.1), 3.0)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(16.5, -6.0), Vector2(20.5, -4.6), Vector2(20.5, 4.6), Vector2(16.5, 6.0)]), Color(0.5, 0.7, 0.85))
+	ci.draw_rect(Rect2(21.0, -6.8, 1.6, 2.2), Color(1.0, 0.96, 0.7))
+	ci.draw_rect(Rect2(21.0, 4.6, 1.6, 2.2), Color(1.0, 0.96, 0.7))
+	_beacon(ci, Vector2(12.0, 0.0), t, 0.2)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Flatbed truck carrying bridge material: load 0 = timber planks, 1 = steel beams.
+static func flatbed(ci: CanvasItem, pos: Vector2, ang: float, t: float, load: int) -> void:
+	_shadow(ci, pos, ang, Vector2(46, 18))
+	var tyre := Color(0.07, 0.07, 0.09)
+	for wx in [-17.0, -9.0, 12.0]:
+		ci.draw_rect(Rect2(wx, -10.0, 6.5, 3.0), tyre)
+		ci.draw_rect(Rect2(wx, 7.0, 6.5, 3.0), tyre)
+	Icons.rrp(ci, Rect2(-24, -8.5, 33, 17), Color(0.17, 0.18, 0.21), 3.0)
+	Icons.rrp(ci, Rect2(-23.2, -7.8, 31.4, 15.6), Color(0.32, 0.34, 0.38), 2.6)
+	if load == 0:
+		for k in 5:
+			var yy: float = -6.6 + float(k) * 2.9
+			ci.draw_rect(Rect2(-22, yy, 29, 2.4), Color(0.72, 0.54, 0.34) if k % 2 == 0 else Color(0.62, 0.45, 0.28))
+			ci.draw_line(Vector2(-22, yy), Vector2(7, yy), Color(1, 1, 1, 0.18), 0.8)
+	else:
+		for k in 3:
+			var yy2: float = -6.0 + float(k) * 4.6
+			ci.draw_rect(Rect2(-22, yy2, 29, 3.2), Color(0.42, 0.46, 0.52))
+			ci.draw_rect(Rect2(-22, yy2, 29, 1.0), Color(0.7, 0.74, 0.8))
+			ci.draw_rect(Rect2(-22, yy2 + 2.4, 29, 0.8), Color(0.2, 0.22, 0.26))
+	for k in 3:       # straps
+		ci.draw_line(Vector2(-16.0 + float(k) * 10.0, -8.0), Vector2(-16.0 + float(k) * 10.0, 8.0), Color(0.95, 0.5, 0.1, 0.9), 1.2)
+	Icons.rrp(ci, Rect2(9, -8, 13, 16), Color(0.05, 0.3, 0.6), 3.2)
+	Icons.rrp(ci, Rect2(9.6, -7.4, 11.8, 14.8), Color(0.2, 0.5, 0.88), 3.0)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(16.5, -6.0), Vector2(20.5, -4.6), Vector2(20.5, 4.6), Vector2(16.5, 6.0)]), Color(0.5, 0.7, 0.85))
+	ci.draw_rect(Rect2(21.4, -6.8, 1.6, 2.2), Color(1.0, 0.96, 0.7))
+	ci.draw_rect(Rect2(21.4, 4.6, 1.6, 2.2), Color(1.0, 0.96, 0.7))
+	_beacon(ci, Vector2(12.0, 0.0), t, 0.6)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 static func paver(ci: CanvasItem, pos: Vector2, ang: float, t: float) -> void:
 	_shadow(ci, pos, ang, Vector2(46, 18))
 	var tyre := Color(0.07, 0.07, 0.09)

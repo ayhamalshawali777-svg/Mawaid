@@ -786,6 +786,26 @@ func _place_bridge(x: int, y: int) -> String:
 	return ""
 
 
+## A bridge that was already paid for (the bridge crew finishes it). Returns false if the tile can no longer take one.
+func place_bridge_prepaid(x: int, y: int) -> bool:
+	if not inb(x, y):
+		return false
+	var i := idx(x, y)
+	var pr := bridge_problem(x, y)
+	if pr == "skip":
+		return ctrl[i] == 3 and bld[i] < 0
+	if pr != "":
+		return false
+	if ctrl[i] == 1:
+		money += int(D.TOOL_INFO["signal"]["cost"] / 2)
+	elif ctrl[i] == 2:
+		money += int(D.TOOL_INFO["round"]["cost"] / 2)
+	if road[i] == 0:
+		road[i] = 1
+	ctrl[i] = 3
+	return true
+
+
 func _erase(x: int, y: int) -> String:
 	var i := idx(x, y)
 	var bi := bld[i]

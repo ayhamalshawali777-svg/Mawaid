@@ -116,12 +116,21 @@ func _process(_d: float) -> bool:
 			game._motion(_cp(Vector2i(w1.x + 2, w1.y)))
 			game._release()
 			game.confirm_plan()
+			check("tick sends a bridge crew, nothing built yet", game.build.busy() and s.road[s.idx(w1.x, w1.y)] == 0 and s.money == mb - 3 * 45 and game.tool == "" and game.pending_cells.is_empty())
+			check("crew is a bridge crew", bool(game.build.jobs[0].get("bridge", false)))
+			var t_first := -1.0
+			var steps := 0
+			while game.build.busy() and steps < 4000:
+				game.build.update(0.05)
+				steps += 1
+				if t_first < 0.0 and s.road[s.idx(w1.x, w1.y)] > 0:
+					t_first = float(steps) * 0.05
 			var built := true
 			for dx in 3:
 				var q2: int = s.idx(w1.x + dx, w1.y)
 				if s.road[q2] == 0 or s.ctrl[q2] != 3:
 					built = false
-			check("tick builds the whole bridge and charges", built and s.money == mb - 3 * 45 and game.tool == "" and game.pending_cells.is_empty())
+			check("crew built the whole bridge (took %.1f s, first tile at %.1f s)" % [float(steps) * 0.05, t_first], built and not game.build.busy() and steps > 40)
 			# tapping a marked tile again unmarks it
 			game._select_tool("bridge")
 			game._press_now(_cp(Vector2i(w1.x, w1.y + 1)) if s.terrain[s.idx(w1.x, w1.y + 1)] == 1 else _cp(w1), "")

@@ -1188,20 +1188,23 @@ func pending_valid() -> bool:
 
 func _confirm_pending() -> void:
 	if pending_tool == "bridge":
-		var left: Array = []
-		var err := ""
+		# a bridge is built by a crew (crane + material trucks), exactly like a road plan
+		var bp := _pending_problem()
+		if bp != "":
+			_report(bp)
+			return
+		if build.plan_total() + pending_cost() > sim.money:
+			_report("err.money")
+			return
 		for bc in pending_cells:
-			var br: String = sim.build("bridge", bc.x, bc.y)
-			if br != "" and br != "skip":
-				left.append(bc)
-				if err == "":
-					err = br
-		if left.is_empty():
+			_report(build.plan_add_bridge(bc.x, bc.y))
+		var cr := build.confirm()
+		if cr == "":
 			release_tool()
+			Snd.sfx("place")
+			_toast(Tr.t("plan.bridge"), 2.4)
 		else:
-			pending_cells = left            # the tiles that failed stay marked so they can be fixed
-			_report(err)
-			_refresh_plan_bar()
+			_report(cr)
 		return
 	var t := pending_tool
 	var c := pending_cell

@@ -125,6 +125,36 @@ func plan_add(x: int, y: int, k: int) -> String:
 	return ""
 
 
+## Adds a bridge tile to the plan (the bridge crew builds it). Same return values as plan_add.
+func plan_add_bridge(x: int, y: int) -> String:
+	if not sim.inb(x, y):
+		return "skip"
+	var key := key_of(x, y)
+	if reserved.has(key):
+		return "skip"
+	var pr: String = sim.bridge_problem(x, y)
+	if pr != "":
+		return pr
+	var cost: int = int(D.TOOL_INFO["bridge"]["cost"])
+	if plan_idx.has(key):
+		var e: Dictionary = plan[plan_idx[key]]
+		if bool(e.get("bridge", false)):
+			return "skip"
+		if plan_total() - int(e["cost"]) + cost > sim.money:
+			return "err.money"
+		e["bridge"] = true
+		e["cost"] = cost
+		e["fee"] = 0
+		plan_ver += 1
+		return ""
+	if plan_total() + cost > sim.money:
+		return "err.money"
+	plan.append({"x": x, "y": y, "k": 1, "cost": cost, "fee": 0, "bridge": true})
+	plan_idx[key] = plan.size() - 1
+	plan_ver += 1
+	return ""
+
+
 func plan_remove(x: int, y: int) -> void:
 	var key := key_of(x, y)
 	if not plan_idx.has(key):
@@ -281,7 +311,7 @@ func _make_job(entries: Array) -> Dictionary:
 	var cells: Array = []
 	var ok := {}
 	for e in entries:
-		cells.append({"x": int(e["x"]), "y": int(e["y"]), "k": int(e["k"]), "cost": int(e["cost"]), "stage": 0, "shown": false, "ok": true, "ri": 0})
+		cells.append({"x": int(e["x"]), "y": int(e["y"]), "k": int(e["k"]), "cost": int(e["cost"]), "stage": 0, "shown": false, "ok": true, "ri": 0, "br": bool(e.get("bridge", false))})
 		ok[int(e["y"]) * COLS + int(e["x"])] = true
 	# the crew's drive: in from the map edge on the cheapest way (roads first, never through buildings),
 	# along the planned tiles (detours between separate pieces), and out again
@@ -312,6 +342,10 @@ func _make_job(entries: Array) -> Dictionary:
 			d += (pts[i - 1] as Vector2).distance_to(c)
 		pts.append(c)
 		cum.append(d)
+	var all_br := true
+	for c in cells:
+		if not bool(c["br"]):
+			all_br = false
 	var dig: Array = []          # trees and rocks the excavation crew must clear before the road crew starts
 	var wa: float = 1.0e9
 	var wb: float = -1.0
@@ -326,7 +360,7 @@ func _make_job(entries: Array) -> Dictionary:
 	var exitp := _edge_point(pts[pts.size() - 1])
 	var la: float = entry.distance_to(pts[0])
 	var lx: float = (pts[pts.size() - 1] as Vector2).distance_to(exitp)
-	return {"cells": cells, "pts": pts, "cum": cum, "ltot": d, "entry": entry, "exit": exitp, "la": la, "lx": lx, "t": 0.0,
+	return {"bridge": all_br, "cells": cells, "pts": pts, "cum": cum, "ltot": d, "entry": entry, "exit": exitp, "la": la, "lx": lx, "t": 0.0,
 		"lead": -la, "hist": [Vector2(0.0, -la)], "wa": wa, "wb": wb, "ca": _centre(first), "cb": _centre(lastc), "ok": ok,
 		"u": [-9999.0, -9999.0, -9999.0], "bump": 0.0, "pend_road": false, "pend_clear": false,
 		"dig": dig, "dig_i": 0, "dstate": 1 if not dig.is_empty() else 3, "dpos": Vector2.ZERO, "dang": 0.0, "dwork": 0.0, "dfx": 0.0,
@@ -538,7 +572,8 @@ func _step_job(job: Dictionary, delta: float) -> bool:
 			_burst(job, int(c["ri"]), Color(0.55, 0.42, 0.28, 0.7), 6)
 		c["stage"] = st
 		if st >= 3:
-			if sim.place_road_prepaid(int(c["x"]), int(c["y"]), int(c["k"]), false):
+			var laid: bool = sim.place_bridge_prepaid(int(c["x"]), int(c["y"])) if bool(c["br"]) else sim.place_road_prepaid(int(c["x"]), int(c["y"]), int(c["k"]), false)
+			if laid:
 				job["pend_road"] = true
 				_burst(job, int(c["ri"]), Color(0.85, 0.85, 0.85, 0.5), 4)
 			else:
@@ -630,6 +665,16 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 			if bool(c["shown"]):
 				continue
 			var o := Vector2(int(c["x"]) * CELL, int(c["y"]) * CELL)
+			if bool(c["br"]):
+				var hz: bool = _horizontal(int(c["x"]), int(c["y"]))
+				match int(c["stage"]):
+					0:
+						_blueprint(ci, o, 3, at, false, hz)
+					1:
+						_scaffold(ci, o, int(c["x"]), int(c["y"]), hz, at)
+					_:
+						_deck(ci, o, int(c["x"]), int(c["y"]), hz, at)
+				continue
 			match int(c["stage"]):
 				0:
 					_blueprint(ci, o, int(c["k"]), at, false, _horizontal(int(c["x"]), int(c["y"])))
@@ -642,7 +687,7 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 					_fresh(ci, o, int(c["x"]), int(c["y"]), int(c["k"]), at)
 	for e in plan:
 		var o2 := Vector2(int(e["x"]) * CELL, int(e["y"]) * CELL)
-		_blueprint(ci, o2, int(e["k"]), at, true, _horizontal(int(e["x"]), int(e["y"])))
+		_blueprint(ci, o2, 3 if bool(e.get("bridge", false)) else int(e["k"]), at, true, _horizontal(int(e["x"]), int(e["y"])))
 		var fee: int = int(e.get("fee", 0))
 		if fee > 0:
 			var rock: bool = fee >= ROCK_FEE
@@ -654,7 +699,7 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 
 func _blueprint(ci: CanvasItem, o: Vector2, k: int, at: float, live: bool, horiz: bool) -> void:
 	var pulse: float = 0.5 + 0.5 * sin(at * 4.0)
-	var base := Color(0.35, 0.68, 1.0) if k == 1 else Color(1.0, 0.8, 0.3)
+	var base := Color(0.35, 0.68, 1.0) if k == 1 else (Color(0.9, 0.6, 0.3) if k == 3 else Color(1.0, 0.8, 0.3))
 	var r := Rect2(o, Vector2(CELL, CELL))
 	ci.draw_rect(r, Color(base.r, base.g, base.b, (0.22 + 0.08 * pulse) if live else 0.16))
 	var edge := Color(1, 1, 1, 0.85 if live else 0.5)
@@ -670,6 +715,50 @@ func _blueprint(ci: CanvasItem, o: Vector2, k: int, at: float, live: bool, horiz
 		ci.draw_dashed_line(c - Vector2(0, CELL * 0.5 - 3), c + Vector2(0, CELL * 0.5 - 3), lc, 1.4, 4.0)
 	if k == 2:
 		ci.draw_circle(c, 2.2, Color(1.0, 0.85, 0.3, 0.9))
+
+
+## Bridge works, step 1: timber piles driven into the water / banks and the first beams across.
+func _scaffold(ci: CanvasItem, o: Vector2, x: int, y: int, horiz: bool, at: float) -> void:
+	var wood := Color(0.36, 0.25, 0.15)
+	for sgn in [0, 1]:
+		for k in 3:
+			var f: float = 0.14 + float(k) * 0.36
+			var p: Vector2
+			if horiz:
+				p = o + Vector2(CELL * f, 4.0 if sgn == 0 else CELL - 4.0)
+			else:
+				p = o + Vector2(4.0 if sgn == 0 else CELL - 4.0, CELL * f)
+			ci.draw_circle(p + Vector2(1.5, 2.0), 3.6, Color(0, 0, 0, 0.25))
+			ci.draw_circle(p, 3.3, wood.darkened(0.2))
+			ci.draw_circle(p, 2.5, wood)
+			ci.draw_circle(p + Vector2(-0.6, -0.6), 1.0, wood.lightened(0.3))
+	for q in 2:        # two long beams laid along the span
+		if horiz:
+			ci.draw_rect(Rect2(o.x, o.y + 6.0 + float(q) * (CELL - 15.0), CELL, 3.5), wood.lightened(0.15))
+		else:
+			ci.draw_rect(Rect2(o.x + 6.0 + float(q) * (CELL - 15.0), o.y, 3.5, CELL), wood.lightened(0.15))
+	ci.draw_rect(Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.8, 0.3, 0.12 + 0.06 * sin(at * 4.0 + float(x + y))), false, 2.0)
+
+
+## Bridge works, step 2: the plank deck with its rails goes down (the real bridge drawing replaces it when the tile is done).
+func _deck(ci: CanvasItem, o: Vector2, x: int, y: int, horiz: bool, at: float) -> void:
+	var deck := Color(0.7, 0.52, 0.32)
+	var rail := Color(0.28, 0.19, 0.11)
+	if horiz:
+		ci.draw_rect(Rect2(o.x, o.y + 9, CELL, CELL - 8), Color(0, 0, 0, 0.28))
+		ci.draw_rect(Rect2(o.x, o.y + 4, CELL, CELL - 8), deck)
+		for k in 8:
+			ci.draw_line(o + Vector2(2 + k * 5, 5), o + Vector2(2 + k * 5, CELL - 5), deck.darkened(0.2), 1.0)
+		ci.draw_line(o + Vector2(0, 4), o + Vector2(CELL, 4), rail, 3.0)
+		ci.draw_line(o + Vector2(0, CELL - 4), o + Vector2(CELL, CELL - 4), rail, 3.0)
+	else:
+		ci.draw_rect(Rect2(o.x + 9, o.y, CELL - 8, CELL), Color(0, 0, 0, 0.28))
+		ci.draw_rect(Rect2(o.x + 4, o.y, CELL - 8, CELL), deck)
+		for k in 8:
+			ci.draw_line(o + Vector2(5, 2 + k * 5), o + Vector2(CELL - 5, 2 + k * 5), deck.darkened(0.2), 1.0)
+		ci.draw_line(o + Vector2(4, 0), o + Vector2(4, CELL), rail, 3.0)
+		ci.draw_line(o + Vector2(CELL - 4, 0), o + Vector2(CELL - 4, CELL), rail, 3.0)
+	ci.draw_rect(Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.95, 0.7, 0.10 + 0.05 * sin(at * 3.0 + float(x))), false, 2.0)
 
 
 func _dirt(ci: CanvasItem, o: Vector2, x: int, y: int) -> void:
@@ -737,6 +826,15 @@ func draw_vehicles(ci: CanvasItem, at: float) -> void:
 				continue
 			var pos := _path_pos(job, u)
 			var ang := _path_ang(job, u)
+			if bool(job.get("bridge", false)):
+				match q:
+					0:
+						CArt.crane(ci, pos, ang, at)
+					1:
+						CArt.flatbed(ci, pos, ang, at, 0)       # planks
+					_:
+						CArt.flatbed(ci, pos, ang, at, 1)       # steel beams
+				continue
 			match q:
 				0:
 					CArt.dozer(ci, pos, ang, at)
