@@ -213,5 +213,51 @@ func _init() -> void:
 	sv5.served = vb5.need
 	sv5._update_venue(0.1)
 	check("boat rental opens after enough cars", vb5.unlocked)
+	# built-in main roads stay, but what the player builds on them (bridge / signal / roundabout) can be removed again
+	var sf = null
+	var fx := -1
+	var fy := -1
+	for sid in range(1, 31):
+		var cand = Sim.new()
+		cand.setup(D.stage_by_id(sid).duplicate(true), 5)
+		for yy in range(cand.area.position.y + 1, cand.area.end.y - 1):
+			for xx in range(cand.area.position.x + 1, cand.area.end.x - 1):
+				var ii: int = cand.idx(xx, yy)
+				if cand.fixed[ii] == 1 and cand.ctrl[ii] == 0 and cand.bld[ii] < 0 and cand.nbr_count(ii) == 3:
+					sf = cand
+					fx = xx
+					fy = yy
+					break
+			if sf != null:
+				break
+		if sf != null:
+			break
+	check("found a built-in junction cell", sf != null)
+	if sf != null:
+		var fi: int = sf.idx(fx, fy)
+		sf.money = 9999
+		check("plain built-in road cannot be erased", sf.build("erase", fx, fy) == "err.fixed")
+		check("signal placed on it", sf.build("signal", fx, fy) == "" and sf.ctrl[fi] == 1)
+		var m1: int = sf.money
+		check("signal removable", sf.build("erase", fx, fy) == "" and sf.ctrl[fi] == 0 and sf.road[fi] > 0 and sf.money > m1)
+		check("road itself still protected", sf.build("erase", fx, fy) == "err.fixed" and sf.road[fi] > 0)
+		check("roundabout placed", sf.build("round", fx, fy) == "" and sf.ctrl[fi] == 2)
+		check("roundabout removable", sf.build("erase", fx, fy) == "" and sf.ctrl[fi] == 0 and sf.road[fi] > 0)
+		check("bridge placed on built-in road", sf.build("bridge", fx, fy) == "" and sf.ctrl[fi] == 3)
+		check("bridge removable, road stays", sf.build("erase", fx, fy) == "" and sf.ctrl[fi] == 0 and sf.road[fi] > 0 and sf.fixed[fi] == 1)
+		# the level's own bridges are part of the city and stay
+		var own = null
+		for sid2 in range(1, 31):
+			var c2 = Sim.new()
+			c2.setup(D.stage_by_id(sid2).duplicate(true), 5)
+			for ii2 in c2.NCELLS:
+				if c2.base_ctrl[ii2] == 3:
+					own = [c2, ii2]
+					break
+			if own != null:
+				break
+		if own != null:
+			var oi: int = own[1]
+			check("level's own bridge cannot be erased", own[0].build("erase", oi % own[0].COLS, oi / own[0].COLS) == "err.fixed" and own[0].ctrl[oi] == 3)
 	print("fails: ", fails)
 	quit(1 if fails > 0 else 0)

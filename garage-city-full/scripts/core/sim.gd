@@ -102,7 +102,8 @@ var ctrl := PackedByteArray()      # 0 none, 1 signal, 2 roundabout, 3 bridge
 var bld := PackedInt32Array()
 var blocked := PackedFloat32Array()
 var oneway := PackedByteArray()    # 0 none, 1+dir = cars may only travel in dir
-var fixed := PackedByteArray()     # 1 = pre-built by the level, cannot be erased
+var fixed := PackedByteArray()     # 1 = pre-built by the level, the road itself cannot be erased
+var base_ctrl := PackedByteArray() # junction/bridge the level itself built on a fixed road (0 = none); anything else on it is the player's and can be removed
 var slot_car: Array = []
 var buildings: Array = []
 var cars: Array = []
@@ -178,6 +179,8 @@ func setup(stage: Dictionary, seed_val: int = 7) -> void:
 	oneway.fill(0)
 	fixed.resize(NCELLS)
 	fixed.fill(0)
+	base_ctrl.resize(NCELLS)
+	base_ctrl.fill(0)
 	slot_car.resize(NCELLS * 4)
 	slot_car.fill(null)
 	_dist.resize(NCELLS * 4)
@@ -202,6 +205,7 @@ func setup(stage: Dictionary, seed_val: int = 7) -> void:
 	for r in st.get("bridges", []):
 		road[r[1] * COLS + r[0]] = 1
 		ctrl[r[1] * COLS + r[0]] = 3
+		base_ctrl[r[1] * COLS + r[0]] = 3
 		fixed[r[1] * COLS + r[0]] = 1
 	money = st["money"]
 	tools = st["tools"]
@@ -792,7 +796,25 @@ func _erase(x: int, y: int) -> String:
 	if road[i] == 0:
 		return "skip"
 	if fixed[i] == 1:
-		return "err.fixed"
+		# a built-in road stays, but whatever the player added on top of it (bridge, signal, roundabout) can be removed
+		if ctrl[i] == base_ctrl[i]:
+			return "err.fixed"
+		var back := 0
+		if ctrl[i] == 1:
+			back = int(D.TOOL_INFO["signal"]["cost"] / 2)
+		elif ctrl[i] == 2:
+			back = int(D.TOOL_INFO["round"]["cost"] / 2)
+		elif ctrl[i] == 3:
+			back = int(D.TOOL_INFO["bridge"]["cost"] / 2)
+		money += back
+		for d in 4:
+			var c2 = slot_car[i * 4 + d]
+			if c2 != null:
+				_remove_car(c2)
+		ctrl[i] = base_ctrl[i]
+		net_ver += 1
+		sfx.emit("place")
+		return ""
 	var refund: int = 1 if road[i] == 1 else 2
 	if ctrl[i] == 1:
 		refund += int(D.TOOL_INFO["signal"]["cost"] / 2)
