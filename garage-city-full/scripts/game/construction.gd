@@ -20,6 +20,8 @@ const TREE_TIME := 1.2         # seconds the excavator needs for a tree
 const ROCK_TIME := 2.2         # a rock takes a little longer (hydraulic breaker)
 const DIG_SPEED := 105.0       # px/s of the excavation machine between jobs
 const VT := 120.0              # px/s while a crew only drives through (to the site and back out)
+const BLOCK_MARGIN := 80.0     # px: the road crew stops this far before a tree / rock that is not cleared yet
+const MACHINE_GAP := 78.0      # px: the road crew keeps this far behind the excavation machine
 const VW := 60.0               # px/s while it works along the road (dozer, paver, roller creep along)
 
 var sim
@@ -465,17 +467,54 @@ func _hist_at(job: Dictionary, tq: float) -> float:
 	return -9999.0
 
 
+## How far along its route the road crew's lead vehicle may drive right now. The excavation machine works ahead
+## of it on the same route: the road crew sets off at once, but waits behind the machine (and short of any tree or
+## rock that has not been cleared yet) until the way is free.
+func _lead_cap(job: Dictionary) -> float:
+	var ds: int = int(job["dstate"])
+	if ds == 3:
+		return 1.0e9
+	var dig: Array = job["dig"]
+	var di: int = int(job["dig_i"])
+	var cum: Array = job["cum"]
+	var cap := 1.0e9
+	if ds == 1 and di < dig.size():
+		var ri: int = int(dig[di]["ri"])
+		cap = float(cum[ri]) - BLOCK_MARGIN                 # never reach an uncleared tree / rock
+		# and keep a gap behind the machine itself while it drives to or works at that spot
+		var pts: Array = job["pts"]
+		var best := 1.0e18
+		var bu := 0.0
+		for k in range(0, ri + 1):
+			var dd: float = (pts[k] as Vector2).distance_squared_to(job["dpos"])
+			if dd < best:
+				best = dd
+				bu = float(cum[k])
+		cap = minf(cap, bu - MACHINE_GAP)
+	elif ds == 2:
+		# the machine is leaving: do not run into its back if it drives the same way as the crew
+		var pts2: Array = job["pts"]
+		var best2 := 1.0e18
+		var bu2 := 0.0
+		for k2 in pts2.size():
+			var d2: float = (pts2[k2] as Vector2).distance_squared_to(job["dpos"])
+			if d2 < best2:
+				best2 = d2
+				bu2 = float(cum[k2])
+		if bu2 > float(job["lead"]) and best2 < 60.0 * 60.0:
+			cap = bu2 - MACHINE_GAP
+	return cap
+
+
 func _step_job(job: Dictionary, delta: float) -> bool:
-	if int(job["dstate"]) == 1:
-		_step_dig(job, delta)
-		return false
-	if int(job["dstate"]) == 2:
-		_step_dig(job, delta)
+	var ds0: int = int(job["dstate"])
+	if ds0 == 1 or ds0 == 2:
+		_step_dig(job, delta)               # the excavation machine works while the road crew already drives in
 	job["t"] += delta
 	# the lead vehicle creeps along the road works and drives faster through the rest of the route
 	var lead: float = float(job["lead"])
 	var sp: float = VW if (lead >= float(job["wa"]) - 6.0 and lead <= float(job["wb"])) else VT
-	lead += sp * delta
+	lead = minf(lead + sp * delta, maxf(_lead_cap(job), lead))      # waits (never backs up) while the way is not clear
 	job["lead"] = lead
 	(job["hist"] as Array).append(Vector2(float(job["t"]), lead))
 	var lag: float = GAP / VW

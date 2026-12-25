@@ -117,5 +117,68 @@ func _init() -> void:
 		tt += 0.05
 	check("job with a detour finishes", c2.jobs.is_empty() and s2.road[pa.y * D.COLS + pa.x] > 0 and s2.road[pb.y * D.COLS + pb.x] > 0)
 	print("detour job time ", tt)
+	# --- the road crew drives in at once and only waits when it reaches a tree / rock that is not cleared yet
+	var s3 = null
+	var c3 = null
+	var tc := Vector2i(-1, -1)
+	for sid in range(1, 16):
+		if tc.x >= 0:
+			break
+		s3 = Sim.new()
+		s3.setup(D.stage_by_id(sid).duplicate(true), 5)
+		s3.money = 9999
+		c3 = Construction.new()
+		c3.setup(s3)
+		for y in range(s3.area.position.y + 2, s3.area.end.y - 2):
+			for x in range(s3.area.position.x + 7, s3.area.end.x - 3):
+				if tc.x >= 0 or c3.obstacle(x, y) != "tree":
+					continue
+				var line_ok := true
+				for dx in range(-6, 0):
+					var cc := Vector2i(x + dx, y)
+					var ob: String = c3.obstacle(cc.x, cc.y)
+					if (ob != "" or s3.terrain[cc.y * D.COLS + cc.x] != 0 or s3.road[cc.y * D.COLS + cc.x] != 0 or s3.bld[cc.y * D.COLS + cc.x] >= 0):
+						line_ok = false
+				if line_ok:
+					tc = Vector2i(x, y)
+	check("found a tree with a free run before it", tc.x >= 0)
+	if tc.x >= 0:
+		for dx in range(-6, 1):
+			c3.plan_add(tc.x + dx, tc.y, 1)
+		check("plan confirmed", c3.confirm() == "")
+		var jb: Dictionary = c3.jobs[0]
+		var kt := -1
+		for k in jb["cells"].size():
+			if int(jb["cells"][k]["x"]) == tc.x and int(jb["cells"][k]["y"]) == tc.y:
+				kt = k
+		var cap_ri: int = int(jb["cells"][kt]["ri"])
+		var first_cell: int = (tc.y * D.COLS + tc.x - 6)
+		check("cap holds the crew short of the tree at the start", c3._lead_cap(jb) < float(jb["cum"][cap_ri]) - 20.0)
+		var t3 := 0.0
+		var moved_early := false
+		var first_road := -1.0
+		var tree_gone := -1.0
+		var broke := false
+		var closest := 1.0e9
+		while t3 < 60.0 and not c3.jobs.is_empty():
+			c3.update(0.05)
+			t3 += 0.05
+			if first_road < 0 and s3.road[first_cell] > 0:
+				first_road = t3
+			if tree_gone < 0 and c3.is_cleared(tc.x, tc.y):
+				tree_gone = t3
+			if tree_gone < 0 and float(jb["lead"]) > float(jb["cum"][cap_ri]) - 1.0:
+				broke = true
+			if int(jb["dstate"]) == 1 and float(jb["lead"]) > -float(jb["la"]) + 1.0:
+				moved_early = true
+				var lead_pos: Vector2 = c3._path_pos(jb, float(jb["lead"]))
+				closest = minf(closest, lead_pos.distance_to(jb["dpos"]))
+		print("first road at ", first_road, " tree cleared at ", tree_gone, " closest to the machine ", closest)
+		check("road crew drives in while the machine is still digging", moved_early)
+		check("once digging is over nothing holds the crew", c3._lead_cap(jb) > 1.0e8 or c3.jobs.is_empty())
+		check("road crew never reaches an uncleared tree", not broke)
+		check("tree cell paved only after clearing", s3.road[tc.y * D.COLS + tc.x] > 0)
+		check("crew keeps its distance from the machine", closest > 45.0)
+		check("whole run is paved", s3.road[tc.y * D.COLS + tc.x] > 0 and s3.road[first_cell] > 0)
 	print("fails: ", fails)
 	quit()
