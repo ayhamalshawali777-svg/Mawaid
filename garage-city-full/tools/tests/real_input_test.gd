@@ -177,6 +177,9 @@ func _process(_d: float) -> bool:
 		var nb: int = game.sim.buildings.size()
 		game._press_now(_cp(spot.x, spot.y), "")
 		game._release()
-		print("garage placed: ", game.sim.buildings.size() > nb, " tool released: ", game.tool == "", " (expect true true)")
+		var m_before: int = game.sim.money
+		print("garage only planned by the tap: ", game.sim.buildings.size() == nb and game.pending_tool == "g0" and game.sim.money == m_before, " (expect true)")
+		game.confirm_plan()
+		print("garage placed: ", game.sim.buildings.size() > nb, " tool released: ", game.tool == "" and game.pending_tool == "", " (expect true true)")
 		quit()
 	return false

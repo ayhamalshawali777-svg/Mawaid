@@ -515,7 +515,34 @@ func _draw_sand() -> void:
 		draw_line(Vector2(x, y), Vector2(x - 26.0, y + 3.0), Color(0.95, 0.8, 0.5, 0.32), 1.6)
 
 
+func _draw_place_preview() -> void:
+	var t: String = game.pending_tool
+	var c: Vector2i = game.pending_cell
+	var ok: bool = game.pending_valid() and sim.money >= game.pending_cost()
+	var col := Color(0.3, 0.9, 0.5, 0.45) if ok else Color(1.0, 0.3, 0.3, 0.45)
+	var pulse := 0.75 + 0.25 * sin(anim_t * 5.0)
+	if t.begins_with("g"):
+		var type := int(t.substr(1))
+		Art.garage(self, c.x * CELL, c.y * CELL, CELL * 2, D.TYPES[type]["color"], type, _font)
+		Icons.rr(self, Rect2(c.x * CELL, c.y * CELL, CELL * 2, CELL * 2), col, 8)
+		draw_rect(Rect2(c.x * CELL, c.y * CELL, CELL * 2, CELL * 2), Color(1, 1, 1, 0.9 * pulse), false, 3.0)
+	elif t == "bay" or t == "turbo":
+		var g = sim.garage_at_cell(c.x, c.y)
+		if g != null:
+			Icons.rr(self, Rect2(g.x * CELL, g.y * CELL, CELL * 2, CELL * 2), col, 8)
+			draw_rect(Rect2(g.x * CELL, g.y * CELL, CELL * 2, CELL * 2), Color(1, 1, 1, 0.9 * pulse), false, 3.0)
+		else:
+			draw_rect(Rect2(c.x * CELL, c.y * CELL, CELL, CELL).grow(-1.0), Color(1, 0.3, 0.3, 0.9), false, 3.0)
+	else:
+		var hr := Rect2(c.x * CELL, c.y * CELL, CELL, CELL)
+		Icons.rr(self, hr, col, 6)
+		draw_rect(hr.grow(-1.0), Color(1, 1, 1, 0.9 * pulse), false, 3.0)
+
+
 func _draw_ghost() -> void:
+	if game.phase == "play" and game.pending_tool != "" and not game.dragging:
+		_draw_place_preview()
+		return
 	if game.phase != "play" or not sim.inb(game.hover.x, game.hover.y):
 		return
 	var t: String = game.drag_tool if game.dragging else game.tool

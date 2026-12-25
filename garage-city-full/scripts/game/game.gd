@@ -74,6 +74,11 @@ var cover: VoidLayer
 var stage_override: Dictionary = {}      # tools/icon_scene.gd builds a hand-made scene
 var build: Construction
 var _plan_shown := false
+## Buildings and upgrades are PLANNED like roads: a tap only marks the spot (a preview with the price); the tick in
+## the top bar builds it, the cross drops it. `pending_cell` is the garage's top-left cell, or the tapped cell.
+const PLACE_TOOLS := ["signal", "round", "bay", "turbo"]
+var pending_tool := ""
+var pending_cell := Vector2i(-1, -1)
 var _bar_ver := -1
 var world: WorldView
 var layer: CanvasLayer
@@ -241,6 +246,7 @@ func _toast(text: String, secs: float = 2.6) -> void:
 
 func _select_tool(tid: String) -> void:
 	# tapping the selected tool again puts it back (pointer mode)
+	clear_pending()
 	tool = "" if tid == tool else tid
 	hud.set_tool(tool)
 	Snd.sfx("click")
@@ -248,6 +254,7 @@ func _select_tool(tid: String) -> void:
 
 ## After one use the tool lets go of the mouse: it is a normal pointer again until another tool is picked.
 func release_tool() -> void:
+	clear_pending()
 	if tool == "":
 		return
 	tool = ""
@@ -937,6 +944,10 @@ func _press_now(p: Vector2, override: String) -> void:
 	last_cell = c
 	if t.begins_with("g"):
 		return
+	if _drag_primary and PLACE_TOOLS.has(t):
+		dragging = false
+		_set_pending(t, c)
+		return
 	var r := _apply(t, c, true)
 	if not DRAG_TOOLS.has(t):
 		dragging = false
@@ -1006,10 +1017,10 @@ func _release() -> void:
 	_ptr_pan = false
 	if dragging and drag_tool.begins_with("g"):
 		var tl := ghost_top_left()
-		var r: String = sim.build(drag_tool, tl.x, tl.y)
-		_report(r)
-		if r == "" and _drag_primary:
-			release_tool()
+		if _drag_primary:
+			_set_pending(drag_tool, tl)         # planned first: the tick in the top bar builds it
+		else:
+			_report(sim.build(drag_tool, tl.x, tl.y))
 	elif dragging and _drag_primary and drag_tool != "road" and drag_tool != "avenue":
 		release_tool()      # erase / bridge / one-way: one stroke, then the pointer is back
 	dragging = false
@@ -1034,10 +1045,16 @@ func _apply(t: String, c: Vector2i, first: bool) -> String:
 # ------------------------------------------------------------------ road plan: approve / cancel
 ## The plan's price sits in the hint line at the bottom; the build / cancel buttons live in the top bar beside the speed buttons.
 func _refresh_plan_bar() -> void:
-	var show := phase == "play" and not build.plan.is_empty()
+	var show := _bar_wanted()
 	_plan_shown = show
 	if not show:
 		hud.set_plan(false, "", false)
+		return
+	if pending_tool != "":
+		var ok := pending_valid()
+		var label := _pending_label()
+		var txt := "%s  -  $%d" % [label, pending_cost()] if ok else "%s  -  %s" % [label, Tr.t(_pending_problem())]
+		hud.set_plan(true, txt, ok and sim.money >= pending_cost())
 		return
 	var fees: int = build.plan_fees()
 	var text: String
@@ -1048,8 +1065,100 @@ func _refresh_plan_bar() -> void:
 	hud.set_plan(true, text, build.plan_total() <= sim.money)
 
 
+func _bar_wanted() -> bool:
+	return phase == "play" and (not build.plan.is_empty() or pending_tool != "")
+
+
+func _set_pending(t: String, c: Vector2i) -> void:
+	pending_tool = t
+	pending_cell = c
+	Snd.sfx("click")
+	_refresh_plan_bar()
+
+
+func clear_pending() -> void:
+	if pending_tool == "":
+		return
+	pending_tool = ""
+	pending_cell = Vector2i(-1, -1)
+	_refresh_plan_bar()
+
+
+func _pending_label() -> String:
+	if pending_tool.begins_with("g"):
+		return Tr.t("type.%d" % int(pending_tool.substr(1)))
+	return Tr.t("tool." + pending_tool)
+
+
+func pending_cost() -> int:
+	var c := pending_cell
+	match pending_tool:
+		"signal":
+			return 0 if sim.free_signals > 0 else int(D.TOOL_INFO["signal"]["cost"])
+		"round":
+			return int(D.TOOL_INFO["round"]["cost"])
+		"bay":
+			var gb = sim.garage_at_cell(c.x, c.y)
+			return int(D.BAY_COST[gb.bays - 1]) if gb != null and gb.bays < D.MAX_BAYS else 0
+		"turbo":
+			var gt = sim.garage_at_cell(c.x, c.y)
+			return int(D.TURBO_COST[gt.turbo]) if gt != null and gt.turbo < D.MAX_TURBO else 0
+	if pending_tool.begins_with("g"):
+		return int(D.TYPES[int(pending_tool.substr(1))]["cost"])
+	return 0
+
+
+## Why the marked spot cannot be built on ("" when it can).
+func _pending_problem() -> String:
+	var c := pending_cell
+	if not sim.inb(c.x, c.y):
+		return "err.space"
+	var i: int = sim.idx(c.x, c.y)
+	match pending_tool:
+		"signal", "round":
+			if sim.road[i] == 0:
+				return "err.junction_road"
+			if sim.ctrl[i] == 3:
+				return "err.not_bridge"
+			if sim.nbr_count(i) < 3:
+				return "err.junction_3"
+		"bay":
+			var gb = sim.garage_at_cell(c.x, c.y)
+			if gb == null:
+				return "err.tap_garage"
+			if gb.bays >= D.MAX_BAYS:
+				return "err.max_bays"
+		"turbo":
+			var gt = sim.garage_at_cell(c.x, c.y)
+			if gt == null:
+				return "err.tap_garage"
+			if gt.turbo >= D.MAX_TURBO:
+				return "err.max_turbo"
+		_:
+			if pending_tool.begins_with("g") and not sim.can_place_garage(c.x, c.y):
+				return "err.space"
+	return ""
+
+
+func pending_valid() -> bool:
+	return pending_tool != "" and _pending_problem() == ""
+
+
+func _confirm_pending() -> void:
+	var t := pending_tool
+	var c := pending_cell
+	var r: String = sim.build(t, c.x, c.y)
+	if r == "":
+		release_tool()          # built: the pointer is free again
+	else:
+		_report(r)              # not built (money, spot): the mark stays so it can be moved
+
+
 func confirm_plan() -> void:
 	if phase != "play":
+		return
+	if pending_tool != "":
+		_confirm_pending()
 		return
 	var digs: bool = false
 	for e in build.plan:
@@ -1065,6 +1174,10 @@ func confirm_plan() -> void:
 
 
 func cancel_plan() -> void:
+	if pending_tool != "":
+		release_tool()          # drops the marked spot and puts the pointer back
+		Snd.sfx("click")
+		return
 	build.plan_clear()
 	release_tool()
 	Snd.sfx("click")
@@ -1095,7 +1208,9 @@ func _process(delta: float) -> void:
 			_show_perks()
 	if phase == "play":
 		build.update(delta)
-	if build.plan_ver != _bar_ver or _plan_shown != (phase == "play" and not build.plan.is_empty()):
+	if pending_tool != "":
+		_refresh_plan_bar()         # keeps the tick enabled / greyed as the money changes
+	elif build.plan_ver != _bar_ver or _plan_shown != _bar_wanted():
 		_bar_ver = build.plan_ver
 		_refresh_plan_bar()
 	var i := 0

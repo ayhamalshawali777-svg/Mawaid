@@ -1,0 +1,92 @@
+extends SceneTree
+## Buildings / upgrades are planned first and built with the tick in the top bar.
+## xvfb-run godot --path . --rendering-driver opengl3 -s tools/tests/place_test.gd   (expect "fails: 0")
+const Game = preload("res://scripts/game/game.gd")
+const Ui = preload("res://scripts/ui/ui.gd")
+const Levels = preload("res://scripts/core/levels.gd")
+var game
+var frame := 0
+var fails := 0
+
+func check(name: String, ok: bool) -> void:
+	print(("PASS  " if ok else "FAIL  ") + name)
+	if not ok:
+		fails += 1
+
+func _init() -> void:
+	Levels.test_full_area = true
+	var host := Control.new()
+	host.theme = Ui.theme()
+	host.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.add_child(host)
+	game = Game.new()
+	game.stage_id = 8
+	host.add_child(game)
+
+func _cp(c: Vector2i) -> Vector2:
+	return game.map_pos() + (Vector2(c) + Vector2(0.5, 0.5)) * 38.0 * game.zoom
+
+func _process(_d: float) -> bool:
+	frame += 1
+	if frame == 5:
+		game._start_play()
+	if frame == 15:
+		var s = game.sim
+		s.money = 2000
+		var spot := Vector2i(-1, -1)
+		var spot2 := Vector2i(-1, -1)
+		for yy in range(s.area.position.y + 2, s.area.end.y - 2):
+			for xx in range(s.area.position.x + 2, s.area.end.x - 3):
+				if s.can_place_garage(xx, yy - 1):
+					if spot.x < 0:
+						spot = Vector2i(xx, yy)
+					elif spot2.x < 0 and absi(xx - spot.x) > 4:
+						spot2 = Vector2i(xx, yy)
+		check("two free spots", spot.x >= 0 and spot2.x >= 0)
+		var nb: int = s.buildings.size()
+		var m0: int = s.money
+		# garage: tap = mark only
+		game._select_tool("g0")
+		game._press_now(_cp(spot), "")
+		game._release()
+		check("garage marked, not built", s.buildings.size() == nb and s.money == m0 and game.pending_tool == "g0")
+		check("tick enabled for a free spot", game.pending_valid() and game.hud.plan_ok.visible and not game.hud.plan_ok.disabled)
+		# moving the mark
+		game._press_now(_cp(spot2), "")
+		game._release()
+		check("mark moves to the new spot", game.pending_cell == Vector2i(spot2.x, spot2.y - 1) and s.buildings.size() == nb)
+		# cross drops it
+		game.cancel_plan()
+		check("cross drops the mark and frees the tool", game.pending_tool == "" and game.tool == "" and s.buildings.size() == nb and not game.hud.plan_ok.visible)
+		# tick builds it
+		game._select_tool("g0")
+		game._press_now(_cp(spot), "")
+		game._release()
+		game.confirm_plan()
+		check("tick builds the garage and charges", s.buildings.size() == nb + 1 and s.money < m0 and game.pending_tool == "" and game.tool == "")
+		# an invalid spot (on the new garage) greys the tick out and builds nothing
+		game._select_tool("g1")
+		game._press_now(_cp(spot), "")
+		game._release()
+		check("occupied spot: tick disabled", not game.pending_valid() and game.hud.plan_ok.disabled)
+		game.confirm_plan()
+		check("confirm on a bad spot builds nothing and keeps the mark", s.buildings.size() == nb + 1 and game.pending_tool == "g1")
+		game.cancel_plan()
+		# upgrade on the new garage: +Bay
+		var g = s.garage_at_cell(spot.x, spot.y)
+		check("garage exists", g != null)
+		var bays: int = g.bays
+		game._select_tool("bay")
+		game._press_now(_cp(spot), "")
+		check("bay marked only", game.pending_tool == "bay" and g.bays == bays and game.pending_cost() > 0)
+		game.confirm_plan()
+		check("tick adds the bay", g.bays == bays + 1 and game.pending_tool == "")
+		# picking another tool drops a pending mark
+		game._select_tool("signal")
+		game._press_now(_cp(spot), "")
+		check("signal marked", game.pending_tool == "signal")
+		game._select_tool("road")
+		check("switching tool drops the mark", game.pending_tool == "")
+		print("fails: ", fails)
+		quit(fails)
+	return false
