@@ -521,6 +521,13 @@ func _draw_place_preview() -> void:
 	var ok: bool = game.pending_valid() and sim.money >= game.pending_cost()
 	var col := Color(0.3, 0.9, 0.5, 0.45) if ok else Color(1.0, 0.3, 0.3, 0.45)
 	var pulse := 0.75 + 0.25 * sin(anim_t * 5.0)
+	if t == "bridge":
+		for bc in game.pending_cells:
+			var br := Rect2(bc.x * CELL, bc.y * CELL, CELL, CELL)
+			var bcol := Color(0.3, 0.9, 0.5, 0.45) if sim.bridge_problem(bc.x, bc.y) == "" else Color(1.0, 0.3, 0.3, 0.45)
+			Icons.rr(self, br, bcol, 4)
+			draw_rect(br.grow(-1.0), Color(1, 1, 1, 0.9 * pulse), false, 3.0)
+		return
 	if t.begins_with("g"):
 		var type := int(t.substr(1))
 		Art.garage(self, c.x * CELL, c.y * CELL, CELL * 2, D.TYPES[type]["color"], type, _font)
@@ -540,9 +547,10 @@ func _draw_place_preview() -> void:
 
 
 func _draw_ghost() -> void:
-	if game.phase == "play" and game.pending_tool != "" and not game.dragging:
+	if game.phase == "play" and game.pending_tool != "" and (not game.dragging or game.pending_tool == "bridge"):
 		_draw_place_preview()
-		return
+		if not game.dragging:
+			return
 	if game.phase != "play" or not sim.inb(game.hover.x, game.hover.y):
 		return
 	var t: String = game.drag_tool if game.dragging else game.tool

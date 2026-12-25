@@ -87,6 +87,46 @@ func _process(_d: float) -> bool:
 		check("signal marked", game.pending_tool == "signal")
 		game._select_tool("road")
 		check("switching tool drops the mark", game.pending_tool == "")
+		# bridge: drag over water tiles = marked only; tick builds them all, cross drops them
+		var w1 := Vector2i(-1, -1)
+		for yy in range(s.area.position.y + 1, s.area.end.y - 1):
+			for xx in range(s.area.position.x + 1, s.area.end.x - 3):
+				if w1.x < 0:
+					var all_water := true
+					for dx in 3:
+						var q: int = s.idx(xx + dx, yy)
+						if s.terrain[q] != 1 or s.road[q] != 0 or s.bld[q] >= 0:
+							all_water = false
+					if all_water:
+						w1 = Vector2i(xx, yy)
+		check("found 3 water tiles in a row", w1.x >= 0)
+		if w1.x >= 0:
+			var mb: int = s.money
+			game._select_tool("bridge")
+			game._press_now(_cp(w1), "")
+			game._motion(_cp(Vector2i(w1.x + 2, w1.y)))
+			game._release()
+			check("bridge tiles marked, nothing built", game.pending_tool == "bridge" and game.pending_cells.size() == 3 and s.money == mb and s.road[s.idx(w1.x, w1.y)] == 0)
+			check("tool stays selected after the drag", game.tool == "bridge")
+			check("bridge price = tiles x cost", game.pending_cost() == 3 * 45 and game.hud.plan_ok.visible and not game.hud.plan_ok.disabled)
+			game.cancel_plan()
+			check("cross drops the bridge plan", game.pending_cells.is_empty() and s.road[s.idx(w1.x, w1.y)] == 0 and game.tool == "")
+			game._select_tool("bridge")
+			game._press_now(_cp(w1), "")
+			game._motion(_cp(Vector2i(w1.x + 2, w1.y)))
+			game._release()
+			game.confirm_plan()
+			var built := true
+			for dx in 3:
+				var q2: int = s.idx(w1.x + dx, w1.y)
+				if s.road[q2] == 0 or s.ctrl[q2] != 3:
+					built = false
+			check("tick builds the whole bridge and charges", built and s.money == mb - 3 * 45 and game.tool == "" and game.pending_cells.is_empty())
+			# tapping a marked tile again unmarks it
+			game._select_tool("bridge")
+			game._press_now(_cp(Vector2i(w1.x, w1.y + 1)) if s.terrain[s.idx(w1.x, w1.y + 1)] == 1 else _cp(w1), "")
+			game._release()
+			game.release_tool()
 		print("fails: ", fails)
 		quit(fails)
 	return false

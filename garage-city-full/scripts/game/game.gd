@@ -79,6 +79,7 @@ var _plan_shown := false
 const PLACE_TOOLS := ["signal", "round", "bay", "turbo"]
 var pending_tool := ""
 var pending_cell := Vector2i(-1, -1)
+var pending_cells: Array = []      # bridges: every marked tile (a bridge is dragged over several tiles)
 var _bar_ver := -1
 var world: WorldView
 var layer: CanvasLayer
@@ -948,6 +949,9 @@ func _press_now(p: Vector2, override: String) -> void:
 		dragging = false
 		_set_pending(t, c)
 		return
+	if _drag_primary and t == "bridge":
+		_bridge_mark(c, true)            # bridges are dragged over several tiles, marked first, built with the tick
+		return
 	var r := _apply(t, c, true)
 	if not DRAG_TOOLS.has(t):
 		dragging = false
@@ -1021,12 +1025,16 @@ func _release() -> void:
 			_set_pending(drag_tool, tl)         # planned first: the tick in the top bar builds it
 		else:
 			_report(sim.build(drag_tool, tl.x, tl.y))
-	elif dragging and _drag_primary and drag_tool != "road" and drag_tool != "avenue":
+	elif dragging and _drag_primary and drag_tool != "road" and drag_tool != "avenue" and drag_tool != "bridge":
 		release_tool()      # erase / bridge / one-way: one stroke, then the pointer is back
 	dragging = false
 
 
 func _apply(t: String, c: Vector2i, first: bool) -> String:
+	if t == "bridge" and _drag_primary:
+		if not first:
+			_bridge_mark(c, false)
+		return ""
 	if t == "road" or t == "avenue":
 		# roads are *planned* first; a crew builds them once the player approves the plan
 		var pr: String = build.plan_add(c.x, c.y, 1 if t == "road" else 2)
@@ -1054,6 +1062,8 @@ func _refresh_plan_bar() -> void:
 		var ok := pending_valid()
 		var label := _pending_label()
 		var txt := "%s  -  $%d" % [label, pending_cost()] if ok else "%s  -  %s" % [label, Tr.t(_pending_problem())]
+		if pending_tool == "bridge" and ok:
+			txt = "%s  -  %s" % [label, Tr.t("plan.info", [pending_cells.size(), pending_cost()])]
 		hud.set_plan(true, txt, ok and sim.money >= pending_cost())
 		return
 	var fees: int = build.plan_fees()
@@ -1081,6 +1091,30 @@ func clear_pending() -> void:
 		return
 	pending_tool = ""
 	pending_cell = Vector2i(-1, -1)
+	pending_cells.clear()
+	_refresh_plan_bar()
+
+
+## Marks (or, on the first tap, unmarks) a bridge tile. Tiles that can never take a bridge are not marked.
+func _bridge_mark(c: Vector2i, first: bool) -> void:
+	var at := pending_cells.find(c)
+	if at >= 0:
+		if first:
+			pending_cells.remove_at(at)
+			if pending_cells.is_empty():
+				clear_pending()
+			else:
+				_refresh_plan_bar()
+		return
+	var pr: String = sim.bridge_problem(c.x, c.y)
+	if pr != "":
+		if first:
+			_report(pr)
+		return
+	pending_tool = "bridge"
+	pending_cells.append(c)
+	if first:
+		Snd.sfx("click")
 	_refresh_plan_bar()
 
 
@@ -1092,6 +1126,8 @@ func _pending_label() -> String:
 
 func pending_cost() -> int:
 	var c := pending_cell
+	if pending_tool == "bridge":
+		return pending_cells.size() * int(D.TOOL_INFO["bridge"]["cost"])
 	match pending_tool:
 		"signal":
 			return 0 if sim.free_signals > 0 else int(D.TOOL_INFO["signal"]["cost"])
@@ -1110,6 +1146,12 @@ func pending_cost() -> int:
 
 ## Why the marked spot cannot be built on ("" when it can).
 func _pending_problem() -> String:
+	if pending_tool == "bridge":
+		for bc in pending_cells:
+			var bp: String = sim.bridge_problem(bc.x, bc.y)
+			if bp != "" and bp != "skip":
+				return bp
+		return ""
 	var c := pending_cell
 	if not sim.inb(c.x, c.y):
 		return "err.space"
@@ -1145,6 +1187,22 @@ func pending_valid() -> bool:
 
 
 func _confirm_pending() -> void:
+	if pending_tool == "bridge":
+		var left: Array = []
+		var err := ""
+		for bc in pending_cells:
+			var br: String = sim.build("bridge", bc.x, bc.y)
+			if br != "" and br != "skip":
+				left.append(bc)
+				if err == "":
+					err = br
+		if left.is_empty():
+			release_tool()
+		else:
+			pending_cells = left            # the tiles that failed stay marked so they can be fixed
+			_report(err)
+			_refresh_plan_bar()
+		return
 	var t := pending_tool
 	var c := pending_cell
 	var r: String = sim.build(t, c.x, c.y)

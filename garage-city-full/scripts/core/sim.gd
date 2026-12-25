@@ -734,7 +734,10 @@ func _place_ctrl(x: int, y: int, c: int) -> String:
 	return ""
 
 
-func _place_bridge(x: int, y: int) -> String:
+## Can a bridge go on this cell? "" = yes, "skip" = nothing to do there, otherwise an error key. Changes nothing.
+func bridge_problem(x: int, y: int) -> String:
+	if not inb(x, y):
+		return "skip"
 	var i := idx(x, y)
 	if bld[i] >= 0 or terrain[i] == 3:
 		return "skip"
@@ -758,6 +761,14 @@ func _place_bridge(x: int, y: int) -> String:
 					vt += 1
 		if n <= 1 or (n == 2 and hz == 1 and vt == 1):
 			return "err.bridge_shape"
+	return ""
+
+
+func _place_bridge(x: int, y: int) -> String:
+	var i := idx(x, y)
+	var problem := bridge_problem(x, y)
+	if problem != "":
+		return problem
 	var cost: int = D.TOOL_INFO["bridge"]["cost"]
 	var refund := 0
 	if ctrl[i] == 1:
