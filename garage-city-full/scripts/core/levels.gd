@@ -141,7 +141,7 @@ static func get_level(id: int, seed_override: int = -1) -> Dictionary:
 	# harder than v1 everywhere: much faster early on, a gentler step in the stages that were already tough
 	var old_spawn := clampf(22.0 - 0.18 * float(id - 1), 15.5, 22.0)
 	s["spawn"] = old_spawn * lerpf(0.82, 0.95, float(id - 1) / 29.0)
-	s["patience_k"] = lerpf(1.3, 1.4, float(id - 1) / 29.0)     # no pause button, so drivers wait longer
+	s["patience_k"] = lerpf(1.5, 1.6, float(id - 1) / 29.0)     # no pause button, so drivers wait longer (raised ~15%: players found them too touchy)
 	s["money"] = int(lerpf(0.82, 1.0, float(id - 1) / 29.0) * float(120 + 55 * types.size() + 4 * id + (110 if water in ["v", "h", "diag", "moat"] else 0) + (40 if layout == "oldtown" else 0)))
 	s["max_cars"] = mini(40 + id, 60)
 	s["max_acc"] = 5 if id <= 12 else 4
