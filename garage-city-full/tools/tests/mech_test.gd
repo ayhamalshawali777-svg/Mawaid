@@ -259,5 +259,51 @@ func _init() -> void:
 		if own != null:
 			var oi: int = own[1]
 			check("level's own bridge cannot be erased", own[0].build("erase", oi % own[0].COLS, oi / own[0].COLS) == "err.fixed" and own[0].ctrl[oi] == 3)
+	# on the player's own roads too: first press removes the signal / roundabout / bridge, the road needs a second press
+	var sp = Sim.new()
+	sp.setup(D.stage_by_id(1).duplicate(true), 5)
+	sp.money = 9999
+	var pc := Vector2i(-1, -1)
+	for yy in range(sp.area.position.y + 2, sp.area.end.y - 2):
+		for xx in range(sp.area.position.x + 2, sp.area.end.x - 2):
+			var okc := true
+			for o in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var q: int = sp.idx(xx + o.x, yy + o.y)
+				if sp.road[q] != 0 or sp.bld[q] >= 0 or sp.terrain[q] != 0:
+					okc = false
+			if okc and pc.x < 0:
+				pc = Vector2i(xx, yy)
+	check("found a free plus shape", pc.x >= 0)
+	if pc.x >= 0:
+		for o in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			sp.build("road", pc.x + o.x, pc.y + o.y)
+		var pi: int = sp.idx(pc.x, pc.y)
+		check("own signal placed", sp.build("signal", pc.x, pc.y) == "" and sp.ctrl[pi] == 1)
+		check("1st erase removes only the signal", sp.build("erase", pc.x, pc.y) == "" and sp.ctrl[pi] == 0 and sp.road[pi] > 0)
+		check("2nd erase removes the road", sp.build("erase", pc.x, pc.y) == "" and sp.road[pi] == 0)
+		sp.build("road", pc.x, pc.y)
+		check("own roundabout placed", sp.build("round", pc.x, pc.y) == "" and sp.ctrl[pi] == 2)
+		check("roundabout first, road second", sp.build("erase", pc.x, pc.y) == "" and sp.road[pi] > 0 and sp.build("erase", pc.x, pc.y) == "" and sp.road[pi] == 0)
+		sp.build("road", pc.x, pc.y)
+		check("own bridge over a road", sp.build("bridge", pc.x, pc.y) == "" and sp.ctrl[pi] == 3)
+		check("bridge off first, road stays", sp.build("erase", pc.x, pc.y) == "" and sp.ctrl[pi] == 0 and sp.road[pi] > 0)
+	# a bridge over water is the road there: one erase removes all of it
+	var sw = null
+	var wi := -1
+	for sid3 in range(1, 31):
+		var c3 = Sim.new()
+		c3.setup(D.stage_by_id(sid3).duplicate(true), 5)
+		for ii3 in c3.NCELLS:
+			if c3.terrain[ii3] == 1 and c3.road[ii3] == 0 and c3.bld[ii3] < 0:
+				sw = c3
+				wi = ii3
+				break
+		if sw != null:
+			break
+	check("found water", sw != null)
+	if sw != null:
+		sw.money = 9999
+		check("bridge on water placed", sw.build("bridge", wi % sw.COLS, wi / sw.COLS) == "" and sw.road[wi] > 0 and sw.ctrl[wi] == 3)
+		check("one erase clears bridge and road on water", sw.build("erase", wi % sw.COLS, wi / sw.COLS) == "" and sw.road[wi] == 0 and sw.ctrl[wi] == 0)
 	print("fails: ", fails)
 	quit(1 if fails > 0 else 0)

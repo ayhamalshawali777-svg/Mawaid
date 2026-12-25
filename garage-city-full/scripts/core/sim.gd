@@ -795,10 +795,9 @@ func _erase(x: int, y: int) -> String:
 		return ""
 	if road[i] == 0:
 		return "skip"
-	if fixed[i] == 1:
-		# a built-in road stays, but whatever the player added on top of it (bridge, signal, roundabout) can be removed
-		if ctrl[i] == base_ctrl[i]:
-			return "err.fixed"
+	# First press: take off whatever was built ON the road (signal, roundabout, bridge over a road), the road stays.
+	# Second press: the road itself (built-in roads are never removable). A bridge over water IS the road there.
+	if ctrl[i] != base_ctrl[i] and not (ctrl[i] == 3 and terrain[i] == 1):
 		var back := 0
 		if ctrl[i] == 1:
 			back = int(D.TOOL_INFO["signal"]["cost"] / 2)
@@ -815,6 +814,8 @@ func _erase(x: int, y: int) -> String:
 		net_ver += 1
 		sfx.emit("place")
 		return ""
+	if fixed[i] == 1:
+		return "err.fixed"
 	var refund: int = 1 if road[i] == 1 else 2
 	if ctrl[i] == 1:
 		refund += int(D.TOOL_INFO["signal"]["cost"] / 2)
