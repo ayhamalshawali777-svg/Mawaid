@@ -923,6 +923,16 @@ func can_place_garage(x: int, y: int) -> bool:
 	return true
 
 
+## A garage that was already paid for (the builders finish it). Returns false if the spot is no longer free.
+func place_garage_prepaid(type: int, x: int, y: int) -> bool:
+	if not can_place_garage(x, y):
+		return false
+	_add_garage(type, x, y)
+	sfx.emit("place")
+	popup.emit(Vector2((x + 1) * CELL, (y + 1) * CELL), "pop.newgarage", Color(1, 1, 1))
+	return true
+
+
 func _place_garage(type: int, x: int, y: int) -> String:
 	if not can_place_garage(x, y):
 		return "err.space"

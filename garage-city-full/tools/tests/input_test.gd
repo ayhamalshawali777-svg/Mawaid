@@ -60,6 +60,10 @@ func _process(_d: float) -> bool:
 		_mouse(false, _cp(17, 11))
 		print("garage waits for the tick: ", game.sim.garage_at_cell(17, 10) == null and game.pending_tool == "g1")
 		game.confirm_plan()
+		var gsteps := 0
+		while not game.build.sites.is_empty() and gsteps < 1000:
+			game.build.update(0.05)
+			gsteps += 1
 		var g = game.sim.garage_at_cell(17, 10)
 		print("garage placed: ", g != null, " money ", game.sim.money)
 		# right-click erase

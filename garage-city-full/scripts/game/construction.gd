@@ -33,6 +33,8 @@ var reserved: Dictionary = {}  # cell key -> true while a crew is working on it
 var cleared: Dictionary = {}   # cells the bulldozer already cleared (trees disappear)
 var clear_ver := 0
 var parts: Array = []
+var sites: Array = []          # garages under construction: {type, x, y, t, dur, fx}
+var site_cells: Dictionary = {} # cell key -> true while builders occupy it
 var rng := RandomNumberGenerator.new()
 var t := 0.0
 
@@ -95,7 +97,7 @@ func plan_add(x: int, y: int, k: int) -> String:
 	if not sim.inb(x, y):
 		return "skip"
 	var key := key_of(x, y)
-	if reserved.has(key):
+	if reserved.has(key) or site_cells.has(key):
 		return "skip"
 	var r: Array = sim.plan_cell(x, y, k)
 	var fee := 0
@@ -130,7 +132,7 @@ func plan_add_bridge(x: int, y: int) -> String:
 	if not sim.inb(x, y):
 		return "skip"
 	var key := key_of(x, y)
-	if reserved.has(key):
+	if reserved.has(key) or site_cells.has(key):
 		return "skip"
 	var pr: String = sim.bridge_problem(x, y)
 	if pr != "":
@@ -153,6 +155,64 @@ func plan_add_bridge(x: int, y: int) -> String:
 	plan_idx[key] = plan.size() - 1
 	plan_ver += 1
 	return ""
+
+
+## ------------------------------------------------------------------ garages are built on a site, slower than roads / bridges
+## Is the 2x2 spot free of crews, planned roads and other building sites (the map itself is checked by the sim)?
+func site_free(x: int, y: int) -> bool:
+	for yy in range(y, y + 2):
+		for xx in range(x, x + 2):
+			var k := key_of(xx, yy)
+			if site_cells.has(k) or reserved.has(k) or plan_idx.has(k):
+				return false
+	return true
+
+
+func site_time(type: int) -> float:
+	return clampf(10.0 + float(int(D.TYPES[type]["cost"]) - 100) * 0.1, 10.0, 16.0)
+
+
+## Pays for a garage and starts its building site. Returns "" or an error key.
+func start_site(type: int, x: int, y: int) -> String:
+	if not sim.can_place_garage(x, y) or not site_free(x, y):
+		return "err.space"
+	var cost: int = D.TYPES[type]["cost"]
+	if sim.money < cost:
+		return "err.money"
+	sim.money -= cost
+	sites.append({"type": type, "x": x, "y": y, "t": 0.0, "dur": site_time(type), "fx": 0.0, "cost": cost})
+	for yy in range(y, y + 2):
+		for xx in range(x, x + 2):
+			site_cells[key_of(xx, yy)] = true
+	sim.sfx.emit("place")
+	return ""
+
+
+func _step_sites(delta: float) -> void:
+	var i := 0
+	while i < sites.size():
+		var st: Dictionary = sites[i]
+		st["t"] = float(st["t"]) + delta
+		st["fx"] = float(st["fx"]) - delta
+		var p: float = float(st["t"]) / float(st["dur"])
+		var cx: float = (float(st["x"]) + 1.0) * CELL
+		var cy: float = (float(st["y"]) + 1.0) * CELL
+		if float(st["fx"]) <= 0.0 and p < 1.0:        # dust and sparks while the builders work
+			st["fx"] = rng.randf_range(0.18, 0.4)
+			var spark: bool = rng.randf() < 0.35
+			parts.append({"pos": Vector2(cx + rng.randf_range(-30, 30), cy + rng.randf_range(-12, 30)), "vel": Vector2(rng.randf_range(-8, 8), rng.randf_range(-18, -6)),
+				"age": 0.0, "life": rng.randf_range(0.5, 1.0), "r": rng.randf_range(2.0, 4.0),
+				"col": Color(1.0, 0.8, 0.3, 0.8) if spark else Color(0.75, 0.68, 0.58, 0.5)})
+		if p >= 1.0:
+			for yy in range(int(st["y"]), int(st["y"]) + 2):
+				for xx in range(int(st["x"]), int(st["x"]) + 2):
+					site_cells.erase(key_of(xx, yy))
+			if not sim.place_garage_prepaid(int(st["type"]), int(st["x"]), int(st["y"])):
+				sim.money += int(st["cost"])           # the spot became unusable: refund
+			sites.remove_at(i)
+			clear_ver += 1
+		else:
+			i += 1
 
 
 func plan_remove(x: int, y: int) -> void:
@@ -198,7 +258,7 @@ func confirm() -> String:
 
 
 func busy() -> bool:
-	return not jobs.is_empty()
+	return not jobs.is_empty() or not sites.is_empty()
 
 
 # ------------------------------------------------------------------ crews
@@ -222,7 +282,7 @@ func _edge_point(p: Vector2) -> Vector2:
 ## They prefer existing roads, avoid trees, and never cross buildings.
 func _cell_cost(x: int, y: int, ok: Dictionary) -> float:
 	var i: int = y * COLS + x
-	if sim.bld[i] >= 0 or sim.terrain[i] == 3:
+	if sim.bld[i] >= 0 or sim.terrain[i] == 3 or site_cells.has(i):
 		return -1.0
 	if ok.has(i):
 		return 1.0
@@ -369,6 +429,7 @@ func _make_job(entries: Array) -> Dictionary:
 
 func update(delta: float) -> void:
 	t += delta
+	_step_sites(delta)
 	var i := 0
 	while i < jobs.size():
 		if _step_job(jobs[i], delta):
@@ -797,6 +858,69 @@ func _fresh(ci: CanvasItem, o: Vector2, x: int, y: int, k: int, at: float) -> vo
 		var ph: float = fposmod(at * 0.45 + Art.hash2(x, y, 650 + q) * 3.0, 1.0)
 		var p := o + Vector2(10.0 + float(q) * 16.0 + sin(ph * 6.0) * 2.0, CELL - 6.0 - ph * 22.0)
 		ci.draw_circle(p, 2.0 + ph * 3.5, Color(1, 1, 1, 0.16 * (1.0 - ph)))
+
+
+## Garages under construction: fenced site, concrete slab, the building rising behind scaffolding, a tower crane, a material truck.
+func draw_sites(ci: CanvasItem, at: float, font: Font) -> void:
+	for st in sites:
+		var x0: float = float(st["x"]) * CELL
+		var y0: float = float(st["y"]) * CELL
+		var w: float = CELL * 2.0
+		var p: float = clampf(float(st["t"]) / float(st["dur"]), 0.0, 1.0)
+		var type: int = int(st["type"])
+		var r := Rect2(x0 + 1, y0 + 1, w - 4, w - 4)
+		# ground: dug earth, then the concrete slab with rebar
+		ci.draw_rect(r, Color(0.47, 0.36, 0.24))
+		var slab_p: float = clampf(p / 0.22, 0.0, 1.0)
+		if slab_p > 0.0:
+			ci.draw_rect(Rect2(r.position + Vector2(4, 4), (r.size - Vector2(8, 8)) * Vector2(slab_p, 1.0)), Color(0.66, 0.67, 0.7))
+			if slab_p < 1.0:
+				for k in 6:
+					ci.draw_line(r.position + Vector2(6 + k * 11, 6), r.position + Vector2(6 + k * 11, r.size.y - 6), Color(0.3, 0.3, 0.34), 1.0)
+		# the garage rises (anchored at its base)
+		if p > 0.2:
+			var g: float = clampf((p - 0.2) / 0.8, 0.0, 1.0)
+			var hgt: float = lerpf(0.16, 1.0, g)
+			ci.draw_set_transform(Vector2(x0, y0 + w), 0.0, Vector2(1.0, hgt))
+			Art.garage(ci, 0.0, -w, w, D.TYPES[type]["color"], type, font)
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			ci.draw_rect(Rect2(x0 + 1, y0 + w - 4 - (w - 8) * hgt, w - 4, (w - 8) * hgt + 2), Color(1.0, 0.9, 0.6, 0.12 * (1.0 - g)))
+			if g < 0.92:      # scaffolding in front of the walls
+				var top: float = y0 + w - 4 - (w - 8) * hgt
+				for k in 5:
+					var sx: float = x0 + 4.0 + float(k) * (w - 12.0) / 4.0
+					ci.draw_line(Vector2(sx, y0 + w - 4), Vector2(sx, top), Color(0.55, 0.45, 0.3, 0.9), 2.0)
+				for k in 3:
+					var sy: float = y0 + w - 8.0 - float(k) * (w - 12.0) / 2.0 * hgt
+					ci.draw_line(Vector2(x0 + 4, sy), Vector2(x0 + w - 8, sy), Color(0.62, 0.5, 0.32, 0.9), 2.4)
+		# safety fence with posts and hazard stripes
+		var fc := Color(1.0, 0.55, 0.1, 0.95)
+		ci.draw_dashed_line(Vector2(x0 - 2, y0 - 2), Vector2(x0 + w + 1, y0 - 2), fc, 2.0, 7.0)
+		ci.draw_dashed_line(Vector2(x0 - 2, y0 + w + 1), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
+		ci.draw_dashed_line(Vector2(x0 - 2, y0 - 2), Vector2(x0 - 2, y0 + w + 1), fc, 2.0, 7.0)
+		ci.draw_dashed_line(Vector2(x0 + w + 1, y0 - 2), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
+		for cp in [Vector2(x0 - 4, y0 - 4), Vector2(x0 + w + 3, y0 - 4), Vector2(x0 - 4, y0 + w + 3), Vector2(x0 + w + 3, y0 + w + 3)]:
+			CArt.cone(ci, cp)
+		# tower crane beside the site: mast base, swinging jib, hanging load
+		var base := Vector2(x0 + w + 12.0, y0 + 10.0)
+		ci.draw_rect(Rect2(base - Vector2(5, 5), Vector2(10, 10)), Color(0.98, 0.78, 0.1))
+		ci.draw_rect(Rect2(base - Vector2(5, 5), Vector2(10, 10)), Color(0.35, 0.25, 0.05), false, 1.5)
+		var jib: float = PI * 0.5 + sin(at * 0.7 + x0) * 0.9
+		var tip: Vector2 = base + Vector2.from_angle(jib) * 56.0
+		ci.draw_line(base - Vector2.from_angle(jib) * 14.0, tip, Color(0.3, 0.24, 0.06), 4.0)
+		ci.draw_line(base - Vector2.from_angle(jib) * 14.0, tip, Color(0.98, 0.78, 0.1), 2.4)
+		ci.draw_circle(base - Vector2.from_angle(jib) * 14.0, 3.5, Color(0.4, 0.4, 0.44))     # counterweight
+		ci.draw_circle(base, 3.0, Color(0.2, 0.2, 0.24))
+		ci.draw_line(tip, tip + Vector2(0, 6), Color(0.1, 0.1, 0.12), 1.0)
+		ci.draw_rect(Rect2(tip + Vector2(-3, 5), Vector2(6, 3)), Color(0.5, 0.52, 0.58))
+		# material truck parked beside the fence until the walls are up
+		if p < 0.85:
+			CArt.flatbed(ci, Vector2(x0 + CELL, y0 + w + 20.0), 0.0, at, 0 if p < 0.5 else 1)
+		# progress bar above the site
+		var bar := Rect2(x0 + 2, y0 - 12.0, w - 4, 6.0)
+		ci.draw_rect(bar, Color(0, 0, 0, 0.55))
+		ci.draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * p, bar.size.y - 2.0)), Color(0.4, 0.9, 0.5))
+		ci.draw_rect(bar, Color(1, 1, 1, 0.8), false, 1.0)
 
 
 func draw_vehicles(ci: CanvasItem, at: float) -> void:

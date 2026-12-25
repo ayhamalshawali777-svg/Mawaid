@@ -180,6 +180,10 @@ func _process(_d: float) -> bool:
 		var m_before: int = game.sim.money
 		print("garage only planned by the tap: ", game.sim.buildings.size() == nb and game.pending_tool == "g0" and game.sim.money == m_before, " (expect true)")
 		game.confirm_plan()
+		var gsteps := 0
+		while not game.build.sites.is_empty() and gsteps < 1000:
+			game.build.update(0.05)
+			gsteps += 1
 		print("garage placed: ", game.sim.buildings.size() > nb, " tool released: ", game.tool == "" and game.pending_tool == "", " (expect true true)")
 		quit()
 	return false

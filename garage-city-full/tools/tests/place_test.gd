@@ -4,6 +4,7 @@ extends SceneTree
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Levels = preload("res://scripts/core/levels.gd")
+const Data = preload("res://scripts/core/data.gd")
 var game
 var frame := 0
 var fails := 0
@@ -63,7 +64,21 @@ func _process(_d: float) -> bool:
 		game._press_now(_cp(spot), "")
 		game._release()
 		game.confirm_plan()
-		check("tick builds the garage and charges", s.buildings.size() == nb + 1 and s.money < m0 and game.pending_tool == "" and game.tool == "")
+		var gcost: int = int(Data.TYPES[0]["cost"])
+		check("tick starts a building site and charges, garage not there yet", s.buildings.size() == nb and s.money == m0 - gcost and game.build.sites.size() == 1 and game.pending_tool == "" and game.tool == "")
+		var sdur: float = float(game.build.sites[0]["dur"])
+		check("site takes 10-16 s (here %.1f)" % sdur, sdur >= 10.0 and sdur <= 16.0)
+		# nobody can plan a road / another garage onto the site
+		check("site cells are protected", game.build.plan_add(spot.x, spot.y, 1) == "skip" and not game.build.site_free(spot.x, spot.y))
+		var gsteps := 0
+		var seen_half := false
+		while not game.build.sites.is_empty() and gsteps < 1000:
+			game.build.update(0.05)
+			gsteps += 1
+			if gsteps == 100:
+				seen_half = s.buildings.size() == nb
+		check("garage appears when the site finishes (%.1f s)" % (float(gsteps) * 0.05), s.buildings.size() == nb + 1 and seen_half and gsteps * 0.05 >= 10.0)
+		check("site released afterwards", game.build.site_cells.is_empty() and game.build.site_free(spot.x, spot.y) == true)
 		# an invalid spot (on the new garage) greys the tick out and builds nothing
 		game._select_tool("g1")
 		game._press_now(_cp(spot), "")

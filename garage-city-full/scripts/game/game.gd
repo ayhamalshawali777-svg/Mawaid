@@ -1177,7 +1177,7 @@ func _pending_problem() -> String:
 			if gt.turbo >= D.MAX_TURBO:
 				return "err.max_turbo"
 		_:
-			if pending_tool.begins_with("g") and not sim.can_place_garage(c.x, c.y):
+			if pending_tool.begins_with("g") and (not sim.can_place_garage(c.x, c.y) or not build.site_free(c.x, c.y)):
 				return "err.space"
 	return ""
 
@@ -1187,6 +1187,16 @@ func pending_valid() -> bool:
 
 
 func _confirm_pending() -> void:
+	if pending_tool.begins_with("g"):
+		# a garage is built by builders on a site, slower than a road or a bridge
+		var gr := build.start_site(int(pending_tool.substr(1)), pending_cell.x, pending_cell.y)
+		if gr == "":
+			release_tool()
+			Snd.sfx("place")
+			_toast(Tr.t("plan.site"), 2.6)
+		else:
+			_report(gr)
+		return
 	if pending_tool == "bridge":
 		# a bridge is built by a crew (crane + material trucks), exactly like a road plan
 		var bp := _pending_problem()
