@@ -102,6 +102,9 @@ static func _sanitize(raw: Dictionary) -> Dictionary:
 				var r: Array = SETTING_RANGES.get(k, [0, 1])
 				var n := clampf(float(v), float(r[0]), float(r[1]))
 				out["settings"][k] = int(n) if typeof(def) == TYPE_INT else n
+	var paid = raw.get("daily_paid", "")
+	if typeof(paid) == TYPE_STRING and String(paid).length() <= 16:
+		out["daily_paid"] = paid
 	var d = raw.get("daily", null)
 	if typeof(d) == TYPE_DICTIONARY and typeof(d.get("key", null)) == TYPE_STRING and _is_num(d.get("best", 0)):
 		var key := String(d["key"])
@@ -194,8 +197,22 @@ static func finished_stages() -> int:
 	return n
 
 
-## The daily challenge is open from the start; it costs DAILY_FEE coins per play.
-const DAILY_FEE := 10
+## The daily challenge is open from the start and pays DAILY_PRIZE coins, once per calendar day.
+const DAILY_PRIZE := 10
+
+
+static func daily_paid(key: String) -> bool:
+	load_data()
+	return str(data.get("daily_paid", "")) == key
+
+
+## Pays today's daily prize if it was not paid yet; returns the coins added (0 = already claimed).
+static func claim_daily(key: String) -> int:
+	if daily_paid(key):
+		return 0
+	data["daily_paid"] = key
+	add_coins(DAILY_PRIZE)
+	return DAILY_PRIZE
 
 
 static func daily_unlocked() -> bool:

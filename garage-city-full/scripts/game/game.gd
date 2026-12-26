@@ -121,7 +121,6 @@ func _ready() -> void:
 		stage = stage_override
 	elif stage_id < 0:
 		stage = Lv.get_level(stage_id, -1, Save.daily_level())      # the daily challenge matches the stage the player has reached
-		Save.spend_coins(Save.DAILY_FEE)                              # entry fee (the menu / retry button checked the balance)
 	else:
 		stage = D.stage_by_id(stage_id)
 	if stage_override.is_empty():
@@ -555,9 +554,6 @@ func _on_language_changed() -> void:
 
 
 func _restart() -> void:
-	if stage_id < 0 and Save.coins() < Save.DAILY_FEE:
-		_toast(Tr.t("daily.need", [Save.DAILY_FEE, Save.coins()]), 2.4)
-		return
 	go_stage.emit(stage_id)
 
 
@@ -662,10 +658,15 @@ func _next() -> void:
 
 ## Pays the coins for the stage that just ended (win or lose) and returns a small card that shows them.
 func _pay_coins() -> Control:
-	var levels: Dictionary = Save.skill_levels()
-	var cr: Dictionary = Sk.coins_for(sim, stage, levels)
-	var total: int = int(cr["total"])
-	Save.add_coins(total)
+	var daily: bool = int(stage["id"]) < 0
+	var cr: Dictionary = {}
+	var total := 0
+	if daily:
+		total = Save.claim_daily(Lv.daily_key())          # fixed prize, first finished run of the day only
+	else:
+		cr = Sk.coins_for(sim, stage, Save.skill_levels())
+		total = int(cr["total"])
+		Save.add_coins(total)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	var row := HBoxContainer.new()
@@ -678,7 +679,12 @@ func _pay_coins() -> Control:
 	row.add_child(Ui.label("+%d" % total, 30, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
 	row.add_child(Ui.label(Tr.t("coins.have", [Save.coins()]), 16, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER))
 	box.add_child(row)
-	var det := Ui.label(Tr.t("coins.detail", [int(cr["time"]), int(cr["stars"]), int(cr["served"]), int(cr["quality"])]), 14, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	var det_text := ""
+	if daily:
+		det_text = Tr.t("daily.got" if total > 0 else "daily.already")
+	else:
+		det_text = Tr.t("coins.detail", [int(cr["time"]), int(cr["stars"]), int(cr["served"]), int(cr["quality"])])
+	var det := Ui.label(det_text, 14, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	det.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(det)
 	return box
@@ -701,7 +707,7 @@ func _show_result() -> void:
 		lines = "%s\n%s" % [Tr.t("daily.result", [sim.served, Save.best_daily(Lv.daily_key() + ":" + str(int(stage["level"])))]), stats]
 		if sim.vip_served > 0 or sim.combo_served > 0:
 			lines += "\n" + Tr.t("stat.vip", [sim.vip_served]) + "   " + Tr.t("stat.combo", [sim.combo_served])
-		buttons = [[Tr.t("modal.retry") + " (%d)" % Save.DAILY_FEE, _restart], [Tr.t("modal.menu"), _to_menu]]
+		buttons = [[Tr.t("modal.retry"), _restart], [Tr.t("modal.menu"), _to_menu]]
 	elif stage["id"] == 0:
 		title = Tr.t("modal.gameover")
 		Save.set_best_endless(sim.served)

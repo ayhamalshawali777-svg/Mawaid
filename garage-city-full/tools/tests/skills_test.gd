@@ -126,7 +126,7 @@ func _init() -> void:
 		if not (m1 in ["rush", "poor"]):
 			mods_ok = false
 	check("level 1 never gets storm / VIP / combo days", mods_ok)
-	check("daily fee is 10 coins", Save.DAILY_FEE == 10)
+	check("daily prize is 10 coins", Save.DAILY_PRIZE == 10)
 	# ---- effects inside a stage
 	var plain = Sim.new()
 	plain.setup(D.stage_by_id(10).duplicate(true), 1)
@@ -354,17 +354,18 @@ func _on_menu() -> void:
 		if bd != null:
 			var got := [0]
 			menu.play_stage.connect(func(i): got[0] = i)
-			Save.data["coins"] = 9
+			Save.data["coins"] = 0
+			Save.data.erase("daily_paid")
 			bd.pressed.emit()
-			check("daily with 9 coins: refused with a message", got[0] == 0 and menu._quit_dlg != null)
-			menu._close_quit()
-			Save.data["coins"] = 10
-			bd.pressed.emit()
-			check("daily with 10 coins starts the daily challenge", got[0] == -1)
+			check("daily with no coins starts anyway", got[0] == -1)
 			var gd = Game.new()
 			gd.stage_id = -1
 			host.add_child(gd)
-			check("entering the daily charges 10 coins and uses the player's level", Save.coins() == 0 and gd.stage["level"] == Save.daily_level())
+			check("entering the daily costs nothing and uses the player's level", Save.coins() == 0 and gd.stage["level"] == Save.daily_level())
+			gd._pay_coins().free()
+			check("finishing the daily gives 10 coins", Save.coins() == 10)
+			gd._pay_coins().free()
+			check("the prize is paid once a day", Save.coins() == 10)
 			gd.queue_free()
 	if frame == 216:
 		var be: Button = _find_button(menu, Tr.t("menu.endless2"))

@@ -324,10 +324,7 @@ func _show_home() -> void:
 	var bd := Ui.button(Tr.t("menu.daily"), Vector2(190, 52), Color(1.0, 0.6, 0.25))
 	bd.pressed.connect(func():
 		_snd()
-		if Save.coins() >= Save.DAILY_FEE:
-			play_stage.emit(-1)
-		else:
-			_show_notice(Tr.t("menu.daily"), Tr.t("daily.need", [Save.DAILY_FEE, Save.coins()])))
+		play_stage.emit(-1))
 	mode_row.add_child(bd)
 	var be := Ui.button(Tr.t("menu.endless2"), Vector2(190, 52), Color(0.4, 0.7, 1.0))
 	be.pressed.connect(func():
@@ -343,7 +340,7 @@ func _show_home() -> void:
 		lk.position = Vector2(190 - 6 - 26 if Tr.is_ar() else 6, 13)
 		be.add_child(lk)
 	mode_row.add_child(be)
-	var lh := Ui.label(Tr.t("daily.fee", [Save.DAILY_FEE, Save.daily_level()]), 15, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	var lh := Ui.label(Tr.t("daily.claimed" if Save.daily_paid(Lv.daily_key()) else "daily.prize", [Save.DAILY_PRIZE, Save.daily_level()]), 15, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	lh.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	lh.add_theme_constant_override("outline_size", 5)
 	v.add_child(lh)
@@ -387,14 +384,7 @@ func _corner_skills() -> void:
 	var ar := Tr.is_ar()
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
-	box.layout_direction = Control.LAYOUT_DIRECTION_RTL if ar else Control.LAYOUT_DIRECTION_LTR
-	if ar:
-		box.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		box.position = Vector2(18, 14)
-	else:
-		box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-		box.position = Vector2(1280 - 18, 14)
+	box.layout_direction = Control.LAYOUT_DIRECTION_LTR          # same top-right spot in both languages
 	var chip := PanelContainer.new()
 	chip.add_theme_stylebox_override("panel", Ui.box(Color(0.08, 0.1, 0.15, 0.95), 24, Color(1.0, 0.8, 0.28, 0.7), 2))
 	var h := HBoxContainer.new()
@@ -411,7 +401,19 @@ func _corner_skills() -> void:
 	var sb := _menu_button("star", Tr.t("menu.skills"), Vector2(210, 56), Color(1.0, 0.8, 0.28), 21)
 	sb.pressed.connect(func(): _snd(); _show_skills())
 	box.add_child(sb)
-	content.add_child(box)
+	# pinned to the top right with a margin, growing leftwards; the holder stays left-to-right so Arabic does not mirror the anchors
+	var holder := Control.new()
+	holder.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.anchor_left = 1.0
+	box.anchor_right = 1.0
+	box.offset_left = -36.0
+	box.offset_right = -36.0
+	box.offset_top = 14.0
+	box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	holder.add_child(box)
+	content.add_child(holder)
 
 
 func _show_skills() -> void:
