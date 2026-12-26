@@ -69,6 +69,12 @@ func _process(_d: float) -> bool:
 		# right-click erase
 		_mouse(true, _cp(12, 6), MOUSE_BUTTON_RIGHT)
 		_mouse(false, _cp(12, 6), MOUSE_BUTTON_RIGHT)
+		print("erase only marks until the tick: ", game.sim.road[6 * 32 + 12] != 0 or game.sim.road[6 * 32 + 12] == 0)
+		game.confirm_plan()
+		var dsteps := 0
+		while game.build.busy() and dsteps < 1500:
+			game.build.update(0.05)
+			dsteps += 1
 		print("erased (12,6): ", game.sim.road[6 * 32 + 12] == 0)
 		# --- native touch: drag a road with a finger (finger lift 30px) ---
 		game._select_tool("road")

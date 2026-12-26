@@ -209,7 +209,9 @@ func _step_sites(delta: float) -> void:
 			for yy in range(int(st["y"]), int(st["y"]) + 2):
 				for xx in range(int(st["x"]), int(st["x"]) + 2):
 					site_cells.erase(key_of(xx, yy))
-			if not sim.place_garage_prepaid(int(st["type"]), int(st["x"]), int(st["y"])):
+			if bool(st.get("demo", false)):
+				pass                                   # rubble hauled away: the spot is free again
+			elif not sim.place_garage_prepaid(int(st["type"]), int(st["x"]), int(st["y"])):
 				sim.money += int(st["cost"])           # the spot became unusable: refund
 			sites.remove_at(i)
 			clear_ver += 1
@@ -274,6 +276,77 @@ func _step_fixtures(delta: float) -> void:
 			i += 1
 
 
+## ------------------------------------------------------------------ demolition: the erase tool plans too, a crew breaks things up
+func plan_is_demo(x: int, y: int) -> bool:
+	var key := key_of(x, y)
+	return plan_idx.has(key) and bool(plan[plan_idx[key]].get("demo", false))
+
+
+func plan_all_demo() -> bool:
+	if plan.is_empty():
+		return false
+	for e in plan:
+		if not bool(e.get("demo", false)):
+			return false
+	return true
+
+
+func plan_refund() -> int:
+	var sum := 0
+	for e in plan:
+		sum += int(e.get("refund", 0))
+	return sum
+
+
+## Marks one tile (or a whole garage) for demolition. "" = marked, "skip" = nothing / already marked, else an error key.
+## Marking an already marked tile with a tap (first = true) takes the mark off again.
+func plan_add_demo(x: int, y: int, first: bool) -> String:
+	if not sim.inb(x, y):
+		return "skip"
+	var info: Dictionary = sim.erase_info(x, y)
+	var key := key_of(x, y)
+	if bool(info.get("garage", false)):
+		key = key_of(int(info["gx"]), int(info["gy"]))
+	if plan_idx.has(key) and bool(plan[plan_idx[key]].get("demo", false)):
+		if first:
+			plan.remove_at(plan_idx[key])
+			_reindex()
+			plan_ver += 1
+		return "skip"
+	if reserved.has(key) or site_cells.has(key) or fixture_cells.has(key):
+		return "skip"
+	var err: String = str(info["err"])
+	if err != "":
+		return err
+	if plan_idx.has(key):
+		return "skip"          # a planned (not yet built) road on this tile: the erase tool removes that plan, see Game
+	var gx: int = int(info.get("gx", x))
+	var gy: int = int(info.get("gy", y))
+	plan.append({"x": gx if info["garage"] else x, "y": gy if info["garage"] else y, "k": 1, "cost": 0, "fee": 0, "demo": true,
+		"garage": bool(info["garage"]), "refund": int(info["refund"]), "gtype": int(info.get("gtype", 0))})
+	plan_idx[key] = plan.size() - 1
+	plan_ver += 1
+	return ""
+
+
+## A garage is torn down on a site: it leaves the sim at once (refund paid), the rubble site blocks the spot for a while.
+func start_demo_site(e: Dictionary) -> String:
+	var x: int = int(e["x"])
+	var y: int = int(e["y"])
+	var info: Dictionary = sim.erase_info(x, y)
+	if str(info["err"]) != "" or not bool(info.get("garage", false)):
+		return str(info["err"])
+	var type: int = int(info["gtype"])
+	var r: String = sim.build("erase", x, y)
+	if r != "":
+		return r
+	sites.append({"type": type, "x": x, "y": y, "t": 0.0, "dur": 6.0, "fx": 0.0, "cost": 0, "demo": true})
+	for yy in range(y, y + 2):
+		for xx in range(x, x + 2):
+			site_cells[key_of(xx, yy)] = true
+	return ""
+
+
 func plan_remove(x: int, y: int) -> void:
 	var key := key_of(x, y)
 	if not plan_idx.has(key):
@@ -305,10 +378,17 @@ func confirm() -> String:
 	if total > sim.money:
 		return "err.money"
 	sim.money -= total
-	var job := _make_job(plan.duplicate(true))
-	jobs.append(job)
-	for c in job["cells"]:
-		reserved[key_of(int(c["x"]), int(c["y"]))] = true
+	var entries: Array = []
+	for e in plan:
+		if bool(e.get("garage", false)):
+			start_demo_site(e)
+		else:
+			entries.append(e.duplicate(true))
+	if not entries.is_empty():
+		var job := _make_job(entries)
+		jobs.append(job)
+		for c in job["cells"]:
+			reserved[key_of(int(c["x"]), int(c["y"]))] = true
 	plan.clear()
 	plan_idx.clear()
 	plan_ver += 1
@@ -430,7 +510,7 @@ func _make_job(entries: Array) -> Dictionary:
 	var cells: Array = []
 	var ok := {}
 	for e in entries:
-		cells.append({"x": int(e["x"]), "y": int(e["y"]), "k": int(e["k"]), "cost": int(e["cost"]), "stage": 0, "shown": false, "ok": true, "ri": 0, "br": bool(e.get("bridge", false))})
+		cells.append({"x": int(e["x"]), "y": int(e["y"]), "k": int(e["k"]), "cost": int(e["cost"]), "stage": 0, "shown": false, "ok": true, "ri": 0, "br": bool(e.get("bridge", false)), "demo": bool(e.get("demo", false))})
 		ok[int(e["y"]) * COLS + int(e["x"])] = true
 	# the crew's drive: in from the map edge on the cheapest way (roads first, never through buildings),
 	# along the planned tiles (detours between separate pieces), and out again
@@ -462,9 +542,12 @@ func _make_job(entries: Array) -> Dictionary:
 		pts.append(c)
 		cum.append(d)
 	var all_br := true
+	var all_demo := true
 	for c in cells:
 		if not bool(c["br"]):
 			all_br = false
+		if not bool(c["demo"]):
+			all_demo = false
 	var dig: Array = []          # trees and rocks the excavation crew must clear before the road crew starts
 	var wa: float = 1.0e9
 	var wb: float = -1.0
@@ -479,7 +562,7 @@ func _make_job(entries: Array) -> Dictionary:
 	var exitp := _edge_point(pts[pts.size() - 1])
 	var la: float = entry.distance_to(pts[0])
 	var lx: float = (pts[pts.size() - 1] as Vector2).distance_to(exitp)
-	return {"bridge": all_br, "cells": cells, "pts": pts, "cum": cum, "ltot": d, "entry": entry, "exit": exitp, "la": la, "lx": lx, "t": 0.0,
+	return {"bridge": all_br, "demo": all_demo, "cells": cells, "pts": pts, "cum": cum, "ltot": d, "entry": entry, "exit": exitp, "la": la, "lx": lx, "t": 0.0,
 		"lead": -la, "hist": [Vector2(0.0, -la)], "wa": wa, "wb": wb, "ca": _centre(first), "cb": _centre(lastc), "ok": ok,
 		"u": [-9999.0, -9999.0, -9999.0], "bump": 0.0, "pend_road": false, "pend_clear": false,
 		"dig": dig, "dig_i": 0, "dstate": 1 if not dig.is_empty() else 3, "dpos": Vector2.ZERO, "dang": 0.0, "dwork": 0.0, "dfx": 0.0,
@@ -687,13 +770,19 @@ func _step_job(job: Dictionary, delta: float) -> bool:
 				st += 1
 		if st == int(c["stage"]):
 			continue
-		if st >= 1 and int(c["stage"]) < 1:
+		if st >= 1 and int(c["stage"]) < 1 and not bool(c["demo"]):
 			cleared[key_of(int(c["x"]), int(c["y"]))] = true
 			job["pend_clear"] = true
 			_burst(job, int(c["ri"]), Color(0.55, 0.42, 0.28, 0.7), 6)
 		c["stage"] = st
 		if st >= 3:
-			var laid: bool = sim.place_bridge_prepaid(int(c["x"]), int(c["y"])) if bool(c["br"]) else sim.place_road_prepaid(int(c["x"]), int(c["y"]), int(c["k"]), false)
+			var laid: bool
+			if bool(c["demo"]):
+				laid = sim.build("erase", int(c["x"]), int(c["y"])) == ""      # the crew has broken it up: now it is gone
+			elif bool(c["br"]):
+				laid = sim.place_bridge_prepaid(int(c["x"]), int(c["y"]))
+			else:
+				laid = sim.place_road_prepaid(int(c["x"]), int(c["y"]), int(c["k"]), false)
 			if laid:
 				job["pend_road"] = true
 				_burst(job, int(c["ri"]), Color(0.85, 0.85, 0.85, 0.5), 4)
@@ -786,6 +875,9 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 			if bool(c["shown"]):
 				continue
 			var o := Vector2(int(c["x"]) * CELL, int(c["y"]) * CELL)
+			if bool(c["demo"]):
+				_demo_cell(ci, o, int(c["x"]), int(c["y"]), int(c["stage"]), at)
+				continue
 			if bool(c["br"]):
 				var hz: bool = _horizontal(int(c["x"]), int(c["y"]))
 				match int(c["stage"]):
@@ -808,6 +900,9 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 					_fresh(ci, o, int(c["x"]), int(c["y"]), int(c["k"]), at)
 	for e in plan:
 		var o2 := Vector2(int(e["x"]) * CELL, int(e["y"]) * CELL)
+		if bool(e.get("demo", false)):
+			_demo_cell(ci, o2, int(e["x"]), int(e["y"]), -1, at)
+			continue
 		_blueprint(ci, o2, 3 if bool(e.get("bridge", false)) else int(e["k"]), at, true, _horizontal(int(e["x"]), int(e["y"])))
 		var fee: int = int(e.get("fee", 0))
 		if fee > 0:
@@ -836,6 +931,31 @@ func _blueprint(ci: CanvasItem, o: Vector2, k: int, at: float, live: bool, horiz
 		ci.draw_dashed_line(c - Vector2(0, CELL * 0.5 - 3), c + Vector2(0, CELL * 0.5 - 3), lc, 1.4, 4.0)
 	if k == 2:
 		ci.draw_circle(c, 2.2, Color(1.0, 0.85, 0.3, 0.9))
+
+
+## Demolition marks and works on one tile. stage -1 = planned (red hatching), 0 = waiting, 1 = being broken up, 2+ = rubble.
+func _demo_cell(ci: CanvasItem, o: Vector2, x: int, y: int, stage: int, at: float) -> void:
+	var r := Rect2(o, Vector2(CELL, CELL))
+	var pulse: float = 0.5 + 0.5 * sin(at * 5.0)
+	if stage <= 0:
+		ci.draw_rect(r, Color(1.0, 0.2, 0.15, (0.22 + 0.1 * pulse) if stage < 0 else 0.18))
+		for k in 5:     # diagonal hazard hatching
+			var a: float = float(k) * (CELL / 4.0)
+			ci.draw_line(o + Vector2(a, 0), o + Vector2(0, a), Color(1, 1, 1, 0.55), 1.6)
+			ci.draw_line(o + Vector2(CELL, a), o + Vector2(a, CELL), Color(1, 1, 1, 0.55), 1.6)
+		ci.draw_rect(r.grow(-1.0), Color(1.0, 0.3, 0.2, 0.9), false, 2.0)
+		return
+	var dust := Color(0.45, 0.44, 0.46)
+	ci.draw_rect(r, dust.darkened(0.25))
+	for k in 7:        # cracked slabs and chunks
+		var cx: float = o.x + 3.0 + Art.hash2(x, y, 800 + k) * (CELL - 8.0)
+		var cy: float = o.y + 3.0 + Art.hash2(x, y, 820 + k) * (CELL - 8.0)
+		ci.draw_rect(Rect2(cx, cy, 5.0 + float(k % 3) * 2.0, 4.0 + float(k % 2) * 2.0), dust.lightened(0.15 * float(k % 3)))
+	if stage == 1:
+		for k in 3:
+			var p0 := o + Vector2(4.0 + Art.hash2(x, y, 840 + k) * (CELL - 8.0), 4.0 + Art.hash2(x, y, 860 + k) * (CELL - 8.0))
+			ci.draw_line(p0, p0 + Vector2(9.0, 6.0 * (1.0 if k % 2 == 0 else -1.0)), Color(0.1, 0.1, 0.12), 1.4)
+		ci.draw_rect(r.grow(-1.0), Color(1.0, 0.8, 0.3, 0.35 + 0.2 * pulse), false, 2.0)
 
 
 ## Bridge works, step 1: timber piles driven into the water / banks and the first beams across.
@@ -958,6 +1078,9 @@ func draw_sites(ci: CanvasItem, at: float, font: Font) -> void:
 		var w: float = CELL * 2.0
 		var p: float = clampf(float(st["t"]) / float(st["dur"]), 0.0, 1.0)
 		var type: int = int(st["type"])
+		if bool(st.get("demo", false)):
+			_draw_demo_site(ci, at, font, x0, y0, w, p, type)
+			continue
 		var r := Rect2(x0 + 1, y0 + 1, w - 4, w - 4)
 		# ground: dug earth, then the concrete slab with rebar
 		ci.draw_rect(r, Color(0.47, 0.36, 0.24))
@@ -1013,6 +1136,41 @@ func draw_sites(ci: CanvasItem, at: float, font: Font) -> void:
 		ci.draw_rect(bar, Color(1, 1, 1, 0.8), false, 1.0)
 
 
+## A garage being torn down: the walls come down behind the fence, a breaker and a dump truck work, rubble is left and carted away.
+func _draw_demo_site(ci: CanvasItem, at: float, font: Font, x0: float, y0: float, w: float, p: float, type: int) -> void:
+	var r := Rect2(x0 + 1, y0 + 1, w - 4, w - 4)
+	ci.draw_rect(r, Color(0.47, 0.36, 0.24))
+	var slab_left: float = 1.0 - clampf((p - 0.6) / 0.4, 0.0, 1.0)
+	ci.draw_rect(Rect2(r.position + Vector2(4, 4), (r.size - Vector2(8, 8)) * Vector2(slab_left, 1.0)), Color(0.55, 0.56, 0.6))
+	var down: float = clampf(p / 0.65, 0.0, 1.0)
+	if down < 1.0:
+		var hgt: float = lerpf(1.0, 0.12, down)
+		ci.draw_set_transform(Vector2(x0, y0 + w), 0.0, Vector2(1.0, hgt))
+		Art.garage(ci, 0.0, -w, w, D.TYPES[type]["color"], type, font)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		ci.draw_rect(Rect2(x0 + 1, y0 + w - 4 - (w - 8) * hgt, w - 4, (w - 8) * hgt + 2), Color(0.8, 0.7, 0.6, 0.18 * down))
+	for k in 16:        # rubble pile grows as the walls come down
+		var rx: float = x0 + 6.0 + Art.hash2(int(x0), int(y0), 700 + k) * (w - 14.0)
+		var ry: float = y0 + 10.0 + Art.hash2(int(x0), int(y0), 720 + k) * (w - 18.0)
+		if float(k) / 16.0 < down * slab_left + 0.05:
+			ci.draw_rect(Rect2(rx, ry, 5.0 + float(k % 3) * 2.0, 4.0 + float(k % 2) * 2.0), Color(0.55, 0.55, 0.57) if k % 3 != 0 else Color(0.62, 0.38, 0.28))
+	var fc := Color(1.0, 0.25, 0.15, 0.95)
+	ci.draw_dashed_line(Vector2(x0 - 2, y0 - 2), Vector2(x0 + w + 1, y0 - 2), fc, 2.0, 7.0)
+	ci.draw_dashed_line(Vector2(x0 - 2, y0 + w + 1), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
+	ci.draw_dashed_line(Vector2(x0 - 2, y0 - 2), Vector2(x0 - 2, y0 + w + 1), fc, 2.0, 7.0)
+	ci.draw_dashed_line(Vector2(x0 + w + 1, y0 - 2), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
+	for cp in [Vector2(x0 - 4, y0 - 4), Vector2(x0 + w + 3, y0 - 4), Vector2(x0 - 4, y0 + w + 3), Vector2(x0 + w + 3, y0 + w + 3)]:
+		CArt.cone(ci, cp)
+	if p < 0.9:
+		CArt.breaker(ci, Vector2(x0 + w + 20.0, y0 + w * 0.45), PI, at, p < 0.65)
+	if p > 0.55:
+		CArt.flatbed(ci, Vector2(x0 + CELL, y0 + w + 20.0), 0.0, at, 2)
+	var bar := Rect2(x0 + 2, y0 - 12.0, w - 4, 6.0)
+	ci.draw_rect(bar, Color(0, 0, 0, 0.55))
+	ci.draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * p, bar.size.y - 2.0)), Color(0.95, 0.45, 0.3))
+	ci.draw_rect(bar, Color(1, 1, 1, 0.8), false, 1.0)
+
+
 func draw_vehicles(ci: CanvasItem, at: float) -> void:
 	for job in jobs:
 		var ds: int = int(job["dstate"])
@@ -1040,6 +1198,15 @@ func draw_vehicles(ci: CanvasItem, at: float) -> void:
 				continue
 			var pos := _path_pos(job, u)
 			var ang := _path_ang(job, u)
+			if bool(job.get("demo", false)):
+				match q:
+					0:
+						CArt.breaker(ci, pos, ang, at, true)
+					1:
+						CArt.dozer(ci, pos, ang, at)
+					_:
+						CArt.flatbed(ci, pos, ang, at, 2)       # carts the rubble away
+				continue
 			if bool(job.get("bridge", false)):
 				match q:
 					0:

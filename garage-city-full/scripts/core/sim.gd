@@ -827,6 +827,44 @@ func place_bridge_prepaid(x: int, y: int) -> bool:
 	return true
 
 
+## Dry run of the erase tool for the demolition planner: {err, refund, garage, gx, gy}. err "" = can be demolished now,
+## "skip" = nothing there, otherwise an error key. Mirrors _erase() without changing anything.
+func erase_info(x: int, y: int) -> Dictionary:
+	if not inb(x, y):
+		return {"err": "skip"}
+	var i := idx(x, y)
+	var bi := bld[i]
+	if bi >= 0:
+		var b: Building = buildings[bi]
+		if b.kind != "garage":
+			return {"err": "err.house"}
+		if b.used() + b.incoming > 0:
+			return {"err": "err.busy"}
+		var worth: int = int(D.TYPES[b.type]["cost"]) + (b.bays - 1) * 60 + b.turbo * 70
+		return {"err": "", "refund": int(worth / 2), "garage": true, "gx": b.x, "gy": b.y, "gtype": b.type}
+	if road[i] == 0:
+		return {"err": "skip"}
+	if ctrl[i] != base_ctrl[i] and not (ctrl[i] == 3 and terrain[i] == 1):
+		var back := 0
+		if ctrl[i] == 1:
+			back = int(D.TOOL_INFO["signal"]["cost"] / 2)
+		elif ctrl[i] == 2:
+			back = int(D.TOOL_INFO["round"]["cost"] / 2)
+		elif ctrl[i] == 3:
+			back = int(D.TOOL_INFO["bridge"]["cost"] / 2)
+		return {"err": "", "refund": back, "garage": false}
+	if fixed[i] == 1:
+		return {"err": "err.fixed"}
+	var refund: int = 1 if road[i] == 1 else 2
+	if ctrl[i] == 1:
+		refund += int(D.TOOL_INFO["signal"]["cost"] / 2)
+	elif ctrl[i] == 2:
+		refund += int(D.TOOL_INFO["round"]["cost"] / 2)
+	elif ctrl[i] == 3:
+		refund += int(D.TOOL_INFO["bridge"]["cost"] / 2)
+	return {"err": "", "refund": refund, "garage": false}
+
+
 func _erase(x: int, y: int) -> String:
 	var i := idx(x, y)
 	var bi := bld[i]

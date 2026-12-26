@@ -207,6 +207,95 @@ func _process(_d: float) -> bool:
 				fsteps += 1
 			check("fitting on a gone junction is refunded", s.ctrl[ji] == 2 and s.money == mr)
 			game.release_tool()
+		# ---- demolition: the erase tool plans, a crew breaks things up
+		var run_all := func() -> int:
+			var n := 0
+			while game.build.busy() and n < 3000:
+				game.build.update(0.05)
+				n += 1
+			return n
+		# a road made of the plus-shaped junction from above (own roads, not fixed)
+		var rc := Vector2i(-1, -1)
+		for yy in range(s.area.position.y + 2, s.area.end.y - 2):
+			for xx in range(s.area.position.x + 2, s.area.end.x - 2):
+				if rc.x < 0 and s.road[s.idx(xx, yy)] == 0 and s.terrain[s.idx(xx, yy)] == 0 and s.bld[s.idx(xx, yy)] < 0 and s.road[s.idx(xx + 1, yy)] == 0 and s.terrain[s.idx(xx + 1, yy)] == 0 and s.bld[s.idx(xx + 1, yy)] < 0 and s.road[s.idx(xx + 2, yy)] == 0 and s.terrain[s.idx(xx + 2, yy)] == 0 and s.bld[s.idx(xx + 2, yy)] < 0 and game.build.site_free(xx, yy):
+					rc = Vector2i(xx, yy)
+		check("free strip for a demolition test", rc.x >= 0)
+		if rc.x >= 0:
+			for dx in 3:
+				s.road[s.idx(rc.x + dx, rc.y)] = 1
+			s.net_ver += 1
+			var mm: int = s.money
+			game._select_tool("erase")
+			game._press_now(_cp(rc), "")
+			game._motion(_cp(Vector2i(rc.x + 2, rc.y)))
+			game._release()
+			check("erase marks 3 tiles, removes nothing", game.build.plan.size() == 3 and game.build.plan_all_demo() and s.road[s.idx(rc.x, rc.y)] == 1 and game.tool == "erase")
+			game._refresh_plan_bar()
+			check("plan bar shows the refund", game.hud.plan_ok.visible and game.build.plan_refund() == 3)
+			game.cancel_plan()
+			check("cross drops the demolition marks", game.build.plan.is_empty() and s.road[s.idx(rc.x, rc.y)] == 1 and game.tool == "")
+			game._select_tool("erase")
+			game._press_now(_cp(rc), "")
+			game._motion(_cp(Vector2i(rc.x + 2, rc.y)))
+			game._release()
+			game.confirm_plan()
+			check("tick sends a demolition crew, roads still stand", game.build.busy() and s.road[s.idx(rc.x, rc.y)] == 1 and bool(game.build.jobs[0].get("demo", false)))
+			var dn: int = run_all.call()
+			var gone := true
+			for dx in 3:
+				if s.road[s.idx(rc.x + dx, rc.y)] != 0:
+					gone = false
+			check("crew removed the roads (%.1f s)" % (float(dn) * 0.05), gone and s.money == mm + 3 and dn * 0.05 > 2.0)
+			# tapping a marked tile again unmarks it
+			for dx in 3:
+				s.road[s.idx(rc.x + dx, rc.y)] = 1
+			s.net_ver += 1
+			game._select_tool("erase")
+			game._press_now(_cp(rc), "")
+			game._release()
+			game._press_now(_cp(rc), "")
+			game._release()
+			check("second tap unmarks", game.build.plan.is_empty())
+			game.release_tool()
+			for dx in 3:
+				s.road[s.idx(rc.x + dx, rc.y)] = 0
+			s.net_ver += 1
+		# houses and busy garages cannot be marked; the garage built earlier can (site, refund, spot blocked then freed)
+		var hb = null
+		for b in s.buildings:
+			if b.kind == "house" and not b.removed:
+				hb = b
+		if hb != null:
+			game._select_tool("erase")
+			game._press_now(_cp(Vector2i(hb.x, hb.y)), "")
+			game._release()
+			check("a house cannot be demolished", game.build.plan.is_empty())
+			game.release_tool()
+		var gb = s.garage_at_cell(spot.x, spot.y)
+		check("garage to demolish exists", gb != null)
+		if gb != null:
+			var mg: int = s.money
+			var worth: int = int(Data.TYPES[gb.type]["cost"]) + (gb.bays - 1) * 60 + gb.turbo * 70
+			game._select_tool("erase")
+			game._press_now(_cp(Vector2i(gb.x + 1, gb.y + 1)), "")
+			game._release()
+			check("garage marked once (all four tiles = one mark)", game.build.plan.size() == 1 and bool(game.build.plan[0]["garage"]) and game.build.plan_refund() == int(worth / 2))
+			game.confirm_plan()
+			check("garage demolition site: gone from the sim, refund paid, spot blocked", s.garage_at_cell(gb.x, gb.y) == null and s.money == mg + int(worth / 2) and not game.build.site_free(gb.x, gb.y) and game.build.sites.size() == 1)
+			var gn: int = run_all.call()
+			check("rubble cleared after %.1f s, spot free again" % (float(gn) * 0.05), gn * 0.05 >= 5.0 and gn * 0.05 <= 8.0 and game.build.site_free(gb.x, gb.y) and s.can_place_garage(gb.x, gb.y))
+		# a bridge over water: demolished by the crew too
+		if w1.x >= 0:
+			var wi: int = s.idx(w1.x, w1.y)
+			check("bridge from before still there", s.road[wi] > 0 and s.ctrl[wi] == 3)
+			game._select_tool("erase")
+			game._press_now(_cp(w1), "")
+			game._motion(_cp(Vector2i(w1.x + 2, w1.y)))
+			game._release()
+			game.confirm_plan()
+			run_all.call()
+			check("demolished bridge: water again, roads gone", s.road[wi] == 0 and s.ctrl[wi] == 0 and s.road[s.idx(w1.x + 2, w1.y)] == 0)
 		print("fails: ", fails)
 		quit(fails)
 	return false

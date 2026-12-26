@@ -107,6 +107,11 @@ static func flatbed(ci: CanvasItem, pos: Vector2, ang: float, t: float, load: in
 			var yy: float = -6.6 + float(k) * 2.9
 			ci.draw_rect(Rect2(-22, yy, 29, 2.4), Color(0.72, 0.54, 0.34) if k % 2 == 0 else Color(0.62, 0.45, 0.28))
 			ci.draw_line(Vector2(-22, yy), Vector2(7, yy), Color(1, 1, 1, 0.18), 0.8)
+	elif load == 2:       # broken concrete and asphalt
+		for k in 14:
+			var rx: float = -21.0 + fmod(float(k) * 7.3, 27.0)
+			var ry: float = -6.0 + fmod(float(k) * 5.1, 12.0)
+			ci.draw_rect(Rect2(rx, ry, 4.5 + float(k % 3), 3.5 + float(k % 2)), Color(0.5, 0.5, 0.52) if k % 2 == 0 else Color(0.3, 0.3, 0.33))
 	else:
 		for k in 3:
 			var yy2: float = -6.0 + float(k) * 4.6

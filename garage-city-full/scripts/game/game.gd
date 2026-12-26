@@ -1025,7 +1025,7 @@ func _release() -> void:
 			_set_pending(drag_tool, tl)         # planned first: the tick in the top bar builds it
 		else:
 			_report(sim.build(drag_tool, tl.x, tl.y))
-	elif dragging and _drag_primary and drag_tool != "road" and drag_tool != "avenue" and drag_tool != "bridge":
+	elif dragging and _drag_primary and drag_tool != "road" and drag_tool != "avenue" and drag_tool != "bridge" and drag_tool != "erase":
 		release_tool()      # erase / bridge / one-way: one stroke, then the pointer is back
 	dragging = false
 
@@ -1040,11 +1040,16 @@ func _apply(t: String, c: Vector2i, first: bool) -> String:
 		var pr: String = build.plan_add(c.x, c.y, 1 if t == "road" else 2)
 		_report(pr)
 		return pr
-	if t == "erase" and build.plan_has(c.x, c.y):
-		build.plan_remove(c.x, c.y)
-		return ""
-	if t == "erase" and not first and sim.bld[sim.idx(c.x, c.y)] >= 0:
-		return "skip"
+	if t == "erase":
+		# demolition is planned like building: the tiles are marked, the tick sends the demolition crew
+		if build.plan_has(c.x, c.y) and not build.plan_is_demo(c.x, c.y):
+			build.plan_remove(c.x, c.y)          # a planned (not yet built) road tile: just drop the plan
+			return ""
+		if not first and sim.bld[sim.idx(c.x, c.y)] >= 0:
+			return "skip"
+		var dr: String = build.plan_add_demo(c.x, c.y, first)
+		_report(dr)
+		return dr
 	var r: String = sim.build(t, c.x, c.y)
 	_report(r)
 	return r
@@ -1068,6 +1073,10 @@ func _refresh_plan_bar() -> void:
 		return
 	var fees: int = build.plan_fees()
 	var text: String
+	if build.plan_all_demo():
+		text = Tr.t("plan.demo_info", [build.plan.size(), build.plan_refund()])
+		hud.set_plan(true, text, true)
+		return
 	if fees > 0:
 		text = Tr.t("plan.info2", [build.plan.size(), build.plan_total(), fees])
 	else:
@@ -1244,6 +1253,7 @@ func confirm_plan() -> void:
 		_confirm_pending()
 		return
 	var digs: bool = false
+	var demo: bool = build.plan_all_demo()
 	for e in build.plan:
 		if int(e.get("fee", 0)) > 0:
 			digs = true
@@ -1251,7 +1261,7 @@ func confirm_plan() -> void:
 	if r == "":
 		release_tool()      # the crew takes over: the pointer is free again
 		Snd.sfx("place")
-		_toast(Tr.t("plan.dig" if digs else "plan.crew"), 2.4)
+		_toast(Tr.t("plan.demo" if demo else ("plan.dig" if digs else "plan.crew")), 2.4)
 	else:
 		_report(r)
 
