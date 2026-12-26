@@ -67,6 +67,13 @@ func _init() -> void:
 	_write("corrupted!!"); _fresh()
 	check("backup restores", Save.stars(1) >= 0)
 	# cleanup so the test leaves no trace
+	# Endless City opens only after every campaign stage has a star
+	_fresh()
+	for id in range(1, 30):
+		Save.set_stars(id, 1)
+	check("endless stays locked with 29 of 30 stages", not Save.endless_unlocked() and Save.finished_stages() == 29)
+	Save.set_stars(30, 1)
+	check("endless opens when all 30 are finished", Save.endless_unlocked() and Save.finished_stages() == 30)
 	_restore_save()
 	print("fails: ", fails)
 	quit(fails)

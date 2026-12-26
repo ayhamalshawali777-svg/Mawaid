@@ -318,6 +318,15 @@ func _on_menu() -> void:
 		menu.on_back()
 		check("back returns to the stages", menu.screen == "levels")
 		menu._show_home()
+	if frame == 216:
+		var be: Button = _find_button(menu, Tr.t("menu.endless2"))
+		check("endless button is there and can be tapped while locked", be != null and not be.disabled)
+		if be != null:
+			var started := [false]
+			menu.play_stage.connect(func(_id): started[0] = true)
+			be.pressed.emit()
+			check("locked endless: no stage starts, a message appears", not started[0] and menu._quit_dlg != null and _find_text(menu, Tr.t("menu.endless_need", [Save.finished_stages(), 30])))
+			menu._close_quit()
 	if frame == 217:
 		check("the main screen has no skills button", _find_button(menu, Tr.t("menu.skills")) == null and menu.screen == "home")
 		_restore_save()

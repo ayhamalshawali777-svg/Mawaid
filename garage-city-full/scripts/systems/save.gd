@@ -2,6 +2,7 @@ extends RefCounted
 ## Persistent data: progress (stars, endless best) and user settings.
 
 const Skills = preload("res://scripts/core/skills.gd")
+const Lv = preload("res://scripts/core/levels.gd")
 
 const PATH := "user://garage_city_save.json"
 
@@ -176,8 +177,21 @@ static func unlocked(id: int) -> bool:
 	return stars(id - 1) > 0
 
 
+## Endless City opens only after every campaign stage has been finished (at least one star each).
 static func endless_unlocked() -> bool:
-	return stars(6) > 0
+	for id in range(1, Lv.LEVEL_COUNT + 1):
+		if stars(id) < 1:
+			return false
+	return true
+
+
+## How many campaign stages have at least one star.
+static func finished_stages() -> int:
+	var n := 0
+	for id in range(1, Lv.LEVEL_COUNT + 1):
+		if stars(id) >= 1:
+			n += 1
+	return n
 
 
 static func daily_unlocked() -> bool:

@@ -201,6 +201,43 @@ func _ask_quit() -> void:
 	_quit_dlg = dlg
 
 
+## A small message box with one OK button (reuses the quit box slot so only one box is open at a time).
+func _show_notice(title: String, body_text: String) -> void:
+	if _quit_dlg != null:
+		return
+	var dlg := Control.new()
+	dlg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dlg.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0.07, 0.1, 0.17, 0.6)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dlg.add_child(dim)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", Ui.panel_box(18, 0.98, 22))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	panel.add_child(v)
+	var t := Ui.label(title, 34, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER, false)
+	t.custom_minimum_size = Vector2(480, 0)
+	v.add_child(t)
+	var body := Ui.label(body_text, 22, Ui.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER, true)
+	body.custom_minimum_size = Vector2(480, 0)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(body)
+	var ok := Ui.button(Tr.t("notice.ok"), Vector2(210, 58), Color(0.3, 0.8, 0.45))
+	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ok.pressed.connect(func(): _snd(); _close_quit())
+	v.add_child(ok)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cc.add_child(panel)
+	dlg.add_child(cc)
+	add_child(dlg)
+	_quit_dlg = dlg
+
+
 func _close_quit() -> void:
 	if _quit_dlg != null:
 		_quit_dlg.queue_free()
@@ -289,11 +326,17 @@ func _show_home() -> void:
 	bd.pressed.connect(func(): _snd(); play_stage.emit(-1))
 	mode_row.add_child(bd)
 	var be := Ui.button(Tr.t("menu.endless2"), Vector2(190, 52), Color(0.4, 0.7, 1.0))
-	be.disabled = not Save.endless_unlocked()
-	be.pressed.connect(func(): _snd(); play_stage.emit(0))
+	be.pressed.connect(func():
+		_snd()
+		if Save.endless_unlocked():
+			play_stage.emit(0)
+		else:
+			_show_notice(Tr.t("menu.endless2"), Tr.t("menu.endless_need", [Save.finished_stages(), Lv.LEVEL_COUNT])))      # a tap explains what is missing
+	if not Save.endless_unlocked():
+		be.modulate = Color(1, 1, 1, 0.6)
 	mode_row.add_child(be)
 	if not Save.daily_unlocked() or not Save.endless_unlocked():
-		var lh := Ui.label(Tr.t("menu.daily_locked") if not Save.daily_unlocked() else Tr.t("menu.endless_locked"), 15, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+		var lh := Ui.label(Tr.t("menu.daily_locked") if not Save.daily_unlocked() else Tr.t("menu.endless_locked", [Lv.LEVEL_COUNT]), 15, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 		lh.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 		lh.add_theme_constant_override("outline_size", 5)
 		v.add_child(lh)
@@ -596,7 +639,7 @@ func _stage_card(s: Dictionary) -> Control:
 			row.add_child(W.IconView.new(mi, 22, Color(1, 1, 1)))
 	v.add_child(row)
 	if not unlocked:
-		var need := Tr.t("menu.locked_endless") if id == 0 else Tr.t("menu.locked", [id - 1])
+		var need := Tr.t("menu.endless_locked", [Lv.LEVEL_COUNT]) if id == 0 else Tr.t("menu.locked", [id - 1])
 		var l3 := Ui.label(need, 15, Color(0.55, 0.6, 0.7))
 		l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(l3)
