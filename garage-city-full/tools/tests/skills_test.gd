@@ -373,6 +373,7 @@ func _on_menu() -> void:
 			var started := [false]
 			menu.play_stage.connect(func(_id): started[0] = true)
 			be.pressed.emit()
+			check("locked endless button shows a lock and the main screen has no 'finish all stages' line", be.get_child_count() > 0 and not _find_text(menu, Tr.t("menu.endless_locked", [30])))
 			check("locked endless: no stage starts, a message appears", not started[0] and menu._quit_dlg != null and _find_text(menu, Tr.t("menu.endless_need", [Save.finished_stages(), 30])))
 			menu._close_quit()
 	if frame == 217:

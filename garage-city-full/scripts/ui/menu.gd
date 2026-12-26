@@ -337,16 +337,16 @@ func _show_home() -> void:
 		else:
 			_show_notice(Tr.t("menu.endless2"), Tr.t("menu.endless_need", [Save.finished_stages(), Lv.LEVEL_COUNT])))      # a tap explains what is missing
 	if not Save.endless_unlocked():
-		be.modulate = Color(1, 1, 1, 0.6)
+		be.modulate = Color(1, 1, 1, 0.7)
+		var lk := W.IconView.new("lock", 26.0, Color(0.9, 0.93, 1.0))       # locked until every stage is finished; a tap says why
+		lk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lk.position = Vector2(190 - 6 - 26 if Tr.is_ar() else 6, 13)
+		be.add_child(lk)
 	mode_row.add_child(be)
-	var hints: Array = [Tr.t("daily.fee", [Save.DAILY_FEE, Save.daily_level()])]
-	if not Save.endless_unlocked():
-		hints.append(Tr.t("menu.endless_locked", [Lv.LEVEL_COUNT]))
-	for ht in hints:
-		var lh := Ui.label(str(ht), 15, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-		lh.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-		lh.add_theme_constant_override("outline_size", 5)
-		v.add_child(lh)
+	var lh := Ui.label(Tr.t("daily.fee", [Save.DAILY_FEE, Save.daily_level()]), 15, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	lh.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	lh.add_theme_constant_override("outline_size", 5)
+	v.add_child(lh)
 	var row2 := HBoxContainer.new()
 	row2.alignment = BoxContainer.ALIGNMENT_CENTER
 	row2.add_theme_constant_override("separation", 10)
