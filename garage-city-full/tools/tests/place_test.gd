@@ -298,6 +298,17 @@ func _process(_d: float) -> bool:
 			game.confirm_plan()
 			run_all.call()
 			check("demolished bridge: water again, roads gone", s.road[wi] == 0 and s.ctrl[wi] == 0 and s.road[s.idx(w1.x + 2, w1.y)] == 0)
+		# free uses are shown on the toolbar: a badge with the count and "FREE" instead of the price
+		s.free_signals = 2
+		game.hud.update_hud(s, 0.0)
+		var sb = game.hud.tool_buttons["signal"]
+		check("toolbar shows 2 free signals", sb.free_n == 2 and sb.cost.text != "$25" and game.hud.tool_buttons["round"].free_n == 0)
+		s.free_signals = 1
+		game.hud.update_hud(s, 0.0)
+		check("badge counts down", sb.free_n == 1)
+		s.free_signals = 0
+		game.hud.update_hud(s, 0.0)
+		check("price comes back at zero", sb.free_n == 0 and sb.cost.text == "$25")
 		for nm in ["w_hammer", "w_pile", "w_drill", "w_demolish", "w_breaker", "w_truck"]:
 			check("heard %s during the builds (%d)" % [nm, int(heard.get(nm, 0))], int(heard.get(nm, 0)) > 0)
 		print("fails: ", fails)

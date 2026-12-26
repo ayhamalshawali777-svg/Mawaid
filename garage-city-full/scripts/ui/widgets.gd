@@ -75,7 +75,11 @@ class ToolBtn extends Button:
 	var icon_id := ""
 	var lbl: Label
 	var cost: Label
-	func _init(tid: String, icon_name: String, label_text: String, cost_text: String, accent_col: Color, w: float = 92.0) -> void:
+	var free_n := 0                 # how many free uses the player holds of this tool (perk cards): shown as a badge
+	var cost_text := ""
+	var cost_col := Color.WHITE
+	func _init(tid: String, icon_name: String, label_text: String, cost_str: String, accent_col: Color, w: float = 92.0) -> void:
+		cost_text = cost_str
 		tool_id = tid
 		icon_id = icon_name
 		accent = accent_col
@@ -95,7 +99,8 @@ class ToolBtn extends Button:
 		lbl.offset_bottom = -20
 		lbl.clip_text = true
 		add_child(lbl)
-		cost = Ui.label(cost_text, Ui.hs(12), accent_col.lightened(0.35), HORIZONTAL_ALIGNMENT_CENTER, false)
+		cost_col = accent_col.lightened(0.35)
+		cost = Ui.label(cost_str, Ui.hs(12), cost_col, HORIZONTAL_ALIGNMENT_CENTER, false)
 		cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cost.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 		cost.offset_top = -20
@@ -109,7 +114,28 @@ class ToolBtn extends Button:
 		while fs > 11 and f.get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > custom_minimum_size.x - 6.0:
 			fs -= 1
 		lbl.add_theme_font_size_override("font_size", fs)
+	## Shows "2x" and "FREE" while the player holds free uses of this tool; back to the normal price at zero.
+	func set_free(n: int, free_text: String) -> void:
+		if n == free_n:
+			return
+		free_n = n
+		cost.text = free_text if n > 0 else cost_text
+		cost.add_theme_color_override("font_color", Color(0.45, 1.0, 0.55) if n > 0 else cost_col)
+		for ch in get_children():
+			if ch is Painter:
+				ch.queue_redraw()
 	func _paint(ci: Control) -> void:
+		_paint_icon(ci)
+		if free_n > 0:
+			var f: Font = ci.get_theme_default_font()
+			var txt := "%d\u00d7" % free_n
+			var fs := 15
+			var tw: float = f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			var pill := Rect2(ci.size.x - tw - 14.0, 1.0, tw + 11.0, 20.0)
+			Icons.rr(ci, pill.grow(1.5), Color(0.05, 0.25, 0.1, 0.95), 10)
+			Icons.rr(ci, pill, Color(0.25, 0.8, 0.4), 9)
+			ci.draw_string(f, Vector2(pill.position.x + 5.5, pill.position.y + 15.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.02, 0.2, 0.06))
+	func _paint_icon(ci: Control) -> void:
 		var c := Vector2(ci.size.x * 0.5, 23.0)
 		if icon_id.begins_with("t"):
 			if icon_id == "t5":

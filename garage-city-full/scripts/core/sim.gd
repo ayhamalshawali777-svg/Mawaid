@@ -397,6 +397,11 @@ func _update_landmarks(dt: float) -> void:
 		return
 
 
+## How many free uses of a tool the player holds (perk cards): only signals can be free so far.
+func free_uses(tool_id: String) -> int:
+	return free_signals if tool_id == "signal" else 0
+
+
 func is_claimed(i: int) -> bool:
 	for c in claims:
 		if (c as Dictionary).has(i):

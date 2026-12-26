@@ -348,7 +348,9 @@ func update_hud(sim, delta: float) -> void:
 	var hot_k: bool = sim.cars.size() >= int(stage["max_cars"]) - 8
 	chip_cars.set_value("%d/%d" % [sim.cars.size(), stage["max_cars"]], Ui.C_BAD if hot_k else Ui.C_DIM)
 	for tid in tool_buttons:
-		tool_buttons[tid].modulate = Color(1, 1, 1, 1) if sim.money >= tool_money(tid) else Color(1, 1, 1, 0.5)
+		var nfree: int = sim.free_uses(tid)
+		tool_buttons[tid].set_free(nfree, Tr.t("tool.free"))
+		tool_buttons[tid].modulate = Color(1, 1, 1, 1) if (nfree > 0 or sim.money >= tool_money(tid)) else Color(1, 1, 1, 0.5)
 	if tool_arrows.size() == 2:
 		var hb: HScrollBar = tool_scroll.get_h_scroll_bar()
 		tool_arrows[0].modulate.a = 1.0 if tool_scroll.scroll_horizontal > 2 else 0.35
