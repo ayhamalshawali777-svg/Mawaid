@@ -78,12 +78,17 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color = 
 			ci.draw_line(c + Vector2(-r, -r * 0.4), c + Vector2(r, -r * 0.4), Color(0.4, 0.28, 0.16), r * 0.14)
 			for k in 4:
 				ci.draw_line(c + Vector2(-r * 0.7 + k * r * 0.47, -r * 0.35), c + Vector2(-r * 0.7 + k * r * 0.47, r * 0.1), Color(0.5, 0.37, 0.22), r * 0.07)
-		"erase":
-			ci.draw_set_transform(c, -0.55, Vector2.ONE)
-			rr(ci, Rect2(-r * 0.75, -r * 0.42, r * 1.5, r * 0.84), Color(0.98, 0.55, 0.58), r * 0.16)
-			rr(ci, Rect2(-r * 0.75, -r * 0.42, r * 0.62, r * 0.84), Color(0.96, 0.96, 0.98), r * 0.16)
-			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			ci.draw_line(c + Vector2(-r * 0.9, r * 0.8), c + Vector2(r * 0.4, r * 0.8), col, r * 0.12)
+		"erase":    # demolition: wrecking ball on a chain, rubble at the foot
+			var pivot := c + Vector2(r * 0.7, -r * 0.85)
+			var ball := c + Vector2(-r * 0.3, r * 0.2)
+			ci.draw_line(c + Vector2(r * 0.95, r * 0.9), pivot, Color(0.95, 0.75, 0.2), r * 0.2)             # crane arm
+			ci.draw_line(pivot, ball, Color(0.78, 0.8, 0.86), r * 0.1)                                         # chain
+			ci.draw_circle(ball, r * 0.56, Color(0.08, 0.09, 0.12))
+			ci.draw_circle(ball, r * 0.5, Color(0.72, 0.75, 0.83))
+			ci.draw_circle(ball + Vector2(r * 0.12, r * 0.12), r * 0.28, Color(0.5, 0.53, 0.62))
+			ci.draw_circle(ball + Vector2(-r * 0.17, -r * 0.17), r * 0.14, Color(1, 1, 1, 0.9))
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r, r * 0.95), c + Vector2(-r * 0.75, r * 0.62), c + Vector2(-r * 0.5, r * 0.95)]), Color(0.95, 0.62, 0.42))
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-r * 0.1, r * 0.95), c + Vector2(r * 0.15, r * 0.7), c + Vector2(r * 0.4, r * 0.95)]), Color(0.85, 0.86, 0.9))
 		"oneway":
 			rr(ci, Rect2(c.x - r, c.y - r * 0.5, r * 2.0, r), Color(0.3, 0.32, 0.38), r * 0.14)
 			ci.draw_line(c + Vector2(-r * 0.7, 0), c + Vector2(r * 0.25, 0), Color(1, 1, 1), r * 0.2)
