@@ -10,8 +10,9 @@ run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.png"
 config/quit_on_go_back=false
-boot_splash/bg_color=Color(0.202, 0.245, 0.301, 1)
-boot_splash/image="res://icon.png"
+boot_splash/bg_color=Color(0.141, 0.117, 0.200, 1)
+boot_splash/image="res://assets/splash/boot_splash.png"
+boot_splash/fullsize=true
 boot_splash/use_filter=true
 
 [autoload]
