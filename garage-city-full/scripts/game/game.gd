@@ -581,15 +581,6 @@ func perk_text(c: Dictionary) -> Array:
 			args = ["%.1f" % (float(n) / 10.0)]
 		"f_garage":
 			args = [n, Tr.t("type.%d" % int(c.get("t", 0)))]
-		"bundle":
-			var parts: Array = []
-			var bd: Dictionary = D.BUNDLES[clampi(int(c["r"]) - 3, 0, 1)]
-			for k in bd.keys():
-				var nm: String = Tr.t("perk.clearing") if k == "clear" else Tr.t("tool." + str(k))
-				parts.append("%d\u00d7 %s" % [int(bd[k]), nm])
-			if int(c["r"]) >= 4:
-				parts.append("1\u00d7 %s" % Tr.t("perk.anygarage"))
-			args = [", ".join(parts)]
 	return [Tr.t("perk.%s.n" % id), Tr.t("perk.%s.d" % id, args)]
 
 

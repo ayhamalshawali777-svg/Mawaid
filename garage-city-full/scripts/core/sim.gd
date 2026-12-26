@@ -1410,16 +1410,6 @@ func apply_perk(choice) -> void:
 			_give("clear", n)
 		"f_garage":
 			_give("g%d" % int(c.get("t", 0)), n)
-		"bundle":
-			var bd: Dictionary = D.BUNDLES[clampi(int(c.get("r", 3)) - 3, 0, 1)]
-			for k in bd.keys():
-				if k == "clear" or (st.get("tools", []) as Array).has(str(k)):
-					_give(str(k), int(bd[k]))
-			if int(c.get("r", 3)) >= 4:
-				for t in types:
-					if (st.get("tools", []) as Array).has("g%d" % int(t)):
-						_give("g%d" % int(t), 1)
-						break
 	sfx.emit("place")
 
 

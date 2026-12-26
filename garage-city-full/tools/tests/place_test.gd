@@ -325,7 +325,7 @@ func _process(_d: float) -> bool:
 				nroad_lo = mini(nroad_lo, int(ch["n"]))
 				nroad_hi = maxi(nroad_hi, int(ch["n"]))
 		check("rarity is rarer going up (%s)" % str(counts), counts[0] > counts[1] and counts[1] > counts[2] and counts[2] > counts[3] and counts[3] > counts[4] and counts[4] > 0)
-		check("rolled amounts stay inside the rarity range", bad == 0 and nroad_lo >= 8 and nroad_hi <= 100)
+		check("rolled amounts stay inside the rarity range", bad == 0 and nroad_lo == 1 and nroad_hi == 10)
 		s.free.clear()
 		s.apply_perk({"id": "f_road", "r": 1, "n": 4})
 		s.apply_perk({"id": "f_bridge", "r": 1, "n": 2})
@@ -345,9 +345,6 @@ func _process(_d: float) -> bool:
 		check("confirm took only the paid tiles and used the free ones", mr0 - s.money == 2 * int(Dd.TOOL_INFO["road"]["cost"]) and s.free_uses("road") == 0)
 		game.build.plan.clear()
 		game.build.plan_idx.clear()
-		s.free.clear()
-		s.apply_perk({"id": "bundle", "r": 3, "n": 0})
-		check("builder's bundle fills several tools", s.free_uses("road") >= 40 and s.free_uses("signal") >= 3)
 		s.free.clear()
 		var offered := {}
 		for i in 400:
