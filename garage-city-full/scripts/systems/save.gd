@@ -194,8 +194,20 @@ static func finished_stages() -> int:
 	return n
 
 
+## The daily challenge is open from the start; it costs DAILY_FEE coins per play.
+const DAILY_FEE := 10
+
+
 static func daily_unlocked() -> bool:
-	return stars(3) > 0
+	return true
+
+
+## The stage the player is on (first one without a star, or the last): the daily challenge copies its difficulty.
+static func daily_level() -> int:
+	for id in range(1, Lv.LEVEL_COUNT + 1):
+		if stars(id) < 1:
+			return id
+	return Lv.LEVEL_COUNT
 
 
 static func total_stars() -> int:

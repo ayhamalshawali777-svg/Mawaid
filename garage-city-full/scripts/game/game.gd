@@ -117,7 +117,13 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	sim = Sim.new()
-	stage = stage_override if not stage_override.is_empty() else D.stage_by_id(stage_id)
+	if not stage_override.is_empty():
+		stage = stage_override
+	elif stage_id < 0:
+		stage = Lv.get_level(stage_id, -1, Save.daily_level())      # the daily challenge matches the stage the player has reached
+		Save.spend_coins(Save.DAILY_FEE)                              # entry fee (the menu / retry button checked the balance)
+	else:
+		stage = D.stage_by_id(stage_id)
 	if stage_override.is_empty():
 		sim.skills = Save.skill_levels()          # the skill tree: permanent upgrades bought with coins
 		stage["max_angry"] = int(stage["max_angry"]) + Sk.amount("t_fuse", int(sim.skills.get("t_fuse", 0)))
@@ -549,6 +555,9 @@ func _on_language_changed() -> void:
 
 
 func _restart() -> void:
+	if stage_id < 0 and Save.coins() < Save.DAILY_FEE:
+		_toast(Tr.t("daily.need", [Save.DAILY_FEE, Save.coins()]), 2.4)
+		return
 	go_stage.emit(stage_id)
 
 
@@ -688,11 +697,11 @@ func _show_result() -> void:
 	var lines := stats
 	if stage["id"] < 0:
 		title = Tr.t("daily.title")
-		Save.set_best_daily(Lv.daily_key(), sim.served)
-		lines = "%s\n%s" % [Tr.t("daily.result", [sim.served, Save.best_daily(Lv.daily_key())]), stats]
+		Save.set_best_daily(Lv.daily_key() + ":" + str(int(stage["level"])), sim.served)
+		lines = "%s\n%s" % [Tr.t("daily.result", [sim.served, Save.best_daily(Lv.daily_key() + ":" + str(int(stage["level"])))]), stats]
 		if sim.vip_served > 0 or sim.combo_served > 0:
 			lines += "\n" + Tr.t("stat.vip", [sim.vip_served]) + "   " + Tr.t("stat.combo", [sim.combo_served])
-		buttons = [[Tr.t("modal.retry"), _restart], [Tr.t("modal.menu"), _to_menu]]
+		buttons = [[Tr.t("modal.retry") + " (%d)" % Save.DAILY_FEE, _restart], [Tr.t("modal.menu"), _to_menu]]
 	elif stage["id"] == 0:
 		title = Tr.t("modal.gameover")
 		Save.set_best_endless(sim.served)

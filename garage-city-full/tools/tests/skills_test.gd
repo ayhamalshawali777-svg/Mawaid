@@ -97,6 +97,36 @@ func _init() -> void:
 	Save.load_data()
 	check("hand-edited save is cleaned up", Save.coins() == 100000000 and Save.skill_level("t_pat") == 5 and not Save.skill_levels().has("nonsense") and not Save.skill_levels().has("t_safe") and not Save.skill_levels().has("e_cash"))
 	_fresh()
+	# ---- daily challenge: costs coins, copies the player's level
+	check("new player: daily challenge is level 1", Save.daily_level() == 1)
+	Save.set_stars(1, 2)
+	Save.set_stars(2, 1)
+	check("daily level = the stage the player is on", Save.daily_level() == 3)
+	var Lvl = load("res://scripts/core/levels.gd")
+	var okd := true
+	for lv in [1, 2, 5, 9, 14, 20, 30]:
+		var ds: Dictionary = Lvl.get_level(-1, 20261226, lv)
+		var cs: Dictionary = Lvl.get_level(lv)
+		var ar: Array = ds["area"]
+		if ds["id"] != -1 or ds["types"] != cs["types"] or ds["tools"] != cs["tools"] or ar != cs["area"] or float(ds["patience_k"]) != float(cs["patience_k"]) or int(ds["level"]) != lv:
+			okd = false
+		var dsim = Sim.new()
+		dsim.setup(ds.duplicate(true), 7)
+		for i in 400:
+			dsim.update(0.1)
+		if dsim.buildings.is_empty():
+			okd = false
+	check("daily copies types, tools, map size and patience of the player's stage (1..30), and runs", okd)
+	var easy: Dictionary = Lvl.get_level(-1, 20261226, 1)
+	var hard: Dictionary = Lvl.get_level(-1, 20261226, 30)
+	check("level 1 daily is small and easy, level 30 is the full map", int(easy["area"][2]) == 14 and int(hard["area"][2]) == 36 and easy["modifier"] in ["rush", "poor"] and int(easy["duration"]) < int(hard["duration"]))
+	var mods_ok := true
+	for d in range(60):
+		var m1: String = Lvl.daily_modifier(20260000 + d, 1)
+		if not (m1 in ["rush", "poor"]):
+			mods_ok = false
+	check("level 1 never gets storm / VIP / combo days", mods_ok)
+	check("daily fee is 10 coins", Save.DAILY_FEE == 10)
 	# ---- effects inside a stage
 	var plain = Sim.new()
 	plain.setup(D.stage_by_id(10).duplicate(true), 1)
@@ -318,6 +348,24 @@ func _on_menu() -> void:
 		menu.on_back()
 		check("back returns to the stages", menu.screen == "levels")
 		menu._show_home()
+	if frame == 215:
+		var bd: Button = _find_button(menu, Tr.t("menu.daily"))
+		check("daily button is open for everyone", bd != null and not bd.disabled)
+		if bd != null:
+			var got := [0]
+			menu.play_stage.connect(func(i): got[0] = i)
+			Save.data["coins"] = 9
+			bd.pressed.emit()
+			check("daily with 9 coins: refused with a message", got[0] == 0 and menu._quit_dlg != null)
+			menu._close_quit()
+			Save.data["coins"] = 10
+			bd.pressed.emit()
+			check("daily with 10 coins starts the daily challenge", got[0] == -1)
+			var gd = Game.new()
+			gd.stage_id = -1
+			host.add_child(gd)
+			check("entering the daily charges 10 coins and uses the player's level", Save.coins() == 0 and gd.stage["level"] == Save.daily_level())
+			gd.queue_free()
 	if frame == 216:
 		var be: Button = _find_button(menu, Tr.t("menu.endless2"))
 		check("endless button is there and can be tapped while locked", be != null and not be.disabled)

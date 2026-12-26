@@ -322,8 +322,12 @@ func _show_home() -> void:
 	mode_row.add_theme_constant_override("separation", 10)
 	v.add_child(mode_row)
 	var bd := Ui.button(Tr.t("menu.daily"), Vector2(190, 52), Color(1.0, 0.6, 0.25))
-	bd.disabled = not Save.daily_unlocked()
-	bd.pressed.connect(func(): _snd(); play_stage.emit(-1))
+	bd.pressed.connect(func():
+		_snd()
+		if Save.coins() >= Save.DAILY_FEE:
+			play_stage.emit(-1)
+		else:
+			_show_notice(Tr.t("menu.daily"), Tr.t("daily.need", [Save.DAILY_FEE, Save.coins()])))
 	mode_row.add_child(bd)
 	var be := Ui.button(Tr.t("menu.endless2"), Vector2(190, 52), Color(0.4, 0.7, 1.0))
 	be.pressed.connect(func():
@@ -335,8 +339,11 @@ func _show_home() -> void:
 	if not Save.endless_unlocked():
 		be.modulate = Color(1, 1, 1, 0.6)
 	mode_row.add_child(be)
-	if not Save.daily_unlocked() or not Save.endless_unlocked():
-		var lh := Ui.label(Tr.t("menu.daily_locked") if not Save.daily_unlocked() else Tr.t("menu.endless_locked", [Lv.LEVEL_COUNT]), 15, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	var hints: Array = [Tr.t("daily.fee", [Save.DAILY_FEE, Save.daily_level()])]
+	if not Save.endless_unlocked():
+		hints.append(Tr.t("menu.endless_locked", [Lv.LEVEL_COUNT]))
+	for ht in hints:
+		var lh := Ui.label(str(ht), 15, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 		lh.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 		lh.add_theme_constant_override("outline_size", 5)
 		v.add_child(lh)

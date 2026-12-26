@@ -135,7 +135,7 @@ static func coins_for(sim, stage: Dictionary, levels: Dictionary) -> Dictionary:
 	var star_c: int = [0, 6, 12, 20][clampi(sim.stars(), 0, 3)]
 	var served_c: int = clampi(int(sim.served / 6), 0, 15)
 	var qual_c: int = maxi(0, 8 - sim.accidents * 3 - sim.angry)           # clean driving
-	var sid: int = absi(int(stage.get("id", 1)))
+	var sid: int = int(stage["level"]) if stage.has("level") else absi(int(stage.get("id", 1)))
 	var scale: float = 1.0 + 0.035 * float(sid)                            # later stages pay more
 	var bonus: float = 1.0 + amount("e_coin", int(levels.get("e_coin", 0))) / 100.0
 	var raw: float = float(time_c + star_c + served_c + qual_c)

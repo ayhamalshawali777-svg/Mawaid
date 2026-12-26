@@ -106,11 +106,12 @@ static func area_of(id: int) -> Array:
 
 
 ## id: 1..30 campaign, 0 = endless, -1 = daily challenge.
-static func get_level(id: int, seed_override: int = -1) -> Dictionary:
+## `level` is only used by the daily challenge: the campaign stage the player has reached (the challenge copies its difficulty).
+static func get_level(id: int, seed_override: int = -1, level: int = 1) -> Dictionary:
 	if id == 0:
 		return _endless(seed_override)
 	if id < 0:
-		return _daily(seed_override)
+		return _daily(seed_override, level)
 	id = clampi(id, 1, LEVEL_COUNT)
 	var row: Array = LV[id]
 	var types: Array = row[2]
@@ -242,42 +243,64 @@ static func daily_key() -> String:
 	return str(daily_seed())
 
 
-static func daily_modifier(sd: int) -> String:
-	var mods := ["rush", "vip", "storm", "poor", "festival", "combo"]
+## Today's special rule. Only rules that make sense at the player's level are offered (no storms or VIP guests on stage 1).
+static func daily_modifier(sd: int, level: int = 30) -> String:
+	var mods := ["rush", "poor"]
+	if level >= 2:
+		mods.append("combo")
+	if level >= 6:
+		mods.append("festival")
+	if level >= 7:
+		mods.append("vip")
+	if level >= 10:
+		mods.append("storm")
 	return mods[sd % mods.size()]
 
 
-static func _daily(seed_override: int) -> Dictionary:
+## Daily challenge: a fresh map every day, built with the difficulty, services, tools, map size and weather style of the
+## campaign stage the player has reached (`level`), so a new player gets an easy one and a veteran gets a hard one.
+static func _daily(seed_override: int, level: int) -> Dictionary:
+	level = clampi(level, 1, LEVEL_COUNT)
 	var sd := seed_override if seed_override >= 0 else daily_seed()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = sd * 31 + 7
-	var styles := ["none", "v", "h", "diag", "lake", "lakes", "moat"]
-	var layouts := ["none", "oldtown", "highway"]
-	var water: String = styles[rng.randi() % styles.size()]
-	var layout: String = layouts[rng.randi() % layouts.size()]
-	var types := [0, 1, 2, 3, 4, 5]
-	var mod := daily_modifier(sd)
-	var map := Mapgen.generate(sd, {
-		"water": water, "layout": layout, "garages": [0, 1, 2, 3, 4, 5, 1], "houses": 6, "rocks": 6,
+	var s := get_level(level)                       # the stage's own settings are the starting point
+	var row: Array = LV[level]
+	var types: Array = row[2]
+	var layout: String = row[5]
+	var water: String = row[4]
+	var n_houses := mini(3 + level / 8, 6)
+	var garage_types: Array = types.duplicate()
+	if level >= 10:
+		garage_types.append(types[0])
+	if level >= 14:
+		garage_types.append(types[1])
+	if level >= 22:
+		garage_types.append(types[mini(2, types.size() - 1)])
+	var map := Mapgen.generate(sd * 53 + level, {
+		"water": water, "layout": layout, "garages": garage_types, "houses": n_houses,
+		"rocks": 4 + level / 5, "area": area_of(level),
 	})
-	var extra := {"events": true, "rush": mod == "rush", "perks": true, "vip": 0.3 if mod == "vip" else 0.08,
-		"combo": 0.35 if mod == "combo" else 0.12, "power_cut": true, "festival": mod == "festival"}
-	var s := _base(-1, types, "storm" if mod == "storm" else ["clear", "rain", "fog", "snow"][rng.randi() % 4], extra, map)
-	s["theme"] = ["meadow", "autumn", "oldtown", "desert", "snow"][rng.randi() % 5]
-	s["tools"] = _with_garage_tools(tools_for(0, layout, extra), types)
-	s["duration"] = 420
+	for k in ["houses", "garages", "water", "rocks", "roads", "oneways", "bridges"]:
+		s[k] = map[k]
+	var mod := daily_modifier(sd, level)
+	s["id"] = -1
+	s["level"] = level
+	s["theme"] = REGIONS[rng.randi() % (region_of(level) + 1)]["theme"]
+	var weathers := ["clear", row[3]]
+	s["weather"] = "storm" if mod == "storm" else weathers[rng.randi() % weathers.size()]
+	s["duration"] = 240 + level * 8 + 60
 	s["goal"] = 0
 	s["score_mode"] = true
-	s["spawn"] = 14.0 if mod == "rush" else 16.5
-	s["money"] = 160 if mod == "poor" else 480
-	s["max_cars"] = 60
-	s["max_acc"] = 5
-	s["max_angry"] = 9
-	s["star_wait"] = 34.0
-	s["grow"] = {"first": 36, "every": 30, "max": 13}
-	s["landmarks"] = ["depot", "clinic"]
-	s["lm_max"] = 3
+	s["spawn"] = float(s["spawn"]) * (0.85 if mod == "rush" else 1.0)
+	s["money"] = int(float(s["money"]) * (0.5 if mod == "poor" else 1.0))
+	s["max_angry"] = int(s["max_angry"]) + 1
+	s["rush"] = bool(s["rush"]) or mod == "rush"
+	s["festival"] = bool(s["festival"]) or mod == "festival"
+	s["vip"] = maxf(float(s["vip"]), 0.3 if mod == "vip" else 0.0)
+	s["combo"] = maxf(float(s["combo"]), 0.35 if mod == "combo" else 0.0)
+	s["events"] = bool(s["events"]) or level >= 4
 	s["seed"] = sd
-	s["venue"] = 1 + sd % 30
+	s["venue"] = 1 + (sd + level) % 30
 	s["modifier"] = mod
 	return s
