@@ -1490,35 +1490,49 @@ func _give(tool_id: String, n: int) -> void:
 	free[tool_id] = int(free.get(tool_id, 0)) + n
 
 
+## A new house every "every" seconds (+/- 15%) for as long as the stage runs. There is no house limit: growth only pauses
+## while the map has no free spot left (try again at the next interval, e.g. after demolishing something).
 func _update_growth(dt: float) -> void:
 	_grow_t -= dt
 	if _grow_t > 0.0:
 		return
 	_grow_t = float(st["grow"]["every"]) * rng.randf_range(0.85, 1.15)
-	if _house_count >= int(st["grow"]["max"]) + 3:
-		return
+	var spot := -1
 	for _try in 80:
 		var x := rng.randi_range(area.position.x + 1, area.end.x - 2)
 		var y := rng.randi_range(area.position.y + 1, area.end.y - 2)
-		var i := idx(x, y)
-		if terrain[i] != 0 or road[i] != 0 or bld[i] >= 0 or is_claimed(i):
-			continue
-		var ok := true
-		for yy in range(maxi(0, y - 2), mini(ROWS, y + 3)):
-			for xx in range(maxi(0, x - 2), mini(COLS, x + 3)):
-				if bld[idx(xx, yy)] >= 0:
-					ok = false
-				elif absi(xx - x) <= 1 and absi(yy - y) <= 1 and is_claimed(idx(xx, yy)):
-					ok = false          # not right beside a road being planned / built either
-		if not ok:
-			continue
-		var nh := _add_house(x, y)
-		nh.build_dur = rng.randf_range(7.0, 9.0)       # a house takes a while: slower than a road or a bridge
-		nh.build_t = nh.build_dur
-		toast.emit("toast.newhouse")
-		popup.emit(center(i), "pop.newhouse", Color(1, 1, 1))
-		sfx.emit("place")
-		return
+		if _house_fits(x, y):
+			spot = idx(x, y)
+			break
+	if spot < 0:                      # a crowded map: random picks can miss the few spots left, so look at every cell
+		var free: Array = []
+		for y in range(area.position.y + 1, area.end.y - 1):
+			for x in range(area.position.x + 1, area.end.x - 1):
+				if _house_fits(x, y):
+					free.append(idx(x, y))
+		if free.is_empty():
+			return
+		spot = free[rng.randi() % free.size()]
+	var nh := _add_house(spot % COLS, spot / COLS)
+	nh.build_dur = rng.randf_range(7.0, 9.0)       # a house takes a while: slower than a road or a bridge
+	nh.build_t = nh.build_dur
+	toast.emit("toast.newhouse")
+	popup.emit(center(spot), "pop.newhouse", Color(1, 1, 1))
+	sfx.emit("place")
+
+
+## A free cell with room around it: no building within two cells, nothing being planned / built right beside it.
+func _house_fits(x: int, y: int) -> bool:
+	var i := idx(x, y)
+	if terrain[i] != 0 or road[i] != 0 or bld[i] >= 0 or is_claimed(i):
+		return false
+	for yy in range(maxi(0, y - 2), mini(ROWS, y + 3)):
+		for xx in range(maxi(0, x - 2), mini(COLS, x + 3)):
+			if bld[idx(xx, yy)] >= 0:
+				return false
+			if absi(xx - x) <= 1 and absi(yy - y) <= 1 and is_claimed(idx(xx, yy)):
+				return false
+	return true
 
 
 func _update_houses(dt: float) -> void:

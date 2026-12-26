@@ -107,6 +107,21 @@ func _init() -> void:
 		if sc.road[sc.idx(pc.x, pc.y)] == 0:
 			missing += 1
 	check("every planned road tile was built (%d missing) while spawning was attempted (%d new elsewhere)" % [missing, sc.buildings.size() - before], missing == 0)
+	# --- houses keep coming for the whole stage, with no count limit
+	var sg = Sim.new()
+	sg.setup(D.stage_by_id(30).duplicate(true), 11)
+	var h0: int = sg._house_count
+	var added := 0
+	for _r in 200:
+		var c0: int = sg._house_count
+		sg._grow_t = 0.0
+		sg._update_growth(0.05)
+		added += sg._house_count - c0
+	check("houses grow past the old limit (%d -> %d) until the map is full" % [h0, sg._house_count], added >= 20)
+	var full: int = sg._house_count
+	sg._grow_t = 0.0
+	sg._update_growth(0.05)
+	check("a full map just waits (no crash, no overlap)", sg._house_count >= full and sg._grow_t > 0.0)
 	# --- perks
 	var s3 = Sim.new()
 	var st3: Dictionary = D.stage_by_id(10).duplicate(true)

@@ -159,7 +159,7 @@ static func get_level(id: int, seed_override: int = -1, level: int = 1) -> Dicti
 	var fill := clampf((float(int(ar[2]) * int(ar[3])) / float(D.COLS * D.ROWS) - 0.17) / 0.83, 0.0, 1.0)
 	s["star_wait"] = float(s["star_wait"]) * lerpf(0.7, 1.0, fill)
 	s["star_angry"] = 2 if id <= 8 else 1
-	s["grow"] = {"first": int(38 - id * 0.3), "every": int(31 - id * 0.25), "max": n_houses + 5 + id / 6}
+	s["grow"] = {"first": int(38 - id * 0.3), "every": int(31 - id * 0.25)}
 	# landmarks (special buildings with their own road requirement) appear only in advanced stages
 	if id >= 12:
 		s["landmarks"] = ["depot"]
@@ -226,7 +226,7 @@ static func _endless(seed_override: int) -> Dictionary:
 	s["max_acc"] = 4
 	s["max_angry"] = 8
 	s["star_wait"] = 34.0
-	s["grow"] = {"first": 40, "every": 28, "max": 14}
+	s["grow"] = {"first": 40, "every": 28}
 	s["landmarks"] = ["depot", "clinic"]
 	s["lm_max"] = 3
 	s["venue"] = 1 + int(rng.randi() % 30)
