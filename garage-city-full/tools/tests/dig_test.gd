@@ -4,6 +4,7 @@ const Sim = preload("res://scripts/core/sim.gd")
 const D = preload("res://scripts/core/data.gd")
 const Construction = preload("res://scripts/game/construction.gd")
 var fails := 0
+var heard := {}
 
 func check(name: String, ok: bool) -> void:
 	print(("PASS  " if ok else "FAIL  ") + name)
@@ -13,6 +14,7 @@ func check(name: String, ok: bool) -> void:
 func _init() -> void:
 	var sim = Sim.new()
 	sim.setup(D.stage_by_id(3).duplicate(true), 5)
+	sim.sfx.connect(func(n: String): heard[n] = int(heard.get(n, 0)) + 1)
 	sim.money = 5000
 	var cr = Construction.new()
 	cr.setup(sim)
@@ -86,6 +88,7 @@ func _init() -> void:
 	check("free cell plan ok with little money", fr == "")
 	# --- the crews never drive over buildings, even when the plan has separate pieces
 	var s2 = Sim.new()
+	s2.sfx.connect(func(n: String): heard[n] = int(heard.get(n, 0)) + 1)
 	s2.setup(D.stage_by_id(12).duplicate(true), 7)
 	s2.money = 9999
 	var c2 = Construction.new()
@@ -125,6 +128,7 @@ func _init() -> void:
 		if tc.x >= 0:
 			break
 		s3 = Sim.new()
+		s3.sfx.connect(func(n: String): heard[n] = int(heard.get(n, 0)) + 1)
 		s3.setup(D.stage_by_id(sid).duplicate(true), 5)
 		s3.money = 9999
 		c3 = Construction.new()
@@ -180,5 +184,9 @@ func _init() -> void:
 		check("tree cell paved only after clearing", s3.road[tc.y * D.COLS + tc.x] > 0)
 		check("crew keeps its distance from the machine", closest > 45.0)
 		check("whole run is paved", s3.road[tc.y * D.COLS + tc.x] > 0 and s3.road[first_cell] > 0)
+	check("tree felling and rock breaking are heard", int(heard.get("w_tree", 0)) > 0 and int(heard.get("w_rock", 0)) > 0)
+	check("crew engines are heard", int(heard.get("w_truck", 0)) > 0)
+	check("reversing beeper while the road crew waits (%d)" % int(heard.get("w_beep", 0)), int(heard.get("w_beep", 0)) > 0)
+	print("heard: ", heard)
 	print("fails: ", fails)
 	quit()

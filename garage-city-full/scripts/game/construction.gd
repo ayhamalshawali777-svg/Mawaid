@@ -197,6 +197,16 @@ func _step_sites(delta: float) -> void:
 		st["t"] = float(st["t"]) + delta
 		st["fx"] = float(st["fx"]) - delta
 		var p: float = float(st["t"]) / float(st["dur"])
+		st["sn"] = float(st.get("sn", 0.0)) - delta
+		if float(st["sn"]) <= 0.0 and p < 1.0:                 # the sounds of the site
+			if bool(st.get("demo", false)):
+				sim.sfx.emit("w_demolish" if p < 0.65 else "w_truck")
+				st["sn"] = rng.randf_range(1.2, 1.8)
+			else:
+				sim.sfx.emit("w_pile" if p < 0.22 else ("w_saw" if (p > 0.45 and p < 0.7 and rng.randf() < 0.4) else "w_hammer"))
+				st["sn"] = rng.randf_range(0.8, 1.4)
+		if p >= 1.0 and bool(st.get("demo", false)):
+			sim.sfx.emit("w_demolish")                         # the last wall comes down
 		var cx: float = (float(st["x"]) + 1.0) * CELL
 		var cy: float = (float(st["y"]) + 1.0) * CELL
 		if float(st["fx"]) <= 0.0 and p < 1.0:        # dust and sparks while the builders work
@@ -258,6 +268,10 @@ func _step_fixtures(delta: float) -> void:
 	var i := 0
 	while i < fixtures.size():
 		var f: Dictionary = fixtures[i]
+		if float(f["t"]) == 0.0:
+			sim.sfx.emit("w_drill")
+		elif float(f["t"]) < 1.2 and float(f["t"]) + delta >= 1.2:
+			sim.sfx.emit("w_hammer")
 		f["t"] = float(f["t"]) + delta
 		f["fx"] = float(f["fx"]) - delta
 		var cp := _centre(Vector2i(int(f["x"]), int(f["y"])))
@@ -657,6 +671,11 @@ func _step_dig(job: Dictionary, delta: float) -> void:
 	# working on the target
 	job["dang"] = lerp_angle(float(job["dang"]), (tp - (job["dpos"] as Vector2)).angle(), minf(1.0, delta * 9.0))
 	var total: float = ROCK_TIME if str(tgt["kind"]) == "rock" else TREE_TIME
+	var dw0: float = float(job["dwork"])
+	if dw0 == 0.0:
+		sim.sfx.emit("w_rock" if str(tgt["kind"]) == "rock" else "w_tree")
+	elif str(tgt["kind"]) == "rock" and dw0 < 1.1 and dw0 + delta >= 1.1:
+		sim.sfx.emit("w_rock")                                  # a rock takes longer: a second round of blows
 	job["dwork"] = float(job["dwork"]) + delta
 	job["dfx"] = float(job["dfx"]) - delta
 	var ri: int = int(tgt["ri"])
@@ -753,7 +772,24 @@ func _step_job(job: Dictionary, delta: float) -> bool:
 	var lead: float = float(job["lead"])
 	var sp: float = VW if (lead >= float(job["wa"]) - 6.0 and lead <= float(job["wb"])) else VT
 	lead = minf(lead + sp * delta, maxf(_lead_cap(job), lead))      # waits (never backs up) while the way is not clear
+	var cap_now: float = _lead_cap(job)
 	job["lead"] = lead
+	job["sn"] = float(job.get("sn", 0.0)) - delta
+	if float(job["sn"]) <= 0.0:
+		var on_site: bool = lead > -float(job["la"]) and lead < float(job["ltot"]) + float(job["lx"])
+		if on_site or ds0 == 1 or ds0 == 2:
+			job["sn"] = rng.randf_range(0.7, 1.1)
+			var working := false
+			for c0 in job["cells"]:
+				if int(c0["stage"]) == 1 or int(c0["stage"]) == 2:
+					working = true
+			if lead >= cap_now - 0.5 and cap_now < 1.0e8:
+				sim.sfx.emit("w_beep")                          # the crew waits behind the excavator
+			elif working and bool(job.get("demo", false)):
+				sim.sfx.emit("w_breaker")
+			elif working and bool(job.get("bridge", false)):
+				sim.sfx.emit("w_pile" if rng.randf() < 0.5 else "w_hammer")
+			sim.sfx.emit("w_truck")
 	(job["hist"] as Array).append(Vector2(float(job["t"]), lead))
 	var lag: float = GAP / VW
 	var ups: Array = [lead, _hist_at(job, float(job["t"]) - lag), _hist_at(job, float(job["t"]) - 2.0 * lag)]

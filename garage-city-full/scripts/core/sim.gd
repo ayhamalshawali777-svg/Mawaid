@@ -48,6 +48,7 @@ class Building:
 	var removed := false
 	var build_t := 0.0       # seconds of building work still to do (new houses are built, they do not just appear)
 	var build_dur := 0.0
+	var snd_t := 0.0         # next sound of the building site
 	var active: Array = []
 	var parked: Array = []
 	var incoming := 0
@@ -83,6 +84,7 @@ class Car:
 	var pm := 52.0
 	var born := 0.0
 	var wait := 0.0
+	var honked := false      # this car already sounded its horn in the current jam
 	var mult := 1.0
 	var ver := -1
 	var crash_until := -1.0
@@ -1324,6 +1326,10 @@ func _update_houses(dt: float) -> void:
 			continue
 		if b.build_t > 0.0:                  # still being built: no residents yet, no requests
 			b.build_t -= dt
+			b.snd_t -= dt
+			if b.snd_t <= 0.0:
+				b.snd_t = rng.randf_range(0.9, 1.6)
+				sfx.emit("w_saw" if rng.randf() < 0.25 else "w_hammer")
 			if b.build_t <= 0.0:
 				b.build_t = 0.0
 				b.spawn_t = rng.randf_range(3.0, 6.0)
@@ -1594,6 +1600,7 @@ func _update_car(c: Car, dt: float) -> bool:
 		c.t = 0.0
 		c.released = false
 		c.wait = 0.0
+		c.honked = false
 		c.off_from = c.off_to
 		c.off_to = lane_off(nd)
 		c.ang_from = c.ang_to
@@ -1603,6 +1610,10 @@ func _update_car(c: Car, dt: float) -> bool:
 	else:
 		c.v = 0.0
 		c.wait += dt
+		if c.wait > 3.0 and not c.honked:           # stuck in a jam for a while: some drivers lean on the horn
+			c.honked = true
+			if rng.randf() < 0.5:
+				sfx.emit("w_horn")
 		if c.wait > 3.5 and c.cd <= 0.0:
 			c.cd = 2.5
 			_repath(c, false)

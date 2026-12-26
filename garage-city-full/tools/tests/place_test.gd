@@ -8,6 +8,7 @@ const Data = preload("res://scripts/core/data.gd")
 var game
 var frame := 0
 var fails := 0
+var heard := {}
 
 func check(name: String, ok: bool) -> void:
 	print(("PASS  " if ok else "FAIL  ") + name)
@@ -33,6 +34,7 @@ func _process(_d: float) -> bool:
 		game._start_play()
 	if frame == 15:
 		var s = game.sim
+		s.sfx.connect(func(n: String): heard[n] = int(heard.get(n, 0)) + 1)
 		s.money = 2000
 		var spot := Vector2i(-1, -1)
 		var spot2 := Vector2i(-1, -1)
@@ -296,6 +298,8 @@ func _process(_d: float) -> bool:
 			game.confirm_plan()
 			run_all.call()
 			check("demolished bridge: water again, roads gone", s.road[wi] == 0 and s.ctrl[wi] == 0 and s.road[s.idx(w1.x + 2, w1.y)] == 0)
+		for nm in ["w_hammer", "w_pile", "w_drill", "w_demolish", "w_breaker", "w_truck"]:
+			check("heard %s during the builds (%d)" % [nm, int(heard.get(nm, 0))], int(heard.get(nm, 0)) > 0)
 		print("fails: ", fails)
 		quit(fails)
 	return false

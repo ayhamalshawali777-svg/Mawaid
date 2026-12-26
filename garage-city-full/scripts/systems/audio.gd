@@ -5,14 +5,23 @@ const Save = preload("res://scripts/systems/save.gd")
 const Sfx = preload("res://scripts/systems/sfx.gd")
 const Music = preload("res://scripts/systems/music.gd")
 const CitySound = preload("res://scripts/systems/city_sound.gd")
+const WorkSound = preload("res://scripts/systems/work_sound.gd")
 
 var _sfx_players: Array = []
 var _next := 0
 var _music: AudioStreamPlayer
 var _city: AudioStreamPlayer          # quiet city ambience, only while a stage is open
 var _city_users := 0
+var _work_players: Array = []         # worksite / traffic sounds: they follow the "City sounds" setting
+var _work_next := 0
 var _last_played := {}                # sound name -> last start time (ms), to keep frequent sounds from piling up
 const MIN_GAP_MS := {"cash": 140, "place": 40, "enter": 60, "ding": 80}
+const WORK_GAIN_DB := -12.0           # worksite sounds sit a little above the ambience bed: heard now and then, never loud
+# per-sound trim (dB), chosen from each clip's RMS so that engines and beeps do not sit louder than a single hammer blow
+const WORK_DB := {"hammer": 6.0, "saw": -5.0, "drill": -6.0, "pile": -2.0, "demolish": 6.0, "breaker": -1.0, "rock": 1.0, "tree": -1.0,
+	"truck": -10.0, "beep": -14.0, "horn": -9.0}
+const WORK_GAP_MS := {"hammer": 260, "saw": 700, "drill": 500, "pile": 450, "demolish": 650, "breaker": 600, "rock": 900, "tree": 900,
+	"truck": 1150, "beep": 1500, "horn": 900}
 const CITY_GAIN_DB := -13.0           # keeps the ambience about 10 dB below the music: just audible, never busy
 var _cache := {}
 var _thread: Thread = null
@@ -30,11 +39,18 @@ func _ready() -> void:
 	add_child(_music)
 	_city = AudioStreamPlayer.new()
 	add_child(_city)
+	for i in 6:
+		var wp := AudioStreamPlayer.new()
+		add_child(wp)
+		_work_players.append(wp)
 	apply()
 
 
 ## Play a named sound effect (respects the SFX setting).
 func sfx(sfx_name: String) -> void:
+	if sfx_name.begins_with("w_"):        # worksite and traffic sounds belong to the city sounds, not to the effects
+		work(sfx_name.substr(2))
+		return
 	if not Save.get_setting("sfx_on"):
 		return
 	var now := Time.get_ticks_msec()
@@ -45,6 +61,28 @@ func sfx(sfx_name: String) -> void:
 	_next = (_next + 1) % _sfx_players.size()
 	p.volume_db = linear_to_db(maxf(0.001, float(Save.get_setting("sfx_vol"))))
 	p.stream = Sfx.get_sound(sfx_name)
+	p.play()
+
+
+## Plays a worksite / traffic sound (hammer, demolish, breaker, rock, tree, truck, beep, horn, ...). Only while a stage
+## is open and only if the player has the city sounds on; their slider sets the volume together with the ambience.
+func work(sound: String) -> void:
+	if _city_users <= 0 or not Save.get_setting("city_on"):
+		return
+	var vol := float(Save.get_setting("city_vol"))
+	if vol <= 0.001:
+		return
+	var now := Time.get_ticks_msec()
+	if now - int(_last_played.get("w_" + sound, -100000)) < int(WORK_GAP_MS.get(sound, 300)):
+		return
+	_last_played["w_" + sound] = now
+	var file := sound
+	if sound == "horn":
+		file = "horn%d" % (randi() % 3)
+	var p: AudioStreamPlayer = _work_players[_work_next]
+	_work_next = (_work_next + 1) % _work_players.size()
+	p.stream = WorkSound.get_sound(file)
+	p.volume_db = linear_to_db(vol) + WORK_GAIN_DB + float(WORK_DB.get(sound, 0.0))
 	p.play()
 
 
@@ -95,6 +133,8 @@ func _apply_city() -> void:
 			_city.play()
 	else:
 		_city.stop()
+		for wp in _work_players:
+			wp.stop()
 
 
 func _ensure_track() -> void:
