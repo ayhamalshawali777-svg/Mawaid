@@ -43,6 +43,7 @@ var t := 0.0
 
 func setup(s) -> void:
 	sim = s
+	sim.claims = [plan_idx, reserved, site_cells, fixture_cells]
 	rng.seed = 99 + int(s.st.get("id", 0))
 
 

@@ -56,6 +56,57 @@ func _init() -> void:
 				reqs += newh.pending.size()
 		check("no requests while under construction", reqs == 0)
 		check("finished: residents allowed and map redrawn", newh.build_t == 0.0 and sh.net_ver > v0)
+	# --- nothing spawns on a road the player is planning or having built (a theatre on it would wipe it out)
+	var sc = Sim.new()
+	sc.setup(D.stage_by_id(20).duplicate(true), 31)
+	sc.money = 100000
+	var cc = Construction.new()
+	cc.setup(sc)
+	var strip: Array = []
+	for yy in range(sc.area.position.y + 2, sc.area.end.y - 2, 3):
+		for xx in range(sc.area.position.x + 1, sc.area.end.x - 1):
+			var ci: int = sc.idx(xx, yy)
+			if sc.terrain[ci] == 0 and sc.road[ci] == 0 and sc.bld[ci] < 0:
+				if cc.plan_add(xx, yy, 1) == "":
+					strip.append(Vector2i(xx, yy))
+	check("planned a lot of road tiles", strip.size() > 40)
+	var landed := 0
+	var before: int = sc.buildings.size()
+	for _r in 400:
+		sc._lm_t = 0.0
+		sc._venue_t = 0.0 if int(sc.st.get("venue", 0)) > 0 else -1.0
+		sc._grow_t = 0.0
+		sc.st["lm_max"] = 99
+		sc._update_landmarks(0.05)
+		sc._update_venue(0.05)
+		sc._update_growth(0.05)
+		sc._house_count = 0
+	for k in range(before, sc.buildings.size()):
+		var nb2 = sc.buildings[k]
+		for yy in range(nb2.y, nb2.y + nb2.h):
+			for xx in range(nb2.x, nb2.x + nb2.w):
+				if cc.plan_has(xx, yy):
+					landed += 1
+	check("new buildings appeared (%d) but none on planned road tiles" % (sc.buildings.size() - before), sc.buildings.size() > before and landed == 0)
+	# and while the crew is building them
+	cc.confirm()
+	landed = 0
+	before = sc.buildings.size()
+	var live := 0
+	while cc.busy() and live < 6000:
+		cc.update(0.05)
+		live += 1
+		if live % 20 == 0:
+			sc._lm_t = 0.0
+			sc._grow_t = 0.0
+			sc._house_count = 0
+			sc._update_landmarks(0.05)
+			sc._update_growth(0.05)
+	var missing := 0
+	for pc in strip:
+		if sc.road[sc.idx(pc.x, pc.y)] == 0:
+			missing += 1
+	check("every planned road tile was built (%d missing) while spawning was attempted (%d new elsewhere)" % [missing, sc.buildings.size() - before], missing == 0)
 	# --- perks
 	var s3 = Sim.new()
 	var st3: Dictionary = D.stage_by_id(10).duplicate(true)

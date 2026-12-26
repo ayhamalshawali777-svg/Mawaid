@@ -111,6 +111,10 @@ var base_ctrl := PackedByteArray() # junction/bridge the level itself built on a
 var slot_car: Array = []
 var buildings: Array = []
 var cars: Array = []
+## Cell sets (cell index -> true) the construction crews have claimed: planned road tiles, tiles a crew is working on,
+## building sites, fitted junctions. Nothing may spawn there: a theatre or house popping up on a road the player is
+## building would wipe that road out.
+var claims: Array = []
 var rng := RandomNumberGenerator.new()
 
 var time := 0.0
@@ -393,6 +397,13 @@ func _update_landmarks(dt: float) -> void:
 		return
 
 
+func is_claimed(i: int) -> bool:
+	for c in claims:
+		if (c as Dictionary).has(i):
+			return true
+	return false
+
+
 ## A random free 2x2 spot with a clear one-cell ring for roads, or (-1,-1).
 func _landmark_spot() -> Vector2i:
 	var cands: Array = []
@@ -405,7 +416,7 @@ func _landmark_spot() -> Vector2i:
 					break
 				for xx in range(x - 1, x + 3):
 					var i := idx(xx, yy)
-					if bld[i] >= 0 or road[i] != 0:
+					if bld[i] >= 0 or road[i] != 0 or is_claimed(i):
 						ok = false
 						break
 					var inside: bool = xx >= x and xx < x + 2 and yy >= y and yy < y + 2
@@ -1300,13 +1311,15 @@ func _update_growth(dt: float) -> void:
 		var x := rng.randi_range(area.position.x + 1, area.end.x - 2)
 		var y := rng.randi_range(area.position.y + 1, area.end.y - 2)
 		var i := idx(x, y)
-		if terrain[i] != 0 or road[i] != 0 or bld[i] >= 0:
+		if terrain[i] != 0 or road[i] != 0 or bld[i] >= 0 or is_claimed(i):
 			continue
 		var ok := true
 		for yy in range(maxi(0, y - 2), mini(ROWS, y + 3)):
 			for xx in range(maxi(0, x - 2), mini(COLS, x + 3)):
 				if bld[idx(xx, yy)] >= 0:
 					ok = false
+				elif absi(xx - x) <= 1 and absi(yy - y) <= 1 and is_claimed(idx(xx, yy)):
+					ok = false          # not right beside a road being planned / built either
 		if not ok:
 			continue
 		var nh := _add_house(x, y)
