@@ -223,8 +223,7 @@ func _init() -> void:
 		if b.kind == "garage" and b.type == 1:
 			s8._finish_service(b, ent)
 			break
-	check("landmark jobs pay 2.5x", s8.money - pay_before == int(round(D.TYPES[1]["pay"] * 2.5 * s8.pay_k())))
-	check("income factor 1.0 early, rising later", D.stage_by_id(3)["pay_k"] == 1.0 and D.stage_by_id(15)["pay_k"] > 1.1 and D.stage_by_id(30)["pay_k"] > D.stage_by_id(20)["pay_k"])
+	check("landmark jobs pay 2.5x", s8.money - pay_before == int(round(D.TYPES[1]["pay"] * 2.5)))
 	# a long simulated run spawns landmarks in an advanced stage and never leaves a road next to a locked one
 	var s9 = Sim.new()
 	s9.setup(D.stage_by_id(24).duplicate(true), 11)

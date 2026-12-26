@@ -1596,7 +1596,7 @@ func _spawn_req(h: Building) -> void:
 	var r := Req.new()
 	r.type = chosen
 	r.em = chosen == D.T_ER
-	var pk: float = float(st.get("patience_k", 1.3))
+	var pk: float = float(st.get("patience_k", 1.15))
 	r.pm = (28.0 if r.em else 56.0) * pk
 	if not r.em:
 		var vc: float = float(st.get("vip", 0.0)) * (2.0 if time < festival_until else 1.0)
@@ -1943,18 +1943,13 @@ func _update_garages(dt: float) -> void:
 			b.active.append(b.parked.pop_front())
 
 
-## Stage income factor: 1.0 on the early stages, rising gradually on the advanced / hard ones (see Levels).
-func pay_k() -> float:
-	return float(st.get("pay_k", 1.0))
-
-
 func _finish_service(b: Building, a: Dictionary) -> void:
 	b.flash = 1.0
 	var pos := Vector2((b.x + 1) * CELL, b.y * CELL)
 	var base: int = D.TYPES[b.type]["pay"]
 	if int(a.get("then", -1)) >= 0 and not bool(a.get("stage2", false)):
 		# combo: first stop done, the car comes out again and heads for its second garage
-		var pay1 := int(round(base * perk_pay * pay_k()))
+		var pay1 := int(round(base * perk_pay))
 		money += pay1
 		popup.emit(pos, "+$%d" % pay1, Color(0.55, 1.0, 0.6))
 		sfx.emit("cash")
@@ -1969,7 +1964,7 @@ func _finish_service(b: Building, a: Dictionary) -> void:
 		mult = 1.6
 		combo_served += 1
 	mult *= float(a.get("mult", 1.0))
-	var pay: int = int(round(base * mult * perk_pay * pay_k()))
+	var pay: int = int(round(base * mult * perk_pay))
 	money += pay
 	served += 1
 	wait_sum += time - float(a["born"])
