@@ -398,7 +398,7 @@ func _corner_skills() -> void:
 	cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(cl)
 	box.add_child(chip)
-	var sb := _menu_button("star", Tr.t("menu.skills"), Vector2(210, 56), Color(1.0, 0.8, 0.28), 21)
+	var sb := _menu_button("star", Tr.t("menu.skills"), Vector2(300, 56), Color(1.0, 0.8, 0.28), 21)
 	sb.pressed.connect(func(): _snd(); _show_skills())
 	box.add_child(sb)
 	# pinned to the top right with a margin, growing leftwards; the holder stays left-to-right so Arabic does not mirror the anchors
