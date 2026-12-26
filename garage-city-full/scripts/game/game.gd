@@ -77,6 +77,9 @@ var _plan_shown := false
 ## Buildings and upgrades are PLANNED like roads: a tap only marks the spot (a preview with the price); the tick in
 ## the top bar builds it, the cross drops it. `pending_cell` is the garage's top-left cell, or the tapped cell.
 const PLACE_TOOLS := ["signal", "round", "bay", "turbo"]
+const CANCEL_TOOLS := ["", "road", "avenue", "erase"]    # tools with which a plain tap on work in progress offers to cancel it
+var _cancel_cell := Vector2i(-1, -1)
+var _pan_dist := 0.0
 var pending_tool := ""
 var pending_cell := Vector2i(-1, -1)
 var pending_cells: Array = []      # bridges: every marked tile (a bridge is dragged over several tiles)
@@ -952,6 +955,12 @@ func _press(p: Vector2, override: String) -> void:
 func _press_now(p: Vector2, override: String) -> void:
 	var c := cell_at(_lift(p))
 	hover = c
+	if pending_tool == "cancel":
+		clear_pending()                  # a new touch closes the "cancel this work?" question
+	_cancel_cell = Vector2i(-1, -1)
+	_pan_dist = 0.0
+	if phase == "play" and override == "" and CANCEL_TOOLS.has(tool) and sim.inb(c.x, c.y) and not build.work_at(c.x, c.y).is_empty():
+		_cancel_cell = c                 # a plain tap (no drag) on it will offer to cancel the work
 	if tool == "" and override == "":
 		_ptr_pan = true
 		_ptr_last = p
@@ -1007,6 +1016,7 @@ func _motion(p: Vector2) -> void:
 	var c := cell_at(_lift(p))
 	hover = c
 	if _ptr_pan:
+		_pan_dist += p.distance_to(_ptr_last)
 		pan += p - _ptr_last
 		_ptr_last = p
 		_clamp_pan()
@@ -1044,6 +1054,16 @@ func _motion(p: Vector2) -> void:
 
 
 func _release() -> void:
+	var tapped := _cancel_cell
+	if tapped.x >= 0 and (_pan_dist > 14.0 or (dragging and last_cell != tapped)):
+		tapped = Vector2i(-1, -1)
+	_cancel_cell = Vector2i(-1, -1)
+	_release_inner()
+	if tapped.x >= 0 and phase == "play" and not build.work_at(tapped.x, tapped.y).is_empty():
+		_set_pending("cancel", tapped)       # the tick in the top bar cancels the work, the cross leaves it be
+
+
+func _release_inner() -> void:
 	_ptr_pan = false
 	if dragging and drag_tool.begins_with("g"):
 		var tl := ghost_top_left()
@@ -1088,6 +1108,18 @@ func _refresh_plan_bar() -> void:
 	_plan_shown = show
 	if not show:
 		hud.set_plan(false, "", false)
+		return
+	if pending_tool == "cancel":
+		var wi: Dictionary = build.work_at(pending_cell.x, pending_cell.y)
+		var okc: bool = pending_valid() and sim.money >= pending_cost()
+		var ctxt: String
+		if wi.is_empty():
+			ctxt = Tr.t("err.cancel_done")
+		elif int(wi["back"]) < 0:
+			ctxt = Tr.t("cancel.restore", [_work_label(wi), -int(wi["back"])])
+		else:
+			ctxt = Tr.t("cancel.info", [_work_label(wi), int(wi["back"])])
+		hud.set_plan(true, ctxt, okc)
 		return
 	if pending_tool != "":
 		var ok := pending_valid()
@@ -1155,6 +1187,14 @@ func _bridge_mark(c: Vector2i, first: bool) -> void:
 	_refresh_plan_bar()
 
 
+## Name of the work in progress for the "cancel?" question.
+func _work_label(wi: Dictionary) -> String:
+	var what: String = str(wi["what"])
+	if what == "garage" or what == "garage_demo":
+		return Tr.t("cancel.l." + what, [Tr.t("type.%d" % int(wi["type"]))])
+	return Tr.t("cancel.l." + what)
+
+
 func _pending_label() -> String:
 	if pending_tool.begins_with("g"):
 		return Tr.t("type.%d" % int(pending_tool.substr(1)))
@@ -1163,6 +1203,9 @@ func _pending_label() -> String:
 
 func pending_cost() -> int:
 	var c := pending_cell
+	if pending_tool == "cancel":
+		var wi: Dictionary = build.work_at(c.x, c.y)
+		return maxi(0, -int(wi["back"])) if not wi.is_empty() else 0
 	if pending_tool == "bridge":
 		return maxi(0, pending_cells.size() - sim.free_uses("bridge")) * int(D.TOOL_INFO["bridge"]["cost"])
 	match pending_tool:
@@ -1189,6 +1232,8 @@ func pending_cost() -> int:
 
 ## Why the marked spot cannot be built on ("" when it can).
 func _pending_problem() -> String:
+	if pending_tool == "cancel":
+		return "" if not build.work_at(pending_cell.x, pending_cell.y).is_empty() else "err.cancel_done"
 	if pending_tool == "bridge":
 		for bc in pending_cells:
 			var bp: String = sim.bridge_problem(bc.x, bc.y)
@@ -1232,6 +1277,14 @@ func pending_valid() -> bool:
 
 
 func _confirm_pending() -> void:
+	if pending_tool == "cancel":
+		var cr0: String = build.cancel_work(pending_cell.x, pending_cell.y)
+		if cr0 == "":
+			clear_pending()
+			_toast(Tr.t("cancel.done"), 2.0)
+		else:
+			_report(cr0)
+		return
 	if pending_tool == "signal" or pending_tool == "round":
 		# a technician's truck fits it: a quick job, but not instant
 		var fr := build.start_fixture(1 if pending_tool == "signal" else 2, pending_cell.x, pending_cell.y)

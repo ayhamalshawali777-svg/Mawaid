@@ -309,6 +309,100 @@ func _process(_d: float) -> bool:
 		s.free_signals = 0
 		game.hud.update_hud(s, 0.0)
 		check("price comes back at zero", sb.free_n == 0 and sb.cost.text == "$25")
+		# ---- cancelling work that is under way: a tap on it asks, the tick cancels, the cross leaves it be
+		game.release_tool()
+		game.build.plan_clear()
+		var tap := func(c: Vector2i) -> void:
+			game._press_now(_cp(c), "")
+			game._release()
+		# (a) a garage site
+		if spot2.x >= 0:
+			var mg: int = s.money
+			var fg: int = int(Data.TYPES[0]["cost"])
+			check("start a site to cancel", game.build.start_site(0, spot2.x, spot2.y) == "" and s.money == mg - fg)
+			tap.call(Vector2i(spot2.x + 1, spot2.y + 1))
+			check("tap on the site asks to cancel", game.pending_tool == "cancel" and game.pending_valid() and game.hud.plan_ok.visible)
+			game.cancel_plan()
+			check("cross leaves the site be", game.build.sites.size() == 1 and game.pending_tool == "")
+			tap.call(Vector2i(spot2.x, spot2.y))
+			game.confirm_plan()
+			check("tick cancels the site and refunds in full", game.build.sites.is_empty() and s.money == mg and game.build.site_free(spot2.x, spot2.y) and game.pending_tool == "")
+		# (b) road works: only the tapped tile is dropped
+		var lc := Vector2i(-1, -1)
+		for yy in range(s.area.position.y + 2, s.area.end.y - 2):
+			for xx in range(s.area.position.x + 2, s.area.end.x - 6):
+				if lc.x < 0:
+					var okl := true
+					for dx in 5:
+						var ql: int = s.idx(xx + dx, yy)
+						if s.terrain[ql] != 0 or s.road[ql] != 0 or s.bld[ql] >= 0 or game.build.clear_fee(xx + dx, yy) > 0 or not game.build.site_free(xx + dx, yy):
+							okl = false
+					if okl:
+						lc = Vector2i(xx, yy)
+		check("free strip for a road cancel test", lc.x >= 0)
+		if lc.x >= 0:
+			var ml: int = s.money
+			for dx in 4:
+				game.build.plan_add(lc.x + dx, lc.y, 1)
+			game.build.confirm()
+			check("road job paid and running", game.build.jobs.size() == 1 and s.money == ml - 8)
+			for _i in 20:
+				game.build.update(0.05)
+			tap.call(Vector2i(lc.x + 2, lc.y))
+			check("tap on a road tile being built asks to cancel", game.pending_tool == "cancel" and game.build.work_at(lc.x + 2, lc.y).get("what", "") == "road" and int(game.build.work_at(lc.x + 2, lc.y)["back"]) == 2)
+			game.confirm_plan()
+			check("that tile is refunded and free again", s.money == ml - 6 and not game.build.reserved.has(game.build.key_of(lc.x + 2, lc.y)) and game.build.plan_add(lc.x + 2, lc.y, 1) == "")
+			game.build.plan_clear()
+			run_all.call()
+			var rd: Array = []
+			for dx in 4:
+				rd.append(s.road[s.idx(lc.x + dx, lc.y)] != 0)
+			check("the crew built the other three, not the cancelled one (%s)" % str(rd), rd == [true, true, false, true])
+			# (c) demolition of two of those: cancel one
+			game._select_tool("erase")
+			game._press_now(_cp(lc), "")
+			game._motion(_cp(Vector2i(lc.x + 1, lc.y)))
+			game._release()
+			game.confirm_plan()
+			game.release_tool()
+			tap.call(Vector2i(lc.x + 1, lc.y))
+			check("tap on a tile being demolished asks", game.pending_tool == "cancel" and game.build.work_at(lc.x + 1, lc.y).get("what", "") == "demo")
+			game.confirm_plan()
+			run_all.call()
+			check("demolition: cancelled tile stays, other one is gone", s.road[s.idx(lc.x + 1, lc.y)] != 0 and s.road[s.idx(lc.x, lc.y)] == 0)
+		# (d) a signal being fitted
+		if jc.x >= 0:
+			s.road[s.idx(jc.x + 1, jc.y)] = 1
+			s.road[s.idx(jc.x - 1, jc.y)] = 1
+			s.ctrl[s.idx(jc.x, jc.y)] = 0
+			s.net_ver += 1
+			var mf: int = s.money
+			check("fitting started", game.build.start_fixture(1, jc.x, jc.y) == "")
+			tap.call(jc)
+			game.confirm_plan()
+			check("signal job cancelled and refunded", game.build.fixtures.is_empty() and s.money == mf and s.ctrl[s.idx(jc.x, jc.y)] == 0)
+		# (e) a garage being demolished comes back
+		s.place_garage_prepaid(0, spot.x, spot.y)
+		var gd = s.garage_at_cell(spot.x, spot.y)
+		if gd != null:
+			gd.bays = 2
+			gd.turbo = 1
+		if gd != null and gd.used() + gd.incoming == 0:
+			var bays0: int = gd.bays
+			var mdm: int = s.money
+			game._select_tool("erase")
+			game._press_now(_cp(spot), "")
+			game._release()
+			game.confirm_plan()
+			game.release_tool()
+			check("demolition site stands where the garage was", game.build.sites.size() == 1 and s.garage_at_cell(spot.x, spot.y) == null and s.money > mdm)
+			tap.call(spot)
+			check("cancel question offers to restore it", game.pending_tool == "cancel" and int(game.build.work_at(spot.x, spot.y)["back"]) < 0)
+			game.confirm_plan()
+			var gback = s.garage_at_cell(spot.x, spot.y)
+			check("garage is back with its bays and the money is as before", gback != null and gback.bays == bays0 and gback.turbo == 1 and s.money == mdm and game.build.sites.is_empty())
+		else:
+			check("garage not available for the restore test (busy)", true)
 		# ---- rarity perk cards ----
 		var Dd = load("res://scripts/core/data.gd")
 		var counts := [0, 0, 0, 0, 0]

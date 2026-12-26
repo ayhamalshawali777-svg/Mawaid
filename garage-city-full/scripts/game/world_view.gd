@@ -575,6 +575,17 @@ func _draw_place_preview() -> void:
 	var ok: bool = game.pending_valid() and sim.money >= game.pending_cost()
 	var col := Color(0.3, 0.9, 0.5, 0.45) if ok else Color(1.0, 0.3, 0.3, 0.45)
 	var pulse := 0.75 + 0.25 * sin(anim_t * 5.0)
+	if t == "cancel":
+		var wi: Dictionary = game.build.work_at(c.x, c.y)
+		if not wi.is_empty():
+			var cr := Rect2(int(wi["x"]) * CELL, int(wi["y"]) * CELL, int(wi["w"]) * CELL, int(wi["w"]) * CELL)
+			Icons.rr(self, cr, Color(1.0, 0.55, 0.15, 0.4), 6)
+			draw_rect(cr.grow(-1.0), Color(1, 1, 1, 0.9 * pulse), false, 3.0)
+			var cc := cr.get_center()
+			var xr: float = CELL * 0.3
+			draw_line(cc + Vector2(-xr, -xr), cc + Vector2(xr, xr), Color(1, 1, 1, 0.95), 4.0)
+			draw_line(cc + Vector2(-xr, xr), cc + Vector2(xr, -xr), Color(1, 1, 1, 0.95), 4.0)
+		return
 	if t == "bridge":
 		for bc in game.pending_cells:
 			var br := Rect2(bc.x * CELL, bc.y * CELL, CELL, CELL)

@@ -274,6 +274,118 @@ func _step_sites(delta: float) -> void:
 			i += 1
 
 
+## ------------------------------------------------------------------ cancelling work that is under way
+## What is being built or demolished on this tile right now? {} when nothing. Otherwise
+## {kind: "job" | "site" | "fixture", what: "road" | "avenue" | "bridge" | "demo" | "garage" | "signal" | "round" | "garage_demo",
+##  type: garage type, back: money the player gets back (negative = must pay to restore), x, y, w: the tile / 2x2 spot that is worked on}.
+func work_at(x: int, y: int) -> Dictionary:
+	if not sim.inb(x, y):
+		return {}
+	for job in jobs:
+		var cells: Array = job["cells"]
+		for k in cells.size():
+			var c: Dictionary = cells[k]
+			if int(c["x"]) != x or int(c["y"]) != y or int(c["stage"]) >= 3 or bool(c.get("cancel", false)):
+				continue
+			var what := "demo" if bool(c["demo"]) else ("bridge" if bool(c["br"]) else ("road" if int(c["k"]) == 1 else "avenue"))
+			var back: int = 0 if bool(c["demo"]) else int(c["cost"])
+			if not bool(c["demo"]) and _dig_stays(job, k):
+				back -= int(c.get("fee", 0))      # the excavator has done (or is doing) its part
+			return {"kind": "job", "what": what, "type": 0, "back": maxi(0, back), "x": x, "y": y, "w": 1}
+	for st in sites:
+		if x >= int(st["x"]) and x <= int(st["x"]) + 1 and y >= int(st["y"]) and y <= int(st["y"]) + 1:
+			if bool(st.get("demo", false)):
+				return {"kind": "site", "what": "garage_demo", "type": int(st["type"]), "back": -int(st.get("back", 0)), "x": int(st["x"]), "y": int(st["y"]), "w": 2}
+			return {"kind": "site", "what": "garage", "type": int(st["type"]), "back": int(st["cost"]), "x": int(st["x"]), "y": int(st["y"]), "w": 2}
+	for f in fixtures:
+		if int(f["x"]) == x and int(f["y"]) == y:
+			return {"kind": "fixture", "what": "signal" if int(f["c"]) == 1 else "round", "type": 0, "back": int(f["cost"]), "x": x, "y": y, "w": 1}
+	return {}
+
+
+## Has the excavation crew already started on (or finished) the tree / rock of this tile? (then its fee is not refunded)
+func _dig_stays(job: Dictionary, cell_k: int) -> bool:
+	var dig: Array = job["dig"]
+	for pos in dig.size():
+		if int(dig[pos]["k"]) == cell_k:
+			return pos <= int(job["dig_i"])
+	return false
+
+
+## Stops the work on this tile: the crew leaves it as it is, the money comes back. "" = done, else an error key.
+func cancel_work(x: int, y: int) -> String:
+	var w: Dictionary = work_at(x, y)
+	if w.is_empty():
+		return "err.cancel_done"
+	var back: int = int(w["back"])
+	if back < 0 and sim.money < -back:
+		return "err.money"
+	match str(w["kind"]):
+		"job":
+			for j in jobs.size():
+				var job: Dictionary = jobs[j]
+				var cells: Array = job["cells"]
+				var left := 0
+				for k in cells.size():
+					var c: Dictionary = cells[k]
+					if int(c["x"]) == x and int(c["y"]) == y and int(c["stage"]) < 3 and not bool(c.get("cancel", false)):
+						c["cancel"] = true
+						c["shown"] = true
+						reserved.erase(key_of(x, y))
+						var dig: Array = job["dig"]
+						for pos in range(dig.size() - 1, -1, -1):        # a tree / rock nobody has started on is left alone
+							if int(dig[pos]["k"]) == k and pos > int(job["dig_i"]):
+								dig.remove_at(pos)
+					elif int(c["stage"]) < 3 and not bool(c.get("cancel", false)):
+						left += 1
+				sim.money += back
+				if left == 0:
+					for c2 in cells:
+						if not bool(c2.get("cancel", false)):
+							reserved.erase(key_of(int(c2["x"]), int(c2["y"])))
+					jobs.remove_at(j)             # nothing left to do: the crew packs up
+				clear_ver += 1
+				sim.net_ver += 1
+				break
+		"site":
+			for i in sites.size():
+				var st: Dictionary = sites[i]
+				if int(st["x"]) != int(w["x"]) or int(st["y"]) != int(w["y"]):
+					continue
+				if bool(st.get("demo", false)):
+					if not sim.place_garage_prepaid(int(st["type"]), int(st["x"]), int(st["y"])):
+						return "err.space"
+					sim.money += back                  # (negative) the refund it had paid out is handed back
+					var g = sim.garage_at_cell(int(st["x"]), int(st["y"]))
+					if g != null:
+						g.bays = int(st.get("bays", 1))
+						g.turbo = int(st.get("turbo", 0))
+				else:
+					sim.money += back
+					if bool(st.get("free", false)):
+						sim._give("g%d" % int(st["type"]), 1)
+				for yy in range(int(st["y"]), int(st["y"]) + 2):
+					for xx in range(int(st["x"]), int(st["x"]) + 2):
+						site_cells.erase(key_of(xx, yy))
+				sites.remove_at(i)
+				clear_ver += 1
+				break
+		"fixture":
+			for i in fixtures.size():
+				var f: Dictionary = fixtures[i]
+				if int(f["x"]) != x or int(f["y"]) != y:
+					continue
+				sim.money += back
+				if bool(f["free"]):
+					var ft := "signal" if int(f["c"]) == 1 else "round"
+					sim.free[ft] = sim.free_uses(ft) + 1
+				fixture_cells.erase(key_of(x, y))
+				fixtures.remove_at(i)
+				break
+	sim.sfx.emit("click")
+	return ""
+
+
 ## ------------------------------------------------------------------ signals and roundabouts: a quick job for a technician's truck
 func fixture_busy(x: int, y: int) -> bool:
 	return fixture_cells.has(key_of(x, y))
@@ -397,10 +509,14 @@ func start_demo_site(e: Dictionary) -> String:
 	if str(info["err"]) != "" or not bool(info.get("garage", false)):
 		return str(info["err"])
 	var type: int = int(info["gtype"])
+	var g = sim.garage_at_cell(x, y)
+	var bays: int = g.bays if g != null else 1
+	var turbo: int = g.turbo if g != null else 0
 	var r: String = sim.build("erase", x, y)
 	if r != "":
 		return r
-	sites.append({"type": type, "x": x, "y": y, "t": 0.0, "dur": 6.0, "fx": 0.0, "cost": 0, "demo": true})
+	sites.append({"type": type, "x": x, "y": y, "t": 0.0, "dur": 6.0, "fx": 0.0, "cost": 0, "demo": true,
+		"back": int(info["refund"]), "bays": bays, "turbo": turbo})
 	for yy in range(y, y + 2):
 		for xx in range(x, x + 2):
 			site_cells[key_of(xx, yy)] = true
@@ -575,7 +691,7 @@ func _make_job(entries: Array) -> Dictionary:
 	var cells: Array = []
 	var ok := {}
 	for e in entries:
-		cells.append({"x": int(e["x"]), "y": int(e["y"]), "k": int(e["k"]), "cost": int(e["cost"]), "stage": 0, "shown": false, "ok": true, "ri": 0, "br": bool(e.get("bridge", false)), "demo": bool(e.get("demo", false))})
+		cells.append({"x": int(e["x"]), "y": int(e["y"]), "k": int(e["k"]), "cost": int(e["cost"]), "fee": int(e.get("fee", 0)), "stage": 0, "shown": false, "ok": true, "ri": 0, "br": bool(e.get("bridge", false)), "demo": bool(e.get("demo", false))})
 		ok[int(e["y"]) * COLS + int(e["x"])] = true
 	# the crew's drive: in from the map edge on the cheapest way (roads first, never through buildings),
 	# along the planned tiles (detours between separate pieces), and out again
@@ -643,7 +759,8 @@ func update(delta_real: float) -> void:
 	while i < jobs.size():
 		if _step_job(jobs[i], delta):
 			for c in jobs[i]["cells"]:
-				reserved.erase(key_of(int(c["x"]), int(c["y"])))
+				if not bool(c.get("cancel", false)):        # (a cancelled tile may already belong to a new job)
+					reserved.erase(key_of(int(c["x"]), int(c["y"])))
 			jobs.remove_at(i)
 		else:
 			i += 1
@@ -850,7 +967,7 @@ func _step_job(job: Dictionary, delta: float) -> bool:
 	var cells: Array = job["cells"]
 	for k in cells.size():
 		var c: Dictionary = cells[k]
-		if int(c["stage"]) >= 3:
+		if int(c["stage"]) >= 3 or bool(c.get("cancel", false)):
 			continue
 		var st := 0
 		for q in 3:
