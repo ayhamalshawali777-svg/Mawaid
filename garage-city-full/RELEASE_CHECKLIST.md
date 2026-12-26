@@ -3,7 +3,7 @@
 Status of each item is honest: "done" means done and tested in this repo, "todo" needs you or an account.
 
 ## Done
-- [x] Separate package id `com.garagecity.main`, current version 1.4.0 (code 140).
+- [x] Separate package id `com.garagecity.main`, current version 1.5.0 (code 150).
 - [x] Debug-signed APK builds and verifies (`apksigner verify`).
 - [x] No network permission, no analytics, no ad SDK in the app. It stores only the save file and settings on the device.
 - [x] English + Arabic UI, RTL layout.
