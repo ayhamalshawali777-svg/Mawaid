@@ -231,6 +231,8 @@ func _build_hud() -> void:
 	hud.tool_pressed.connect(_select_tool)
 	hud.plan_confirm.connect(confirm_plan)
 	hud.plan_cancel.connect(cancel_plan)
+	hud.power_fix.connect(_fix_power)
+	hud.power_generator.connect(_buy_generator)
 	hud.zoom_pressed.connect(_on_zoom_button)
 	ui_root.add_child(hud)
 	ui_root.move_child(hud, 1)
@@ -1383,6 +1385,16 @@ func _confirm_pending() -> void:
 		release_tool()          # built: the pointer is free again
 	else:
 		_report(r)              # not built (money, spot): the mark stays so it can be moved
+
+
+func _fix_power() -> void:
+	if phase == "play" and sim.is_blackout() and not sim.fix_power():
+		_toast("power.nomoney", 2.0)
+
+
+func _buy_generator() -> void:
+	if phase == "play" and not sim.has_generator and not sim.buy_generator():
+		_toast("power.nomoney", 2.0)
 
 
 func confirm_plan() -> void:

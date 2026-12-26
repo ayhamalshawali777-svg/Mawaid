@@ -122,6 +122,26 @@ func _init() -> void:
 	sg._grow_t = 0.0
 	sg._update_growth(0.05)
 	check("a full map just waits (no crash, no overlap)", sg._house_count >= full and sg._grow_t > 0.0)
+	# --- power cuts: pay to restore, or buy a generator
+	var pw = Sim.new()
+	pw.setup(D.stage_by_id(16).duplicate(true), 4)
+	check("stage 16 has power cuts, stage 1 has not", pw.has_power_cuts())
+	pw.money = 1000
+	check("nothing to fix without a cut", not pw.fix_power() and pw.money == 1000)
+	pw.blackout_until = pw.time + 16.0
+	check("restore power costs 60 and ends the cut", pw.fix_power() and pw.money == 940 and not pw.is_blackout())
+	pw.blackout_until = pw.time + 16.0
+	pw.money = 100
+	check("not enough money for a generator", not pw.buy_generator() and pw.money == 100 and pw.is_blackout())
+	pw.money = 300
+	check("generator costs 250, ends the cut", pw.buy_generator() and pw.money == 50 and not pw.is_blackout() and not pw.buy_generator())
+	var cuts := 0
+	for _r in 300:
+		pw._event_t = 0.0
+		pw._update_events(0.05)
+		if pw.is_blackout():
+			cuts += 1
+	check("no more power cuts after the generator (%d)" % cuts, cuts == 0)
 	# --- perks
 	var s3 = Sim.new()
 	var st3: Dictionary = D.stage_by_id(10).duplicate(true)

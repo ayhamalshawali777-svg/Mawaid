@@ -144,6 +144,9 @@ var req_count := 0
 var vip_served := 0
 var combo_served := 0
 var blackout_until := -1.0         # signals are dark until this time
+var has_generator := false         # bought in this stage: the power never cuts again
+const POWER_FIX_COST := 60         # end the current power cut at once
+const GENERATOR_COST := 250        # no more power cuts for the rest of the stage
 var festival_until := -1.0         # demand spike until this time
 var perk_pay := 1.0
 var perk_patience := 1.0
@@ -657,6 +660,37 @@ func ramp() -> float:
 
 func is_blackout() -> bool:
 	return time < blackout_until
+
+
+## Can this stage lose power at all?
+func has_power_cuts() -> bool:
+	return bool(st.get("events", false)) and bool(st.get("power_cut", false))
+
+
+## Pays to end the running power cut. False = no cut, or not enough money.
+func fix_power() -> bool:
+	if not is_blackout() or money < POWER_FIX_COST:
+		return false
+	money -= POWER_FIX_COST
+	_restore_power("toast.powerfixed")
+	return true
+
+
+## Pays for a generator: ends a running cut and no new one happens in this stage.
+func buy_generator() -> bool:
+	if has_generator or not has_power_cuts() or money < GENERATOR_COST:
+		return false
+	money -= GENERATOR_COST
+	has_generator = true
+	_restore_power("toast.generator")
+	return true
+
+
+func _restore_power(msg: String) -> void:
+	blackout_until = -1.0
+	toast.emit(msg)
+	popup.emit(Vector2((area.position.x + area.size.x * 0.5) * CELL, (area.position.y + 1) * CELL), "pop.power", Color(0.6, 1.0, 0.7))
+	sfx.emit("place")
 
 
 func is_festival() -> bool:
@@ -1310,7 +1344,7 @@ func _update_events(dt: float) -> void:
 		return
 	_event_t = rng.randf_range(38.0, 60.0)
 	var kinds: Array = ["works"]
-	if st.get("power_cut", false):
+	if st.get("power_cut", false) and not has_generator:
 		kinds.append("power")
 		kinds.append("power")
 	if st.get("festival", false):

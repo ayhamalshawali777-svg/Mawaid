@@ -4,6 +4,7 @@ extends Control
 
 const D = preload("res://scripts/core/data.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
+const SimRules = preload("res://scripts/core/sim.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const W = preload("res://scripts/ui/widgets.gd")
@@ -12,6 +13,8 @@ signal menu_pressed
 signal speed_pressed(index: int)
 signal plan_confirm
 signal plan_cancel
+signal power_fix
+signal power_generator
 signal tool_pressed(tool_id: String)
 signal zoom_pressed(dir: int)   # +1 in, -1 out, 0 = fit whole map
 
@@ -20,6 +23,10 @@ var tool_buttons := {}
 var tool_scroll: ScrollContainer
 var tool_arrows: Array = []
 var lbl_event: Label
+var btn_fix: Button                 # "restore power now" (only during a power cut)
+var btn_gen: Button                 # buy a generator (stages with power cuts); two taps to confirm
+var lbl_gen: Label                  # shown once the generator is installed
+var _gen_arm := 0.0
 var speed_buttons: Array = []
 var chip_time
 var chip_served
@@ -242,10 +249,59 @@ func _build_overlays() -> void:
 	lbl_event.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	lbl_event.add_theme_constant_override("outline_size", 7)
 	add_child(lbl_event)
+	_build_power()
 	lbl_fps = Ui.label("", 16, Color(1, 1, 1, 0.8), -1, false)
 	lbl_fps.position = Vector2(40, 66)
 	lbl_fps.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(lbl_fps)
+
+
+## Power buttons. Layout direction is fixed so Arabic does not mirror the positions.
+func _build_power() -> void:
+	btn_fix = Ui.button(Tr.t("power.fix", [SimRules.POWER_FIX_COST]), Vector2(300, 52), Color(1.0, 0.8, 0.25))
+	btn_fix.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	btn_fix.position = Vector2(490, 146)
+	btn_fix.size = Vector2(300, 52)
+	btn_fix.visible = false
+	btn_fix.pressed.connect(func(): power_fix.emit())
+	add_child(btn_fix)
+	btn_gen = Ui.button("", Vector2(250, 46), Color(0.4, 0.85, 0.55))
+	btn_gen.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	btn_gen.position = Vector2(1280 - 250 - 14, 68)
+	btn_gen.size = Vector2(250, 46)
+	btn_gen.visible = false
+	btn_gen.pressed.connect(_on_generator)
+	add_child(btn_gen)
+	lbl_gen = Ui.label(Tr.t("power.gen_on"), 17, Color(0.6, 1.0, 0.7), HORIZONTAL_ALIGNMENT_CENTER, false)
+	lbl_gen.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	lbl_gen.position = Vector2(1280 - 250 - 14, 70)
+	lbl_gen.size = Vector2(250, 30)
+	lbl_gen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl_gen.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	lbl_gen.add_theme_constant_override("outline_size", 6)
+	lbl_gen.visible = false
+	add_child(lbl_gen)
+
+
+func _on_generator() -> void:
+	if _gen_arm > 0.0:
+		_gen_arm = 0.0
+		power_generator.emit()
+	else:
+		_gen_arm = 3.0               # an expensive purchase: the second tap confirms
+
+
+func _update_power(sim, delta: float) -> void:
+	_gen_arm = maxf(0.0, _gen_arm - delta)
+	var has_cuts: bool = sim.has_power_cuts()
+	btn_gen.visible = has_cuts and not sim.has_generator
+	lbl_gen.visible = has_cuts and sim.has_generator
+	btn_fix.visible = has_cuts and sim.is_blackout()
+	if btn_gen.visible:
+		btn_gen.text = Tr.t("power.gen_confirm" if _gen_arm > 0.0 else "power.gen", [sim.GENERATOR_COST])
+		btn_gen.modulate.a = 1.0 if sim.money >= sim.GENERATOR_COST else 0.55
+	if btn_fix.visible:
+		btn_fix.modulate.a = 1.0 if sim.money >= sim.POWER_FIX_COST else 0.55
 
 
 static func tool_info(tid: String) -> Dictionary:
@@ -404,6 +460,7 @@ func update_hud(sim, delta: float) -> void:
 		hint_panel.modulate.a = clampf(_hint_t, 0.0, 1.0)
 	else:
 		hint_panel.modulate.a = 0.0
+	_update_power(sim, delta)
 	if sim.is_blackout():
 		lbl_event.text = "%s  %ds" % [Tr.t("hud.blackout"), int(ceil(sim.blackout_until - sim.time))]
 		lbl_event.add_theme_color_override("font_color", Color(1.0, 0.8, 0.25))
