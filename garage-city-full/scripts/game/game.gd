@@ -1158,6 +1158,8 @@ func _pending_problem() -> String:
 	var i: int = sim.idx(c.x, c.y)
 	match pending_tool:
 		"signal", "round":
+			if build.fixture_busy(c.x, c.y):
+				return "err.working"
 			if sim.road[i] == 0:
 				return "err.junction_road"
 			if sim.ctrl[i] == 3:
@@ -1187,6 +1189,16 @@ func pending_valid() -> bool:
 
 
 func _confirm_pending() -> void:
+	if pending_tool == "signal" or pending_tool == "round":
+		# a technician's truck fits it: a quick job, but not instant
+		var fr := build.start_fixture(1 if pending_tool == "signal" else 2, pending_cell.x, pending_cell.y)
+		if fr == "" or fr == "skip":
+			release_tool()
+			if fr == "":
+				Snd.sfx("place")
+		else:
+			_report(fr)
+		return
 	if pending_tool.begins_with("g"):
 		# a garage is built by builders on a site, slower than a road or a bridge
 		var gr := build.start_site(int(pending_tool.substr(1)), pending_cell.x, pending_cell.y)

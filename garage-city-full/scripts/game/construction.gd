@@ -35,6 +35,8 @@ var clear_ver := 0
 var parts: Array = []
 var sites: Array = []          # garages under construction: {type, x, y, t, dur, fx}
 var site_cells: Dictionary = {} # cell key -> true while builders occupy it
+var fixtures: Array = []       # signals / roundabouts being fitted: {x, y, c, t, dur, cost, free, fx}
+var fixture_cells: Dictionary = {}
 var rng := RandomNumberGenerator.new()
 var t := 0.0
 
@@ -132,7 +134,7 @@ func plan_add_bridge(x: int, y: int) -> String:
 	if not sim.inb(x, y):
 		return "skip"
 	var key := key_of(x, y)
-	if reserved.has(key) or site_cells.has(key):
+	if reserved.has(key) or site_cells.has(key) or fixture_cells.has(key):
 		return "skip"
 	var pr: String = sim.bridge_problem(x, y)
 	if pr != "":
@@ -215,6 +217,63 @@ func _step_sites(delta: float) -> void:
 			i += 1
 
 
+## ------------------------------------------------------------------ signals and roundabouts: a quick job for a technician's truck
+func fixture_busy(x: int, y: int) -> bool:
+	return fixture_cells.has(key_of(x, y))
+
+
+## Pays for a signal (c = 1) or roundabout (c = 2) and starts the quick fitting job. Returns "" / "skip" / an error key.
+func start_fixture(c: int, x: int, y: int) -> String:
+	if not sim.inb(x, y):
+		return "skip"
+	var i: int = sim.idx(x, y)
+	if sim.road[i] == 0:
+		return "err.junction_road"
+	if sim.ctrl[i] == 3:
+		return "err.not_bridge"
+	if sim.ctrl[i] == c:
+		return "skip"
+	if sim.nbr_count(i) < 3:
+		return "err.junction_3"
+	if fixture_busy(x, y) or reserved.has(key_of(x, y)):
+		return "err.working"
+	var cost: int = int(D.TOOL_INFO["signal"]["cost"]) if c == 1 else int(D.TOOL_INFO["round"]["cost"])
+	var free: bool = c == 1 and sim.free_signals > 0
+	if free:
+		cost = 0
+	if sim.money < cost:
+		return "err.money"
+	if free:
+		sim.free_signals -= 1
+	sim.money -= cost
+	fixtures.append({"x": x, "y": y, "c": c, "t": 0.0, "dur": 2.4 if c == 1 else 3.6, "cost": cost, "free": free, "fx": 0.0})
+	fixture_cells[key_of(x, y)] = true
+	sim.sfx.emit("place")
+	return ""
+
+
+func _step_fixtures(delta: float) -> void:
+	var i := 0
+	while i < fixtures.size():
+		var f: Dictionary = fixtures[i]
+		f["t"] = float(f["t"]) + delta
+		f["fx"] = float(f["fx"]) - delta
+		var cp := _centre(Vector2i(int(f["x"]), int(f["y"])))
+		if float(f["fx"]) <= 0.0 and float(f["t"]) < float(f["dur"]):
+			f["fx"] = rng.randf_range(0.1, 0.25)
+			parts.append({"pos": cp + Vector2(rng.randf_range(-6, 6), rng.randf_range(-6, 6)), "vel": Vector2(rng.randf_range(-14, 14), rng.randf_range(-22, -8)),
+				"age": 0.0, "life": rng.randf_range(0.3, 0.6), "r": rng.randf_range(1.2, 2.2), "col": Color(1.0, 0.85, 0.4, 0.9)})
+		if float(f["t"]) >= float(f["dur"]):
+			fixture_cells.erase(key_of(int(f["x"]), int(f["y"])))
+			if not sim.place_ctrl_prepaid(int(f["x"]), int(f["y"]), int(f["c"])):
+				sim.money += int(f["cost"])            # the junction is gone: refund
+				if bool(f["free"]):
+					sim.free_signals += 1
+			fixtures.remove_at(i)
+		else:
+			i += 1
+
+
 func plan_remove(x: int, y: int) -> void:
 	var key := key_of(x, y)
 	if not plan_idx.has(key):
@@ -258,7 +317,7 @@ func confirm() -> String:
 
 
 func busy() -> bool:
-	return not jobs.is_empty() or not sites.is_empty()
+	return not jobs.is_empty() or not sites.is_empty() or not fixtures.is_empty()
 
 
 # ------------------------------------------------------------------ crews
@@ -430,6 +489,7 @@ func _make_job(entries: Array) -> Dictionary:
 func update(delta: float) -> void:
 	t += delta
 	_step_sites(delta)
+	_step_fixtures(delta)
 	var i := 0
 	while i < jobs.size():
 		if _step_job(jobs[i], delta):
@@ -858,6 +918,36 @@ func _fresh(ci: CanvasItem, o: Vector2, x: int, y: int, k: int, at: float) -> vo
 		var ph: float = fposmod(at * 0.45 + Art.hash2(x, y, 650 + q) * 3.0, 1.0)
 		var p := o + Vector2(10.0 + float(q) * 16.0 + sin(ph * 6.0) * 2.0, CELL - 6.0 - ph * 22.0)
 		ci.draw_circle(p, 2.0 + ph * 3.5, Color(1, 1, 1, 0.16 * (1.0 - ph)))
+
+
+## Signals / roundabouts being fitted: cones round the junction, a technician's pickup, the post or ring growing, welding sparks.
+func draw_fixtures(ci: CanvasItem, at: float) -> void:
+	for f in fixtures:
+		var o := Vector2(int(f["x"]) * CELL, int(f["y"]) * CELL)
+		var cp := o + Vector2(CELL * 0.5, CELL * 0.5)
+		var p: float = clampf(float(f["t"]) / float(f["dur"]), 0.0, 1.0)
+		var pulse: float = 0.5 + 0.5 * sin(at * 8.0)
+		ci.draw_rect(Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.7, 0.2, 0.16 + 0.1 * pulse))
+		ci.draw_rect(Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.7, 0.2, 0.9), false, 2.0)
+		if int(f["c"]) == 2:
+			ci.draw_arc(cp, 12.0, -PI * 0.5, -PI * 0.5 + TAU * p, 28, Color(0.95, 0.95, 1.0, 0.95), 3.0)
+			ci.draw_circle(cp, 5.0 * p, Color(0.3, 0.6, 0.3, 0.9))
+		else:
+			var h: float = 15.0 * clampf(p / 0.6, 0.0, 1.0)
+			ci.draw_rect(Rect2(cp.x + 9.0, cp.y - h + 6.0, 3.0, h), Color(0.18, 0.18, 0.2))
+			if p > 0.6:
+				var bx := Rect2(cp.x + 6.0, cp.y - 13.0, 9.0, 14.0)
+				ci.draw_rect(bx, Color(0.08, 0.08, 0.1))
+				var ph: int = int(at * 3.0) % 3
+				for k in 3:
+					ci.draw_circle(Vector2(bx.position.x + 4.5, bx.position.y + 3.0 + float(k) * 4.0), 1.6,
+						[Color(1, 0.2, 0.2), Color(1, 0.8, 0.2), Color(0.3, 1, 0.4)][k] if k == ph else Color(0.25, 0.25, 0.28))
+		CArt.cone(ci, o + Vector2(2, CELL - 2))
+		CArt.cone(ci, o + Vector2(CELL - 2, 2))
+		CArt.pickup(ci, o + Vector2(CELL * 0.5 - 6.0, CELL - 6.0), 0.0, at)
+		var bar := Rect2(o.x + 3, o.y - 7.0, CELL - 6, 4.0)
+		ci.draw_rect(bar, Color(0, 0, 0, 0.55))
+		ci.draw_rect(Rect2(bar.position + Vector2(0.5, 0.5), Vector2((bar.size.x - 1.0) * p, bar.size.y - 1.0)), Color(0.4, 0.9, 0.5))
 
 
 ## Garages under construction: fenced site, concrete slab, the building rising behind scaffolding, a tower crane, a material truck.

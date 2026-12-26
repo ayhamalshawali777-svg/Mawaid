@@ -124,6 +124,26 @@ static func flatbed(ci: CanvasItem, pos: Vector2, ang: float, t: float, load: in
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## Technician's pickup (small, with a roof light bar and a ladder rack).
+static func pickup(ci: CanvasItem, pos: Vector2, ang: float, t: float) -> void:
+	_shadow(ci, pos, ang, Vector2(26, 13))
+	ci.draw_rect(Rect2(-12, -6.5, 3, 2.4), Color(0.07, 0.07, 0.09))
+	ci.draw_rect(Rect2(-12, 4.1, 3, 2.4), Color(0.07, 0.07, 0.09))
+	ci.draw_rect(Rect2(5, -6.5, 3, 2.4), Color(0.07, 0.07, 0.09))
+	ci.draw_rect(Rect2(5, 4.1, 3, 2.4), Color(0.07, 0.07, 0.09))
+	Icons.rrp(ci, Rect2(-13, -6, 15, 12), Color(0.82, 0.84, 0.88), 2.0)          # bed
+	ci.draw_line(Vector2(-12, -3), Vector2(1, -3), Color(0.65, 0.5, 0.2), 1.4)   # ladder rack
+	ci.draw_line(Vector2(-12, 3), Vector2(1, 3), Color(0.65, 0.5, 0.2), 1.4)
+	for k in 4:
+		ci.draw_line(Vector2(-10.0 + float(k) * 3.6, -3), Vector2(-10.0 + float(k) * 3.6, 3), Color(0.65, 0.5, 0.2), 1.0)
+	Icons.rrp(ci, Rect2(1, -6, 11, 12), Color(0.95, 0.5, 0.1), 2.6)               # cab
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(7.5, -4.6), Vector2(11, -3.6), Vector2(11, 3.6), Vector2(7.5, 4.6)]), Color(0.5, 0.7, 0.85))
+	ci.draw_rect(Rect2(11.4, -5.4, 1.2, 1.8), Color(1.0, 0.96, 0.7))
+	ci.draw_rect(Rect2(11.4, 3.6, 1.2, 1.8), Color(1.0, 0.96, 0.7))
+	_beacon(ci, Vector2(3.0, 0.0), t, 0.1)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 static func paver(ci: CanvasItem, pos: Vector2, ang: float, t: float) -> void:
 	_shadow(ci, pos, ang, Vector2(46, 18))
 	var tyre := Color(0.07, 0.07, 0.09)

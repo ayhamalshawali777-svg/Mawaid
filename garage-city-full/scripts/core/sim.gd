@@ -736,6 +736,25 @@ func _place_ctrl(x: int, y: int, c: int) -> String:
 	return ""
 
 
+## A signal / roundabout that was already paid for (the technicians finish it). Returns false if the tile no longer takes one.
+func place_ctrl_prepaid(x: int, y: int, c: int) -> bool:
+	if not inb(x, y):
+		return false
+	var i := idx(x, y)
+	if road[i] == 0 or ctrl[i] == 3 or nbr_count(i) < 3:
+		return false
+	if ctrl[i] == c:
+		return true
+	if ctrl[i] == 1:
+		money += int(D.TOOL_INFO["signal"]["cost"] / 2)
+	elif ctrl[i] == 2:
+		money += int(D.TOOL_INFO["round"]["cost"] / 2)
+	ctrl[i] = c
+	net_ver += 1
+	sfx.emit("place")
+	return true
+
+
 ## Can a bridge go on this cell? "" = yes, "skip" = nothing to do there, otherwise an error key. Changes nothing.
 func bridge_problem(x: int, y: int) -> String:
 	if not inb(x, y):

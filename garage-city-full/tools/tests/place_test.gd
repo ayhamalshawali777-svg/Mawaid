@@ -151,6 +151,62 @@ func _process(_d: float) -> bool:
 			game._press_now(_cp(Vector2i(w1.x, w1.y + 1)) if s.terrain[s.idx(w1.x, w1.y + 1)] == 1 else _cp(w1), "")
 			game._release()
 			game.release_tool()
+		# signals / roundabouts: a quick technician job
+		var jc := Vector2i(-1, -1)
+		for yy in range(s.area.position.y + 2, s.area.end.y - 2):
+			for xx in range(s.area.position.x + 2, s.area.end.x - 2):
+				if jc.x < 0:
+					var free3 := true
+					for dy in range(-1, 2):
+						for dx in range(-1, 2):
+							var q3: int = s.idx(xx + dx, yy + dy)
+							if s.terrain[q3] != 0 or s.road[q3] != 0 or s.bld[q3] >= 0 or not game.build.site_free(xx + dx, yy + dy):
+								free3 = false
+					if free3:
+						jc = Vector2i(xx, yy)
+		check("found a free 3x3 for a junction", jc.x >= 0)
+		if jc.x >= 0:
+			for d5 in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				s.road[s.idx(jc.x + d5.x, jc.y + d5.y)] = 1
+			s.net_ver += 1
+			var ji: int = s.idx(jc.x, jc.y)
+			var mj: int = s.money
+			game._select_tool("signal")
+			game._press_now(_cp(jc), "")
+			game._release()
+			check("signal marked only", game.pending_tool == "signal" and s.ctrl[ji] == 0 and s.money == mj)
+			game.confirm_plan()
+			check("tick starts a fitting job and pays", game.build.fixture_busy(jc.x, jc.y) and s.ctrl[ji] == 0 and s.money == mj - 25 and game.tool == "")
+			var fsteps := 0
+			while not game.build.fixtures.is_empty() and fsteps < 400:
+				game.build.update(0.05)
+				fsteps += 1
+			check("signal fitted quickly (%.1f s)" % (float(fsteps) * 0.05), s.ctrl[ji] == 1 and fsteps * 0.05 >= 2.0 and fsteps * 0.05 <= 3.0)
+			game._select_tool("round")
+			game._press_now(_cp(jc), "")
+			game._release()
+			game.confirm_plan()
+			check("busy cell refuses a second job", game.build.fixture_busy(jc.x, jc.y) and game.build.start_fixture(2, jc.x, jc.y) == "err.working")
+			fsteps = 0
+			while not game.build.fixtures.is_empty() and fsteps < 400:
+				game.build.update(0.05)
+				fsteps += 1
+			check("roundabout fitted (%.1f s), signal refunded half" % (float(fsteps) * 0.05), s.ctrl[ji] == 2 and fsteps * 0.05 >= 3.0 and fsteps * 0.05 <= 4.5)
+			# the junction disappears while the job runs: refund
+			game._select_tool("signal")
+			game._press_now(_cp(jc), "")
+			game._release()
+			var mr: int = s.money
+			game.confirm_plan()
+			s.road[s.idx(jc.x + 1, jc.y)] = 0
+			s.road[s.idx(jc.x - 1, jc.y)] = 0
+			s.net_ver += 1
+			fsteps = 0
+			while not game.build.fixtures.is_empty() and fsteps < 400:
+				game.build.update(0.05)
+				fsteps += 1
+			check("fitting on a gone junction is refunded", s.ctrl[ji] == 2 and s.money == mr)
+			game.release_tool()
 		print("fails: ", fails)
 		quit(fails)
 	return false

@@ -84,6 +84,7 @@ func _draw() -> void:
 	_draw_cars()
 	game.build.draw_vehicles(self, anim_t)
 	game.build.draw_sites(self, anim_t, _font)
+	game.build.draw_fixtures(self, anim_t)
 	if _fx_on:
 		life.draw_sky_life(self, game.night, game.rain)
 	if game.night:
