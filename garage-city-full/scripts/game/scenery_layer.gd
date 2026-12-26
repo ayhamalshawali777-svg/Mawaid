@@ -46,6 +46,8 @@ func _draw() -> void:
 	for b in sim.buildings:
 		if b.removed:
 			continue
+		if b.kind == "house" and b.build_t > 0.0:
+			continue          # still a building site (drawn live by the world view)
 		if b.kind == "house":
 			var sd: int = (b.x * 7 + b.y * 13) % 5 + 5 * int(Art.hash2(b.x, b.y, 301) * 8.0) + 40 * int(Art.hash2(b.x, b.y, 302) * 6.0)
 			Art.house(self, b.x * CELL, b.y * CELL, CELL, sd, false, theme)

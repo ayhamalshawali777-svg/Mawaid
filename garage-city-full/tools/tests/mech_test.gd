@@ -31,6 +31,31 @@ func _init() -> void:
 	s2.setup(D.stage_by_id(14).duplicate(true), 5)
 	check("fixed roads cannot be erased", s2._erase(s2.st["roads"][0][0], s2.st["roads"][0][1]) == "err.fixed")
 	check("prebuilt one-ways loaded", s2.st["oneways"].size() > 0 and s2.oneway[s2.idx(s2.st["oneways"][0][0], s2.st["oneways"][0][1])] > 0)
+	# --- a new house is BUILT (site, then residents), it does not just appear
+	var sh = Sim.new()
+	sh.setup(D.stage_by_id(6).duplicate(true), 11)
+	var nb0: int = sh.buildings.size()
+	var started := false
+	var newh = null
+	for _i in 4000:
+		sh.update(0.05)
+		if sh.buildings.size() > nb0 and sh.buildings[sh.buildings.size() - 1].kind == "house":
+			newh = sh.buildings[sh.buildings.size() - 1]
+			started = true
+			break
+		nb0 = sh.buildings.size()
+	check("growth adds a house", started and newh != null and newh.kind == "house")
+	if newh != null:
+		check("new house starts as a building site", newh.build_t > 6.0 and newh.build_t <= 9.0 and newh.pending.is_empty())
+		var v0: int = sh.net_ver
+		var reqs := 0
+		var left0: float = newh.build_t
+		for _i in int(left0 / 0.05) + 4:
+			sh.update(0.05)
+			if newh.build_t > 0.0:
+				reqs += newh.pending.size()
+		check("no requests while under construction", reqs == 0)
+		check("finished: residents allowed and map redrawn", newh.build_t == 0.0 and sh.net_ver > v0)
 	# --- perks
 	var s3 = Sim.new()
 	var st3: Dictionary = D.stage_by_id(10).duplicate(true)

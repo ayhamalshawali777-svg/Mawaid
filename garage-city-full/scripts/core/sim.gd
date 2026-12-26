@@ -46,6 +46,8 @@ class Building:
 	var lot := 2
 	var turbo := 0
 	var removed := false
+	var build_t := 0.0       # seconds of building work still to do (new houses are built, they do not just appear)
+	var build_dur := 0.0
 	var active: Array = []
 	var parked: Array = []
 	var incoming := 0
@@ -1248,7 +1250,9 @@ func _update_growth(dt: float) -> void:
 					ok = false
 		if not ok:
 			continue
-		_add_house(x, y)
+		var nh := _add_house(x, y)
+		nh.build_dur = rng.randf_range(7.0, 9.0)       # a house takes a while: slower than a road or a bridge
+		nh.build_t = nh.build_dur
 		toast.emit("toast.newhouse")
 		popup.emit(center(i), "pop.newhouse", Color(1, 1, 1))
 		sfx.emit("place")
@@ -1260,6 +1264,15 @@ func _update_houses(dt: float) -> void:
 	var rp := ramp()
 	for b in buildings:
 		if b.removed or b.kind == "garage":
+			continue
+		if b.build_t > 0.0:                  # still being built: no residents yet, no requests
+			b.build_t -= dt
+			if b.build_t <= 0.0:
+				b.build_t = 0.0
+				b.spawn_t = rng.randf_range(3.0, 6.0)
+				net_ver += 1                 # the finished house is drawn into the map
+				sfx.emit("place")
+				popup.emit(center(idx(b.x, b.y)), "pop.househome", Color(1, 1, 1))
 			continue
 		if b.kind == "landmark" and not b.unlocked:
 			continue

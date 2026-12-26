@@ -4,6 +4,7 @@ extends Node2D
 
 const D = preload("res://scripts/core/data.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
+const CArt = preload("res://scripts/game/construction_art.gd")
 const Art = preload("res://scripts/game/art.gd")
 const Life = preload("res://scripts/game/life.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
@@ -122,6 +123,8 @@ func _draw_daylight_tint() -> void:
 func _draw_night_lights() -> void:
 	for b in sim.buildings:
 		if b.removed:
+			continue
+		if b.kind == "house" and b.build_t > 0.0:
 			continue
 		if b.kind == "house":
 			var x0: float = b.x * CELL
@@ -271,6 +274,9 @@ func _draw_pending(b, cx: float, top: float) -> void:
 func _draw_house(b) -> void:
 	var x0: float = b.x * CELL
 	var y0: float = b.y * CELL
+	if b.build_t > 0.0:
+		_draw_house_site(b, x0, y0)
+		return
 	_door_marks(b, Color(1, 1, 1, 0.9))
 	_draw_pending(b, x0 + CELL * 0.5, y0 - 9)
 	if sim.doors_of(b).is_empty():
@@ -278,6 +284,52 @@ func _draw_house(b) -> void:
 		var c2 := Vector2(x0 + CELL - 4, y0 + 4)
 		draw_circle(c2, 7.5, Color(0.95, 0.25, 0.2, a))
 		_txt(c2 + Vector2(-5, 5), "!", 14, Color.WHITE, 10.0, HORIZONTAL_ALIGNMENT_CENTER)
+
+
+## A new house under construction: foundation, walls rising behind scaffolding, a small crane and a worker's pickup.
+func _draw_house_site(b, x0: float, y0: float) -> void:
+	var p: float = clampf(1.0 - float(b.build_t) / float(b.build_dur), 0.0, 1.0)
+	var r := Rect2(x0 + 1, y0 + 1, CELL - 2, CELL - 2)
+	draw_rect(r, Color(0.47, 0.36, 0.24))
+	var fp: float = clampf(p / 0.25, 0.0, 1.0)
+	draw_rect(Rect2(r.position + Vector2(3, 3), (r.size - Vector2(6, 6)) * Vector2(fp, 1.0)), Color(0.66, 0.67, 0.7))
+	if p > 0.2:
+		var g: float = clampf((p - 0.2) / 0.8, 0.0, 1.0)
+		var hgt: float = lerpf(0.2, 1.0, g)
+		var sd: int = (b.x * 7 + b.y * 13) % 5 + 5 * int(Art.hash2(b.x, b.y, 301) * 8.0) + 40 * int(Art.hash2(b.x, b.y, 302) * 6.0)
+		draw_set_transform(Vector2(x0, y0 + CELL), 0.0, Vector2(1.0, hgt))
+		Art.house(self, 0.0, -CELL, CELL, sd, false, str(sim.st.get("theme", "meadow")))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		if g < 0.9:
+			var top: float = y0 + CELL - 3.0 - (CELL - 6.0) * hgt
+			for k in 3:
+				var sx: float = x0 + 3.0 + float(k) * (CELL - 8.0) / 2.0
+				draw_line(Vector2(sx, y0 + CELL - 3.0), Vector2(sx, top), Color(0.55, 0.45, 0.3, 0.9), 1.6)
+			for k in 2:
+				var sy: float = y0 + CELL - 7.0 - float(k) * (CELL - 10.0) / 1.5 * hgt
+				draw_line(Vector2(x0 + 3, sy), Vector2(x0 + CELL - 3, sy), Color(0.62, 0.5, 0.32, 0.9), 2.0)
+	var fc := Color(1.0, 0.55, 0.1, 0.95)
+	draw_dashed_line(Vector2(x0 - 1, y0 - 1), Vector2(x0 + CELL, y0 - 1), fc, 1.6, 6.0)
+	draw_dashed_line(Vector2(x0 - 1, y0 + CELL), Vector2(x0 + CELL, y0 + CELL), fc, 1.6, 6.0)
+	draw_dashed_line(Vector2(x0 - 1, y0 - 1), Vector2(x0 - 1, y0 + CELL), fc, 1.6, 6.0)
+	draw_dashed_line(Vector2(x0 + CELL, y0 - 1), Vector2(x0 + CELL, y0 + CELL), fc, 1.6, 6.0)
+	CArt.cone(self, Vector2(x0 - 3, y0 + CELL + 2))
+	CArt.cone(self, Vector2(x0 + CELL + 2, y0 - 3))
+	# little crane arm swinging over the plot
+	var base := Vector2(x0 + CELL - 4.0, y0 + 4.0)
+	var jib: float = PI * 0.75 + sin(anim_t * 0.8 + float(b.x)) * 0.5
+	var tip: Vector2 = base + Vector2.from_angle(jib) * 26.0
+	draw_line(base, tip, Color(0.3, 0.24, 0.06), 3.0)
+	draw_line(base, tip, Color(0.98, 0.78, 0.1), 1.8)
+	draw_circle(base, 2.4, Color(0.2, 0.2, 0.24))
+	draw_line(tip, tip + Vector2(0, 5), Color(0.1, 0.1, 0.12), 1.0)
+	# progress bar
+	var bar := Rect2(x0 + 2, y0 - 9.0, CELL - 4, 5.0)
+	draw_rect(bar, Color(0, 0, 0, 0.55))
+	draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * p, bar.size.y - 2.0)), Color(0.4, 0.9, 0.5))
+	draw_rect(bar, Color(1, 1, 1, 0.8), false, 1.0)
+	if _fx_on and fmod(anim_t * 3.0 + float(b.x), 1.0) < 0.35:        # dust puffs
+		draw_circle(Vector2(x0 + 8.0 + fmod(anim_t * 20.0, 20.0), y0 + CELL - 6.0), 2.6, Color(0.78, 0.7, 0.6, 0.45))
 
 
 func _draw_landmark(b) -> void:
