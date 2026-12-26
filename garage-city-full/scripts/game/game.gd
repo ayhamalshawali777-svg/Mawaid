@@ -22,6 +22,7 @@ const Tr = preload("res://scripts/systems/i18n.gd")
 const W = preload("res://scripts/ui/widgets.gd")
 const HelpView = preload("res://scripts/ui/help_view.gd")
 const Lv = preload("res://scripts/core/levels.gd")
+const Sk = preload("res://scripts/core/skills.gd")
 
 signal exit_menu
 signal go_stage(id: int)
@@ -117,6 +118,9 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	sim = Sim.new()
 	stage = stage_override if not stage_override.is_empty() else D.stage_by_id(stage_id)
+	if stage_override.is_empty():
+		sim.skills = Save.skill_levels()          # the skill tree: permanent upgrades bought with coins
+		stage["max_angry"] = int(stage["max_angry"]) + Sk.amount("t_fuse", int(sim.skills.get("t_fuse", 0)))
 	sim.setup(stage, randi())
 	sim.popup.connect(_on_popup)
 	sim.sfx.connect(Snd.sfx)
@@ -647,6 +651,30 @@ func _next() -> void:
 	go_stage.emit(stage_id + 1)
 
 
+## Pays the coins for the stage that just ended (win or lose) and returns a small card that shows them.
+func _pay_coins() -> Control:
+	var levels: Dictionary = Save.skill_levels()
+	var cr: Dictionary = Sk.coins_for(sim, stage, levels)
+	var total: int = int(cr["total"])
+	Save.add_coins(total)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 4)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	row.layout_direction = Control.LAYOUT_DIRECTION_RTL if Tr.is_ar() else Control.LAYOUT_DIRECTION_LTR
+	var ic := W.IconView.new("coin", 34, Color.WHITE, Color(0.85, 0.62, 0.1))
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(ic)
+	row.add_child(Ui.label("+%d" % total, 30, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
+	row.add_child(Ui.label(Tr.t("coins.have", [Save.coins()]), 16, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	box.add_child(row)
+	var det := Ui.label(Tr.t("coins.detail", [int(cr["time"]), int(cr["stars"]), int(cr["served"]), int(cr["quality"])]), 14, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	det.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(det)
+	return box
+
+
 func _show_result() -> void:
 	phase = "result"
 	speed = 0
@@ -689,6 +717,15 @@ func _show_result() -> void:
 		title = Tr.t("modal.failed")
 		lines = "%s\n\n%s" % [Tr.t(sim.lose_reason), stats]
 		buttons = [[Tr.t("modal.retry"), _restart], [Tr.t("modal.menu"), _to_menu]]
+	var coins_box: Control = _pay_coins()
+	if extra != null:
+		var both := VBoxContainer.new()
+		both.add_theme_constant_override("separation", 6)
+		both.add_child(extra)
+		both.add_child(coins_box)
+		extra = both
+	else:
+		extra = coins_box
 	_modal(title, lines, buttons, extra, "star" if win else "warn")
 
 
@@ -1207,7 +1244,7 @@ func pending_cost() -> int:
 		var wi: Dictionary = build.work_at(c.x, c.y)
 		return maxi(0, -int(wi["back"])) if not wi.is_empty() else 0
 	if pending_tool == "bridge":
-		return maxi(0, pending_cells.size() - sim.free_uses("bridge")) * int(D.TOOL_INFO["bridge"]["cost"])
+		return maxi(0, pending_cells.size() - sim.free_uses("bridge")) * sim.price("bridge", int(D.TOOL_INFO["bridge"]["cost"]))
 	match pending_tool:
 		"signal":
 			return 0 if sim.free_uses("signal") > 0 else int(D.TOOL_INFO["signal"]["cost"])
@@ -1217,16 +1254,16 @@ func pending_cost() -> int:
 			var gb = sim.garage_at_cell(c.x, c.y)
 			if gb != null and sim.free_uses("bay") > 0:
 				return 0
-			return int(D.BAY_COST[gb.bays - 1]) if gb != null and gb.bays < D.MAX_BAYS else 0
+			return sim.price("bay", int(D.BAY_COST[gb.bays - 1])) if gb != null and gb.bays < D.MAX_BAYS else 0
 		"turbo":
 			var gt = sim.garage_at_cell(c.x, c.y)
 			if gt != null and sim.free_uses("turbo") > 0:
 				return 0
-			return int(D.TURBO_COST[gt.turbo]) if gt != null and gt.turbo < D.MAX_TURBO else 0
+			return sim.price("turbo", int(D.TURBO_COST[gt.turbo])) if gt != null and gt.turbo < D.MAX_TURBO else 0
 	if pending_tool.begins_with("g"):
 		if sim.free_uses(pending_tool) > 0:
 			return 0
-		return int(D.TYPES[int(pending_tool.substr(1))]["cost"])
+		return sim.price("garage", int(D.TYPES[int(pending_tool.substr(1))]["cost"]))
 	return 0
 
 

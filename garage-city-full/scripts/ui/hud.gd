@@ -276,6 +276,39 @@ static func tool_info(tid: String) -> Dictionary:
 	return {"icon": "", "label": tid, "cost": "", "color": Color.GRAY, "tip": ""}
 
 
+## The toolbar price after the skill-tree discounts ("" = no discount, keep the normal text).
+static func _price_text(sim, tid: String) -> String:
+	var kind := ""
+	var base := 0.0
+	var plus := ""
+	match tid:
+		"road":
+			kind = "road"
+			base = float(D.TOOL_INFO["road"]["cost"])
+		"avenue":
+			kind = "road"
+			base = float(D.TOOL_INFO["avenue"]["cost"])
+		"bridge":
+			kind = "bridge"
+			base = float(D.TOOL_INFO["bridge"]["cost"])
+		"bay":
+			kind = "bay"
+			base = float(D.BAY_COST[0])
+			plus = "+"
+		"turbo":
+			kind = "turbo"
+			base = float(D.TURBO_COST[0])
+			plus = "+"
+		_:
+			if tid.begins_with("g"):
+				kind = "garage"
+				base = float(D.TYPES[int(tid.substr(1))]["cost"])
+	if kind == "" or float(sim.price_k[kind]) >= 0.9999:
+		return ""
+	var eff: float = base * float(sim.price_k[kind])
+	return "$%s%s" % [String.num(eff, 1).trim_suffix(".0") if eff < 10.0 else str(int(round(eff))), plus]
+
+
 static func tool_money(tid: String) -> int:
 	if tid == "bay":
 		return D.BAY_COST[0]
@@ -350,6 +383,9 @@ func update_hud(sim, delta: float) -> void:
 	for tid in tool_buttons:
 		var nfree: int = sim.free_uses(tid)
 		tool_buttons[tid].set_free(nfree, Tr.t("tool.free"))
+		var pt: String = _price_text(sim, tid)
+		if pt != "":
+			tool_buttons[tid].set_base_cost(pt)
 		tool_buttons[tid].modulate = Color(1, 1, 1, 1) if (nfree > 0 or sim.money >= tool_money(tid)) else Color(1, 1, 1, 0.5)
 	if tool_arrows.size() == 2:
 		var hb: HScrollBar = tool_scroll.get_h_scroll_bar()

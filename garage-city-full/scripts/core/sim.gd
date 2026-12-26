@@ -4,6 +4,7 @@ extends RefCounted
 
 const Venues = preload("res://scripts/core/venues.gd")
 const D = preload("res://scripts/core/data.gd")
+const Sk = preload("res://scripts/core/skills.gd")
 const COLS := D.COLS
 const ROWS := D.ROWS
 const CELL := D.CELL
@@ -159,6 +160,16 @@ var free_signals: int:
 		return int(free.get("signal", 0))
 	set(v):
 		free["signal"] = maxi(0, v)
+## Bought skills {id: level}, set by the game before setup(); every effect is applied once in _apply_skills().
+var skills: Dictionary = {}
+var price_k := {"road": 1.0, "clear": 1.0, "bridge": 1.0, "garage": 1.0, "bay": 1.0, "turbo": 1.0}   # skill discounts
+var lot_bonus := 0                 # extra waiting spaces for every garage
+var perk_luck := 0.0               # better rarity odds for perk cards
+var perk_freq := 1.0               # perk cards come this much sooner (factor of the gap)
+var perk_boost := 1.0              # boost cards are this much stronger
+var perk_extra := 0                # extra cards in a hand
+var interest := 0.0                # $ per second earned from the bank skill
+var _int_acc := 0.0
 var shields := 0                   # crashes absorbed by Insurance
 var perks_taken: Array = []
 var perk_choices: Array = []       # non-empty = the player should pick one
@@ -262,11 +273,66 @@ func setup(stage: Dictionary, seed_val: int = 7) -> void:
 	_lm_t = 55.0
 	_venue_t = 14.0 if int(st.get("venue", 0)) > 0 else -1.0
 	_event_t = 45.0
+	_apply_skills()
 	_perk_t = _perk_gap()
+
+
+## Level of a bought skill (0 when none).
+func sk(id: String) -> int:
+	return int(skills.get(id, 0))
+
+
+## A price after the skill discounts, never below $1 (kind: road, clear, bridge, garage, bay, turbo).
+func price(kind: String, base: int) -> int:
+	return maxi(1, int(round(float(base) * float(price_k.get(kind, 1.0))))) if base > 0 else 0
+
+
+## Applies every bought skill once, when a stage starts.
+func _apply_skills() -> void:
+	if skills.is_empty():
+		return
+	perk_patience *= 1.0 + Sk.amount("t_pat", sk("t_pat")) / 100.0
+	perk_green += Sk.amount("t_green", sk("t_green"))
+	perk_crash *= 1.0 - Sk.amount("t_safe", sk("t_safe")) / 100.0
+	perk_calm *= 1.0 - Sk.amount("t_calm", sk("t_calm")) / 100.0
+	shields += sk("t_ins")
+	money += int(Sk.amount("e_cash", sk("e_cash")))
+	perk_pay *= 1.0 + Sk.amount("e_pay", sk("e_pay")) / 100.0
+	price_k["road"] = 1.0 - Sk.amount("e_road", sk("e_road")) / 100.0
+	price_k["clear"] = 1.0 - Sk.amount("e_clear", sk("e_clear")) / 100.0
+	price_k["bridge"] = 1.0 - Sk.amount("e_bridge", sk("e_bridge")) / 100.0
+	interest = Sk.amount("e_int", sk("e_int")) / 60.0
+	perk_speed *= 1.0 + Sk.amount("g_speed", sk("g_speed")) / 100.0
+	lot_bonus = sk("g_lot")
+	price_k["garage"] = 1.0 - Sk.amount("g_gdisc", sk("g_gdisc")) / 100.0
+	price_k["bay"] = 1.0 - Sk.amount("g_bay", sk("g_bay")) / 100.0
+	price_k["turbo"] = 1.0 - Sk.amount("g_turbo", sk("g_turbo")) / 100.0
+	perk_crew *= 1.0 + Sk.amount("b_crew", sk("b_crew")) / 100.0
+	_kit("road", sk("b_road") * int(Sk.NODES["b_road"]["per"]))
+	_kit("clear", sk("b_clear"))
+	_kit("signal", sk("b_sig"))
+	_kit("bridge", sk("b_bridge"))
+	_kit("round", sk("b_round"))
+	if sk("g_grant") > 0 and not types.is_empty():
+		_kit("g%d" % int(types[0]), sk("g_grant"))
+	perk_luck = Sk.amount("p_luck", sk("p_luck")) / 100.0
+	perk_boost = 1.0 + Sk.amount("p_boost", sk("p_boost")) / 100.0
+	perk_freq = 1.0 - Sk.amount("p_freq", sk("p_freq")) / 100.0
+	perk_extra = sk("p_choice")
+	for gb in buildings:
+		if gb.kind == "garage":
+			gb.lot += lot_bonus
+
+
+## Free starting tools from the skill tree (only for tools this stage has; clearing is always possible).
+func _kit(tool_id: String, n: int) -> void:
+	if n > 0 and (tool_id == "clear" or tools.has(tool_id)):
+		free[tool_id] = int(free.get(tool_id, 0)) + n
 
 
 func _add_garage(type: int, x: int, y: int) -> Building:
 	var b := Building.new()
+	b.lot += lot_bonus
 	b.kind = "garage"
 	b.type = type
 	b.x = x
@@ -987,7 +1053,7 @@ func _upgrade(x: int, y: int, is_bay: bool) -> String:
 	if is_bay:
 		if b.bays >= D.MAX_BAYS:
 			return "err.max_bays"
-		var cost: int = D.BAY_COST[b.bays - 1]
+		var cost: int = price("bay", int(D.BAY_COST[b.bays - 1]))
 		var fb: bool = free_uses("bay") > 0
 		if fb:
 			cost = 0
@@ -1000,7 +1066,7 @@ func _upgrade(x: int, y: int, is_bay: bool) -> String:
 	else:
 		if b.turbo >= D.MAX_TURBO:
 			return "err.max_turbo"
-		var cost2: int = D.TURBO_COST[b.turbo]
+		var cost2: int = price("turbo", int(D.TURBO_COST[b.turbo]))
 		var ft: bool = free_uses("turbo") > 0
 		if ft:
 			cost2 = 0
@@ -1039,7 +1105,7 @@ func place_garage_prepaid(type: int, x: int, y: int) -> bool:
 func _place_garage(type: int, x: int, y: int) -> String:
 	if not can_place_garage(x, y):
 		return "err.space"
-	var cost: int = D.TYPES[type]["cost"]
+	var cost: int = price("garage", int(D.TYPES[type]["cost"]))
 	if money < cost:
 		return "err.money"
 	money -= cost
@@ -1219,6 +1285,11 @@ func update(dt: float) -> void:
 	if over:
 		return
 	time += dt
+	if interest > 0.0:
+		_int_acc += interest * dt
+		if _int_acc >= 1.0:
+			money += int(_int_acc)
+			_int_acc -= float(int(_int_acc))
 	_update_events(dt)
 	_update_perks(dt)
 	_update_growth(dt)
@@ -1273,7 +1344,7 @@ func _update_events(dt: float) -> void:
 # ---------------------------------------------------------------- perks (roguelite cards)
 func _perk_gap() -> float:
 	var day: float = float(st["duration"]) if st["duration"] > 0 else 0.0
-	return day * 0.22 if day > 0.0 else 85.0
+	return (day * 0.22 if day > 0.0 else 85.0) * perk_freq
 
 
 func _update_perks(dt: float) -> void:
@@ -1289,7 +1360,7 @@ func _update_perks(dt: float) -> void:
 		if _perk_offerable(str(k)):
 			pool.append(k)
 	var choices: Array = []
-	while choices.size() < 3 and not pool.is_empty():
+	while choices.size() < 3 + perk_extra and not pool.is_empty():
 		var k: String = pool[rng.randi() % pool.size()]
 		pool.erase(k)
 		choices.append(make_choice(k))
@@ -1313,7 +1384,7 @@ func _perk_offerable(id: String) -> bool:
 
 ## Rolls the rarity of a card (later stages deal slightly better luck) and the random amount that goes with it.
 func roll_rarity(min_r: int = 0) -> int:
-	var f: float = clampf(float(int(st.get("id", 1))) / 30.0, 0.0, 1.0)
+	var f: float = clampf(float(int(st.get("id", 1))) / 30.0 + perk_luck, 0.0, 2.2)
 	var weights: Array = []
 	var total := 0.0
 	for r in D.RARITY.size():
@@ -1342,6 +1413,8 @@ func make_choice(id: String, rarity: int = -1) -> Dictionary:
 		n = rng.randi_range(int(rg[0]), int(rg[1]))
 	elif info.has("val"):
 		n = int(info["val"][r])
+		if perk_boost > 1.0:
+			n = int(round(float(n) * perk_boost))
 	var c := {"id": id, "r": r, "n": n}
 	if id == "f_garage":
 		var opts: Array = []

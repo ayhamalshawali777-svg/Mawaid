@@ -114,6 +114,13 @@ class ToolBtn extends Button:
 		while fs > 11 and f.get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > custom_minimum_size.x - 6.0:
 			fs -= 1
 		lbl.add_theme_font_size_override("font_size", fs)
+	## The normal price text (changes when a skill makes the tool cheaper).
+	func set_base_cost(text: String) -> void:
+		if text == cost_text:
+			return
+		cost_text = text
+		if free_n == 0:
+			cost.text = text
 	## Shows "2x" and "FREE" while the player holds free uses of this tool; back to the normal price at zero.
 	func set_free(n: int, free_text: String) -> void:
 		if n == free_n:

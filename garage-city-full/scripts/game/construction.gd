@@ -59,35 +59,48 @@ func plan_total() -> int:
 	return sum - int(plan_priced()["money"])
 
 
-## Applies the player's free uses (from perk cards) to the plan in drawing order: free road / avenue / bridge tiles and
-## free tree / rock clearing. Returns {money: what is saved, fee_free: clearing fees saved, used: {tool: count}, entries: copies
-## of the plan entries with their cost reduced accordingly}.
+## Applies the player's free uses (perk cards, kits) and the skill-tree discounts to the plan in drawing order.
+## Returns {money: what is saved, fee_total: the clearing fees that remain, used: {tool: count}, entries: copies of the plan
+## entries with their cost reduced accordingly}. A discount is spread over the tiles so the whole plan adds up (no rounding loss).
 func plan_priced() -> Dictionary:
 	var left := {"road": sim.free_uses("road"), "avenue": sim.free_uses("avenue"), "bridge": sim.free_uses("bridge"), "clear": sim.free_uses("clear")}
 	var used := {"road": 0, "avenue": 0, "bridge": 0, "clear": 0}
+	var carry := {"road": 0.0, "bridge": 0.0, "clear": 0.0}
 	var saved := 0
-	var fee_free := 0
+	var fee_total := 0
 	var entries: Array = []
 	for e in plan:
 		var c: Dictionary = e.duplicate(true)
 		if not bool(c.get("demo", false)):
 			var fee: int = int(c.get("fee", 0))
+			var bridge: bool = bool(c.get("bridge", false))
+			var base: int = int(c["cost"]) - fee
+			var key := "bridge" if bridge else ("road" if int(c["k"]) == 1 else "avenue")
 			if fee > 0 and int(left["clear"]) > 0:
 				left["clear"] = int(left["clear"]) - 1
 				used["clear"] = int(used["clear"]) + 1
-				saved += fee
-				fee_free += fee
-				c["cost"] = int(c["cost"]) - fee
-				c["fee"] = 0
-			var key := "bridge" if bool(c.get("bridge", false)) else ("road" if int(c["k"]) == 1 else "avenue")
-			var base: int = int(c["cost"]) - int(c.get("fee", 0)) if key != "bridge" else int(c["cost"])
-			if int(left[key]) > 0 and base > 0:
+				fee = 0
+			if base > 0 and int(left[key]) > 0:
 				left[key] = int(left[key]) - 1
 				used[key] = int(used[key]) + 1
-				saved += base
-				c["cost"] = int(c["cost"]) - base
+				base = 0
+			base = _scaled(base, float(sim.price_k["bridge" if bridge else "road"]), carry, "bridge" if bridge else "road")
+			fee = _scaled(fee, float(sim.price_k["clear"]), carry, "clear")
+			saved += int(e["cost"]) - (base + fee)
+			c["cost"] = base + fee
+			c["fee"] = fee
+			fee_total += fee
 		entries.append(c)
-	return {"money": saved, "fee_free": fee_free, "used": used, "entries": entries}
+	return {"money": saved, "fee_total": fee_total, "used": used, "entries": entries}
+
+
+func _scaled(v: int, k: float, carry: Dictionary, name: String) -> int:
+	if v <= 0 or k >= 0.9999:
+		return v
+	carry[name] = float(carry[name]) + float(v) * k
+	var r: int = int(floor(float(carry[name]) + 0.5))
+	carry[name] = float(carry[name]) - float(r)
+	return maxi(0, r)
 
 
 func plan_has(x: int, y: int) -> bool:
@@ -120,10 +133,7 @@ func clear_fee(x: int, y: int) -> int:
 
 ## Total clearing fees inside the current plan (shown in the plan bar).
 func plan_fees() -> int:
-	var sum := 0
-	for e in plan:
-		sum += int(e.get("fee", 0))
-	return sum - int(plan_priced()["fee_free"])
+	return int(plan_priced()["fee_total"])
 
 
 ## Adds one tile to the plan. Returns "" on success, "skip" for a silent no-op, else an error key.
@@ -216,7 +226,7 @@ func site_time(type: int) -> float:
 func start_site(type: int, x: int, y: int) -> String:
 	if not sim.can_place_garage(x, y) or not site_free(x, y):
 		return "err.space"
-	var cost: int = D.TYPES[type]["cost"]
+	var cost: int = sim.price("garage", int(D.TYPES[type]["cost"]))
 	var gfree: bool = sim.free_uses("g%d" % type) > 0
 	if gfree:
 		cost = 0
@@ -1115,7 +1125,7 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 			var tag := Rect2(o2 + Vector2(CELL - 30.0, 1.0), Vector2(29.0, 15.0))
 			ci.draw_rect(tag, Color(0.85, 0.28, 0.12, 0.95) if rock else Color(0.9, 0.55, 0.1, 0.95))
 			ci.draw_rect(tag, Color(1, 1, 1, 0.8), false, 1.0)
-			ci.draw_string(ThemeDB.fallback_font, tag.position + Vector2(0, 12.0), "$%d" % fee, HORIZONTAL_ALIGNMENT_CENTER, tag.size.x, 12, Color(1, 1, 1))
+			ci.draw_string(ThemeDB.fallback_font, tag.position + Vector2(0, 12.0), "$%d" % sim.price("clear", fee), HORIZONTAL_ALIGNMENT_CENTER, tag.size.x, 12, Color(1, 1, 1))
 
 
 func _blueprint(ci: CanvasItem, o: Vector2, k: int, at: float, live: bool, horiz: bool) -> void:

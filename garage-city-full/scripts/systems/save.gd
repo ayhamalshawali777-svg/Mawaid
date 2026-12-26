@@ -1,6 +1,8 @@
 extends RefCounted
 ## Persistent data: progress (stars, endless best) and user settings.
 
+const Skills = preload("res://scripts/core/skills.gd")
+
 const PATH := "user://garage_city_save.json"
 
 const DEFAULT_SETTINGS := {
@@ -27,7 +29,7 @@ const SETTING_RANGES := {              # numeric settings: [min, max]
 	"sfx_vol": [0.0, 1.0], "music_vol": [0.0, 1.0], "city_vol": [0.0, 1.0], "music_track": [0, 2], "text_size": [0, 2],
 }
 
-static var data := {"stars": {}, "best_endless": 0, "settings": {}}
+static var data := {"stars": {}, "best_endless": 0, "settings": {}, "coins": 0, "skills": {}}
 static var _loaded := false
 
 
@@ -63,7 +65,17 @@ static func _read_json(path: String):
 ## Rebuilds the save from known keys only, forcing every value into a valid type and range,
 ## so a corrupted or hand-edited file can never crash the game or inject unexpected data.
 static func _sanitize(raw: Dictionary) -> Dictionary:
-	var out := {"stars": {}, "best_endless": 0, "settings": {}}
+	var out := {"stars": {}, "best_endless": 0, "settings": {}, "coins": 0, "skills": {}}
+	if _is_num(raw.get("coins", 0)):
+		out["coins"] = int(clampf(float(raw.get("coins", 0)), 0.0, 100000000.0))
+	var sk = raw.get("skills", {})
+	if typeof(sk) == TYPE_DICTIONARY:
+		for k in sk:
+			var kid := str(k)
+			if Skills.has(kid) and _is_num(sk[k]):
+				var lv: int = int(clampf(float(sk[k]), 0.0, float(Skills.max_level(kid))))
+				if lv > 0:
+					out["skills"][kid] = lv
 	var st = raw.get("stars", {})
 	if typeof(st) == TYPE_DICTIONARY:
 		for k in st:
@@ -217,4 +229,56 @@ static func reset_progress() -> void:
 	load_data()
 	data["stars"] = {}
 	data["best_endless"] = 0
+	data["coins"] = 0
+	data["skills"] = {}
 	save_data()
+
+
+# ---- coins and the skill tree ------------------------------------------------
+static func coins() -> int:
+	load_data()
+	return int(data["coins"])
+
+
+static func add_coins(n: int) -> void:
+	load_data()
+	data["coins"] = clampi(int(data["coins"]) + n, 0, 100000000)
+	save_data()
+
+
+## Pays `n` coins if the player has them. True = paid.
+static func spend_coins(n: int) -> bool:
+	load_data()
+	if n < 0 or int(data["coins"]) < n:
+		return false
+	data["coins"] = int(data["coins"]) - n
+	save_data()
+	return true
+
+
+static func skill_level(id: String) -> int:
+	load_data()
+	return int(data["skills"].get(id, 0))
+
+
+## A copy of the bought levels {id: level} (what the stages read).
+static func skill_levels() -> Dictionary:
+	load_data()
+	return (data["skills"] as Dictionary).duplicate()
+
+
+## Buys the next level of a node. Returns "" or an error key (sk.err_*).
+static func buy_skill(id: String) -> String:
+	load_data()
+	if not Skills.has(id):
+		return "sk.err_locked"
+	var cur: int = skill_level(id)
+	if cur >= Skills.max_level(id):
+		return "sk.err_max"
+	if not Skills.unlocked(id, data["skills"]):
+		return "sk.err_locked"
+	if not spend_coins(Skills.cost(id, cur)):
+		return "sk.err_coins"
+	data["skills"][id] = cur + 1
+	save_data()
+	return ""

@@ -9,6 +9,7 @@ const Tr = preload("res://scripts/systems/i18n.gd")
 const SettingsView = preload("res://scripts/ui/settings_view.gd")
 const BackupView = preload("res://scripts/ui/backup_view.gd")
 const HelpView = preload("res://scripts/ui/help_view.gd")
+const SkillTreeView = preload("res://scripts/ui/skill_tree_view.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const Art = preload("res://scripts/game/art.gd")
 const W = preload("res://scripts/ui/widgets.gd")
@@ -22,6 +23,8 @@ var content: Control
 var screen := "home"
 var traffic
 var _quit_dlg: Control = null
+var _region := 0                 # the region whose stages were open (the skill tree returns there)
+var _skills_from := "world"
 
 
 func _ready() -> void:
@@ -223,6 +226,8 @@ func on_back() -> void:
 				_ask_quit()
 	elif screen == "levels":
 		_show_world()
+	elif screen == "skills":
+		_close_skills()
 	else:
 		_show_home()
 
@@ -327,6 +332,54 @@ func _open_backup() -> void:
 	bv.restored.connect(_show_home)           # refresh the star count behind the dialog
 
 
+## Coins and the skill-tree button in the top corner of the world / stage screens.
+func _corner_skills() -> void:
+	var ar := Tr.is_ar()
+	var box := HBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	box.layout_direction = Control.LAYOUT_DIRECTION_RTL if ar else Control.LAYOUT_DIRECTION_LTR
+	if ar:
+		box.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		box.position = Vector2(18, 14)
+	else:
+		box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		box.position = Vector2(1280 - 18, 14)
+	var chip := PanelContainer.new()
+	chip.add_theme_stylebox_override("panel", Ui.box(Color(0.08, 0.1, 0.15, 0.95), 24, Color(1.0, 0.8, 0.28, 0.7), 2))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	h.layout_direction = Control.LAYOUT_DIRECTION_RTL if ar else Control.LAYOUT_DIRECTION_LTR
+	chip.add_child(h)
+	var ic := W.IconView.new("coin", 34, Color.WHITE, Color(0.85, 0.62, 0.1))
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(ic)
+	var cl := Ui.label(str(Save.coins()), 28, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(cl)
+	box.add_child(chip)
+	var sb := _menu_button("star", Tr.t("menu.skills"), Vector2(210, 56), Color(1.0, 0.8, 0.28), 21)
+	sb.pressed.connect(func(): _snd(); _show_skills())
+	box.add_child(sb)
+	content.add_child(box)
+
+
+func _show_skills() -> void:
+	_skills_from = screen
+	screen = "skills"
+	_clear_content()
+	var sv := SkillTreeView.new()
+	sv.closed.connect(_close_skills)
+	content.add_child(sv)
+
+
+func _close_skills() -> void:
+	if _skills_from == "levels":
+		_show_levels(_region)
+	else:
+		_show_world()
+
+
 func _show_world() -> void:
 	screen = "world"
 	_clear_content()
@@ -348,6 +401,7 @@ func _show_world() -> void:
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_child(back)
 	v.add_child(hb)
+	_corner_skills()
 
 
 const THEME_COL := {
@@ -426,6 +480,7 @@ func _region_card(r: int) -> Control:
 
 func _show_levels(r: int) -> void:
 	screen = "levels"
+	_region = r
 	_clear_content()
 	var v := _center_box(14)
 	var head := Ui.label(Tr.t("region.%d.name" % r), 44, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
@@ -446,6 +501,7 @@ func _show_levels(r: int) -> void:
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.add_child(back)
 	v.add_child(hb)
+	_corner_skills()
 
 
 func _stage_card(s: Dictionary) -> Control:
