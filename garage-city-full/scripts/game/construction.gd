@@ -56,7 +56,38 @@ func plan_total() -> int:
 	var sum := 0
 	for e in plan:
 		sum += int(e["cost"])
-	return sum
+	return sum - int(plan_priced()["money"])
+
+
+## Applies the player's free uses (from perk cards) to the plan in drawing order: free road / avenue / bridge tiles and
+## free tree / rock clearing. Returns {money: what is saved, fee_free: clearing fees saved, used: {tool: count}, entries: copies
+## of the plan entries with their cost reduced accordingly}.
+func plan_priced() -> Dictionary:
+	var left := {"road": sim.free_uses("road"), "avenue": sim.free_uses("avenue"), "bridge": sim.free_uses("bridge"), "clear": sim.free_uses("clear")}
+	var used := {"road": 0, "avenue": 0, "bridge": 0, "clear": 0}
+	var saved := 0
+	var fee_free := 0
+	var entries: Array = []
+	for e in plan:
+		var c: Dictionary = e.duplicate(true)
+		if not bool(c.get("demo", false)):
+			var fee: int = int(c.get("fee", 0))
+			if fee > 0 and int(left["clear"]) > 0:
+				left["clear"] = int(left["clear"]) - 1
+				used["clear"] = int(used["clear"]) + 1
+				saved += fee
+				fee_free += fee
+				c["cost"] = int(c["cost"]) - fee
+				c["fee"] = 0
+			var key := "bridge" if bool(c.get("bridge", false)) else ("road" if int(c["k"]) == 1 else "avenue")
+			var base: int = int(c["cost"]) - int(c.get("fee", 0)) if key != "bridge" else int(c["cost"])
+			if int(left[key]) > 0 and base > 0:
+				left[key] = int(left[key]) - 1
+				used[key] = int(used[key]) + 1
+				saved += base
+				c["cost"] = int(c["cost"]) - base
+		entries.append(c)
+	return {"money": saved, "fee_free": fee_free, "used": used, "entries": entries}
 
 
 func plan_has(x: int, y: int) -> bool:
@@ -92,7 +123,7 @@ func plan_fees() -> int:
 	var sum := 0
 	for e in plan:
 		sum += int(e.get("fee", 0))
-	return sum
+	return sum - int(plan_priced()["fee_free"])
 
 
 ## Adds one tile to the plan. Returns "" on success, "skip" for a silent no-op, else an error key.
@@ -113,18 +144,21 @@ func plan_add(x: int, y: int, k: int) -> String:
 			return "skip"
 		if str(r[0]) != "":
 			return str(r[0])
-		if plan_total() - int(e["cost"]) + int(r[1]) > sim.money:
-			return "err.money"
+		var old: Dictionary = e.duplicate(true)
 		e["k"] = k
 		e["cost"] = int(r[1])
 		e["fee"] = fee
+		if plan_total() > sim.money:             # (free uses from perk cards are counted by plan_total)
+			plan[plan_idx[key]] = old
+			return "err.money"
 		plan_ver += 1
 		return ""
 	if str(r[0]) != "":
 		return str(r[0])
-	if plan_total() + int(r[1]) > sim.money:
-		return "err.money"
 	plan.append({"x": x, "y": y, "k": k, "cost": int(r[1]), "fee": fee})
+	if plan_total() > sim.money:
+		plan.pop_back()
+		return "err.money"
 	plan_idx[key] = plan.size() - 1
 	plan_ver += 1
 	return ""
@@ -145,16 +179,19 @@ func plan_add_bridge(x: int, y: int) -> String:
 		var e: Dictionary = plan[plan_idx[key]]
 		if bool(e.get("bridge", false)):
 			return "skip"
-		if plan_total() - int(e["cost"]) + cost > sim.money:
-			return "err.money"
+		var old: Dictionary = e.duplicate(true)
 		e["bridge"] = true
 		e["cost"] = cost
 		e["fee"] = 0
+		if plan_total() > sim.money:
+			plan[plan_idx[key]] = old
+			return "err.money"
 		plan_ver += 1
 		return ""
-	if plan_total() + cost > sim.money:
-		return "err.money"
 	plan.append({"x": x, "y": y, "k": 1, "cost": cost, "fee": 0, "bridge": true})
+	if plan_total() > sim.money:
+		plan.pop_back()
+		return "err.money"
 	plan_idx[key] = plan.size() - 1
 	plan_ver += 1
 	return ""
@@ -180,10 +217,15 @@ func start_site(type: int, x: int, y: int) -> String:
 	if not sim.can_place_garage(x, y) or not site_free(x, y):
 		return "err.space"
 	var cost: int = D.TYPES[type]["cost"]
+	var gfree: bool = sim.free_uses("g%d" % type) > 0
+	if gfree:
+		cost = 0
 	if sim.money < cost:
 		return "err.money"
+	if gfree:
+		sim.use_free("g%d" % type)
 	sim.money -= cost
-	sites.append({"type": type, "x": x, "y": y, "t": 0.0, "dur": site_time(type), "fx": 0.0, "cost": cost})
+	sites.append({"type": type, "x": x, "y": y, "t": 0.0, "dur": site_time(type), "fx": 0.0, "cost": cost, "free": gfree})
 	for yy in range(y, y + 2):
 		for xx in range(x, x + 2):
 			site_cells[key_of(xx, yy)] = true
@@ -224,6 +266,8 @@ func _step_sites(delta: float) -> void:
 				pass                                   # rubble hauled away: the spot is free again
 			elif not sim.place_garage_prepaid(int(st["type"]), int(st["x"]), int(st["y"])):
 				sim.money += int(st["cost"])           # the spot became unusable: refund
+				if bool(st.get("free", false)):
+					sim._give("g%d" % int(st["type"]), 1)
 			sites.remove_at(i)
 			clear_ver += 1
 		else:
@@ -251,13 +295,14 @@ func start_fixture(c: int, x: int, y: int) -> String:
 	if fixture_busy(x, y) or reserved.has(key_of(x, y)):
 		return "err.working"
 	var cost: int = int(D.TOOL_INFO["signal"]["cost"]) if c == 1 else int(D.TOOL_INFO["round"]["cost"])
-	var free: bool = c == 1 and sim.free_signals > 0
+	var ftool := "signal" if c == 1 else "round"
+	var free: bool = sim.free_uses(ftool) > 0
 	if free:
 		cost = 0
 	if sim.money < cost:
 		return "err.money"
 	if free:
-		sim.free_signals -= 1
+		sim.use_free(ftool)
 	sim.money -= cost
 	fixtures.append({"x": x, "y": y, "c": c, "t": 0.0, "dur": 2.4 if c == 1 else 3.6, "cost": cost, "free": free, "fx": 0.0})
 	fixture_cells[key_of(x, y)] = true
@@ -285,7 +330,7 @@ func _step_fixtures(delta: float) -> void:
 			if not sim.place_ctrl_prepaid(int(f["x"]), int(f["y"]), int(f["c"])):
 				sim.money += int(f["cost"])            # the junction is gone: refund
 				if bool(f["free"]):
-					sim.free_signals += 1
+					sim.free[("signal" if int(f["c"]) == 1 else "round")] = sim.free_uses("signal" if int(f["c"]) == 1 else "round") + 1
 			fixtures.remove_at(i)
 		else:
 			i += 1
@@ -389,16 +434,21 @@ func _reindex() -> void:
 func confirm() -> String:
 	if plan.is_empty():
 		return "skip"
+	var pr: Dictionary = plan_priced()
 	var total := plan_total()
 	if total > sim.money:
 		return "err.money"
 	sim.money -= total
+	var used: Dictionary = pr["used"]
+	for k in used.keys():
+		for _i in int(used[k]):
+			sim.use_free(str(k))
 	var entries: Array = []
-	for e in plan:
+	for e in pr["entries"]:
 		if bool(e.get("garage", false)):
 			start_demo_site(e)
 		else:
-			entries.append(e.duplicate(true))
+			entries.append(e)
 	if not entries.is_empty():
 		var job := _make_job(entries)
 		jobs.append(job)
@@ -584,7 +634,8 @@ func _make_job(entries: Array) -> Dictionary:
 		"dleg": [], "dleg_i": 0, "dleg_ready": false, "dfirst": true, "dcell": first}
 
 
-func update(delta: float) -> void:
+func update(delta_real: float) -> void:
+	var delta: float = delta_real * sim.perk_crew          # "Rush Crews" perk: construction works faster
 	t += delta
 	_step_sites(delta)
 	_step_fixtures(delta)

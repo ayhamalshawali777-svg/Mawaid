@@ -309,6 +309,54 @@ func _process(_d: float) -> bool:
 		s.free_signals = 0
 		game.hud.update_hud(s, 0.0)
 		check("price comes back at zero", sb.free_n == 0 and sb.cost.text == "$25")
+		# ---- rarity perk cards ----
+		var Dd = load("res://scripts/core/data.gd")
+		var counts := [0, 0, 0, 0, 0]
+		var nroad_lo := 999
+		var nroad_hi := 0
+		var bad := 0
+		for i in 3000:
+			var ch: Dictionary = s.make_choice(["f_road", "f_signal", "cash", "patience", "f_bridge"][i % 5])
+			counts[int(ch["r"])] += 1
+			var rg: Array = Dd.PERKS[ch["id"]]["amt"][int(ch["r"])] if Dd.PERKS[ch["id"]].has("amt") else [int(ch["n"]), int(ch["n"])]
+			if int(ch["n"]) < int(rg[0]) or int(ch["n"]) > int(rg[1]):
+				bad += 1
+			if ch["id"] == "f_road":
+				nroad_lo = mini(nroad_lo, int(ch["n"]))
+				nroad_hi = maxi(nroad_hi, int(ch["n"]))
+		check("rarity is rarer going up (%s)" % str(counts), counts[0] > counts[1] and counts[1] > counts[2] and counts[2] > counts[3] and counts[3] > counts[4] and counts[4] > 0)
+		check("rolled amounts stay inside the rarity range", bad == 0 and nroad_lo >= 8 and nroad_hi <= 100)
+		s.free.clear()
+		s.apply_perk({"id": "f_road", "r": 1, "n": 4})
+		s.apply_perk({"id": "f_bridge", "r": 1, "n": 2})
+		s.apply_perk({"id": "f_clear", "r": 1, "n": 1})
+		check("free uses are stored", s.free_uses("road") == 4 and s.free_uses("bridge") == 2 and s.free_uses("clear") == 1)
+		var mr0: int = s.money
+		game.hud.update_hud(s, 0.0)
+		check("toolbar badge on road", game.hud.tool_buttons["road"].free_n == 4)
+		var nr := 0
+		for yy in range(s.area.position.y, s.area.end.y):
+			for xx in range(s.area.position.x, s.area.end.x):
+				if nr < 6 and s.terrain[s.idx(xx, yy)] == 0 and s.road[s.idx(xx, yy)] == 0 and s.bld[s.idx(xx, yy)] < 0 and game.build.clear_fee(xx, yy) == 0 and game.build.plan_add(xx, yy, 1) == "":
+					nr += 1
+		check("6 road tiles planned", nr == 6 and game.build.plan.size() == 6)
+		check("4 of 6 tiles are free", game.build.plan_total() == 2 * int(Dd.TOOL_INFO["road"]["cost"]))
+		game.build.confirm()
+		check("confirm took only the paid tiles and used the free ones", mr0 - s.money == 2 * int(Dd.TOOL_INFO["road"]["cost"]) and s.free_uses("road") == 0)
+		game.build.plan.clear()
+		game.build.plan_idx.clear()
+		s.free.clear()
+		s.apply_perk({"id": "bundle", "r": 3, "n": 0})
+		check("builder's bundle fills several tools", s.free_uses("road") >= 40 and s.free_uses("signal") >= 3)
+		s.free.clear()
+		var offered := {}
+		for i in 400:
+			s.perk_choices = []
+			s._perk_t = 0.0
+			s._update_perks(0.1)
+			for ch in s.perk_choices:
+				offered[ch["id"]] = true
+		check("many different cards get dealt (%d kinds)" % offered.size(), offered.size() >= 12)
 		for nm in ["w_hammer", "w_pile", "w_drill", "w_demolish", "w_breaker", "w_truck"]:
 			check("heard %s during the builds (%d)" % [nm, int(heard.get(nm, 0))], int(heard.get(nm, 0)) > 0)
 		print("fails: ", fails)

@@ -150,7 +150,15 @@ var perk_speed := 1.0
 var perk_crash := 1.0
 var perk_calm := 1.0
 var perk_green := 0.0
-var free_signals := 0
+## Free uses the player holds from perk cards: tool id ("road", "avenue", "signal", "round", "bridge", "bay", "turbo", "g0".."g5")
+## or "clear" (tree / rock clearing) -> how many are left.
+var free: Dictionary = {}
+var perk_crew := 1.0               # construction crews' speed factor
+var free_signals: int:
+	get:
+		return int(free.get("signal", 0))
+	set(v):
+		free["signal"] = maxi(0, v)
 var shields := 0                   # crashes absorbed by Insurance
 var perks_taken: Array = []
 var perk_choices: Array = []       # non-empty = the player should pick one
@@ -397,9 +405,17 @@ func _update_landmarks(dt: float) -> void:
 		return
 
 
-## How many free uses of a tool the player holds (perk cards): only signals can be free so far.
+## How many free uses of a tool the player holds (perk cards).
 func free_uses(tool_id: String) -> int:
-	return free_signals if tool_id == "signal" else 0
+	return int(free.get(tool_id, 0))
+
+
+## Takes one free use of a tool if the player has one. True = it was free.
+func use_free(tool_id: String) -> bool:
+	if int(free.get(tool_id, 0)) <= 0:
+		return false
+	free[tool_id] = int(free[tool_id]) - 1
+	return true
 
 
 func is_claimed(i: int) -> bool:
@@ -972,16 +988,26 @@ func _upgrade(x: int, y: int, is_bay: bool) -> String:
 		if b.bays >= D.MAX_BAYS:
 			return "err.max_bays"
 		var cost: int = D.BAY_COST[b.bays - 1]
+		var fb: bool = free_uses("bay") > 0
+		if fb:
+			cost = 0
 		if money < cost:
 			return "err.money"
+		if fb:
+			use_free("bay")
 		money -= cost
 		b.bays += 1
 	else:
 		if b.turbo >= D.MAX_TURBO:
 			return "err.max_turbo"
 		var cost2: int = D.TURBO_COST[b.turbo]
+		var ft: bool = free_uses("turbo") > 0
+		if ft:
+			cost2 = 0
 		if money < cost2:
 			return "err.money"
+		if ft:
+			use_free("turbo")
 		money -= cost2
 		b.turbo += 1
 	b.flash = 1.0
@@ -1258,51 +1284,147 @@ func _update_perks(dt: float) -> void:
 		return
 	_perk_t = _perk_gap()
 	_perk_n += 1
-	var pool: Array = D.PERKS.keys()
+	var pool: Array = []
+	for k in D.PERKS.keys():
+		if _perk_offerable(str(k)):
+			pool.append(k)
 	var choices: Array = []
 	while choices.size() < 3 and not pool.is_empty():
 		var k: String = pool[rng.randi() % pool.size()]
 		pool.erase(k)
-		if k == "pardon" and angry < 2:
-			continue
-		if k == "lot" and perks_taken.count("lot") >= 2:
-			continue
-		choices.append(k)
+		choices.append(make_choice(k))
 	perk_choices = choices
 
 
-func apply_perk(id: String) -> void:
+## Can this card be dealt on this stage? (a free-bridge card needs a bridge tool, and so on)
+func _perk_offerable(id: String) -> bool:
+	var tools: Array = st.get("tools", [])
+	var info: Dictionary = D.PERKS[id]
+	if id == "pardon" and angry < 2:
+		return false
+	if id == "lot" and perks_taken.count("lot") >= 2:
+		return false
+	if id == "f_garage":
+		return not types.is_empty() and tools.has("g%d" % int(types[0]))
+	if info.has("tool") and not tools.has(str(info["tool"])):
+		return false
+	return true
+
+
+## Rolls the rarity of a card (later stages deal slightly better luck) and the random amount that goes with it.
+func roll_rarity(min_r: int = 0) -> int:
+	var f: float = clampf(float(int(st.get("id", 1))) / 30.0, 0.0, 1.0)
+	var weights: Array = []
+	var total := 0.0
+	for r in D.RARITY.size():
+		var w: float = float(D.RARITY[r]["w"]) * (1.0 + float(r) * 0.4 * f * (1.0 + float(r) * 0.3))
+		weights.append(w)
+		total += w
+	var pick := rng.randf() * total
+	var rar := 0
+	for r in weights.size():
+		pick -= float(weights[r])
+		if pick <= 0.0:
+			rar = r
+			break
+		rar = r
+	return maxi(rar, min_r)
+
+
+## One dealt card: {id, r (rarity 0..4), n (amount), t (garage type for a free-garage card)}.
+func make_choice(id: String, rarity: int = -1) -> Dictionary:
+	var info: Dictionary = D.PERKS[id]
+	var r: int = rarity if rarity >= 0 else roll_rarity(int(info.get("min", 0)))
+	r = clampi(r, int(info.get("min", 0)), D.RARITY.size() - 1)
+	var n := 0
+	if info.has("amt"):
+		var rg: Array = info["amt"][r]
+		n = rng.randi_range(int(rg[0]), int(rg[1]))
+	elif info.has("val"):
+		n = int(info["val"][r])
+	var c := {"id": id, "r": r, "n": n}
+	if id == "f_garage":
+		var opts: Array = []
+		for t in types:
+			if (st.get("tools", []) as Array).has("g%d" % int(t)):
+				opts.append(int(t))
+		c["t"] = opts[rng.randi() % opts.size()] if not opts.is_empty() else 0
+	return c
+
+
+func apply_perk(choice) -> void:
 	perk_choices = []
+	var c: Dictionary
+	if choice is String:
+		if not D.PERKS.has(choice):
+			return
+		c = make_choice(choice, 0)
+	else:
+		c = choice
+	var id: String = str(c.get("id", ""))
 	if not D.PERKS.has(id):
 		return
 	perks_taken.append(id)
+	var n: int = int(c.get("n", 0))
 	match id:
 		"patience":
-			perk_patience *= 1.2
+			perk_patience *= 1.0 + float(n) / 100.0
 		"wallet":
-			perk_pay *= 1.25
+			perk_pay *= 1.0 + float(n) / 100.0
 		"hands":
-			perk_speed *= 1.2
+			perk_speed *= 1.0 + float(n) / 100.0
 		"safety":
-			perk_crash *= 0.7
+			perk_crash *= 1.0 - float(n) / 100.0
 		"cash":
-			money += 180
-		"signals":
-			free_signals += 3
+			money += n
 		"green":
-			perk_green += 1.0
+			perk_green += float(n) / 10.0
 			net_ver += 0
 		"lot":
 			for b in buildings:
 				if not b.removed and b.kind == "garage":
-					b.lot += 1
+					b.lot += n
 		"calm":
-			perk_calm *= 1.15
+			perk_calm *= 1.0 - float(n) / 100.0
 		"insurance":
-			shields += 2
+			shields += n
 		"pardon":
-			angry = maxi(0, angry - 2)
+			angry = maxi(0, angry - n)
+		"crew":
+			perk_crew *= 1.0 + float(n) / 100.0
+		"f_road":
+			_give("road", n)
+		"f_avenue":
+			_give("avenue", n)
+		"f_signal":
+			_give("signal", n)
+		"f_round":
+			_give("round", n)
+		"f_bridge":
+			_give("bridge", n)
+		"f_bay":
+			_give("bay", n)
+		"f_turbo":
+			_give("turbo", n)
+		"f_clear":
+			_give("clear", n)
+		"f_garage":
+			_give("g%d" % int(c.get("t", 0)), n)
+		"bundle":
+			var bd: Dictionary = D.BUNDLES[clampi(int(c.get("r", 3)) - 3, 0, 1)]
+			for k in bd.keys():
+				if k == "clear" or (st.get("tools", []) as Array).has(str(k)):
+					_give(str(k), int(bd[k]))
+			if int(c.get("r", 3)) >= 4:
+				for t in types:
+					if (st.get("tools", []) as Array).has("g%d" % int(t)):
+						_give("g%d" % int(t), 1)
+						break
 	sfx.emit("place")
+
+
+func _give(tool_id: String, n: int) -> void:
+	free[tool_id] = int(free.get(tool_id, 0)) + n
 
 
 func _update_growth(dt: float) -> void:

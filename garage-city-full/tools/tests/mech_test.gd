@@ -112,10 +112,10 @@ func _init() -> void:
 	var st3: Dictionary = D.stage_by_id(10).duplicate(true)
 	s3.setup(st3, 5)
 	var m0: int = s3.money
-	s3.apply_perk("cash")
-	s3.apply_perk("wallet")
-	s3.apply_perk("insurance")
-	check("cash perk", s3.money == m0 + 180)
+	s3.apply_perk({"id": "cash", "r": 2, "n": 200})
+	s3.apply_perk({"id": "wallet", "r": 2, "n": 25})
+	s3.apply_perk({"id": "insurance", "r": 1, "n": 2})
+	check("cash perk", s3.money == m0 + 200)
 	check("wallet perk", absf(s3.perk_pay - 1.25) < 0.001)
 	check("insurance perk", s3.shields == 2)
 	# perk offers appear over time

@@ -42,19 +42,49 @@ const MAX_BAYS := 4
 const MAX_TURBO := 3
 
 # Perk cards offered during a level (pick 1 of 3) ------------------------------
+## Every card has a rarity: white (common) < green < blue < purple < gold (legendary). The rarer, the bigger the reward and
+## the less often it is dealt ("w" = weight in the draw). Amounts are rolled at random inside the range of the card's rarity.
+const RARITY := [
+	{"key": "common", "color": Color(0.93, 0.94, 0.97), "w": 60.0},
+	{"key": "uncommon", "color": Color(0.36, 0.86, 0.42), "w": 25.0},
+	{"key": "rare", "color": Color(0.33, 0.62, 1.0), "w": 10.0},
+	{"key": "epic", "color": Color(0.72, 0.42, 0.96), "w": 4.0},
+	{"key": "legendary", "color": Color(1.0, 0.78, 0.2), "w": 1.0},
+]
+
+## "tool": the toolbar tool a free-item card hands out (the card is only dealt if the stage has that tool),
+## "min": the lowest rarity it can appear at, "amt": [lo, hi] per rarity, "val": fixed value per rarity.
 const PERKS := {
-	"patience": {"icon": "clock", "color": Color(0.3, 0.8, 0.95)},
-	"wallet": {"icon": "coin", "color": Color(1.0, 0.82, 0.25)},
-	"hands": {"icon": "turbo", "color": Color(1.0, 0.55, 0.2)},
-	"safety": {"icon": "crash", "color": Color(0.95, 0.4, 0.4)},
-	"cash": {"icon": "coin", "color": Color(0.4, 0.9, 0.5)},
-	"signals": {"icon": "signal", "color": Color(0.5, 0.9, 0.6)},
-	"green": {"icon": "signal", "color": Color(0.45, 0.85, 0.35)},
-	"lot": {"icon": "garage", "color": Color(0.55, 0.65, 1.0)},
-	"calm": {"icon": "house", "color": Color(0.85, 0.7, 1.0)},
-	"insurance": {"icon": "check", "color": Color(0.6, 0.85, 1.0)},
-	"pardon": {"icon": "angry", "color": Color(1.0, 0.6, 0.7)},
+	# free things to build (the toolbar shows the count on the tool)
+	"f_road": {"icon": "road", "color": Color(0.6, 0.7, 0.85), "tool": "road", "amt": [[8, 12], [14, 20], [24, 34], [40, 55], [70, 100]]},
+	"f_avenue": {"icon": "avenue", "color": Color(1.0, 0.85, 0.3), "tool": "avenue", "amt": [[5, 7], [9, 13], [15, 21], [25, 34], [40, 55]]},
+	"f_signal": {"icon": "signal", "color": Color(0.5, 0.9, 0.6), "tool": "signal", "amt": [[1, 2], [2, 3], [4, 5], [6, 8], [10, 14]]},
+	"f_round": {"icon": "round", "color": Color(0.3, 0.8, 0.9), "tool": "round", "amt": [[1, 1], [1, 2], [2, 3], [3, 5], [6, 8]]},
+	"f_bridge": {"icon": "bridge", "color": Color(0.75, 0.55, 0.3), "tool": "bridge", "amt": [[2, 3], [4, 6], [7, 10], [12, 16], [20, 28]]},
+	"f_bay": {"icon": "bay", "color": Color(0.55, 0.6, 1.0), "tool": "bay", "amt": [[1, 1], [1, 2], [2, 3], [3, 4], [5, 6]]},
+	"f_turbo": {"icon": "turbo", "color": Color(1.0, 0.6, 0.2), "tool": "turbo", "min": 1, "amt": [[0, 0], [1, 1], [1, 2], [2, 3], [4, 5]]},
+	"f_garage": {"icon": "garage", "color": Color(0.45, 0.75, 1.0), "tool": "garage", "min": 1, "amt": [[0, 0], [1, 1], [1, 1], [2, 2], [3, 3]]},
+	"f_clear": {"icon": "crash", "color": Color(0.6, 0.85, 0.4), "tool": "road", "amt": [[4, 6], [8, 12], [14, 20], [24, 34], [40, 60]]},
+	"bundle": {"icon": "star", "color": Color(1.0, 0.8, 0.3), "tool": "road", "min": 3, "amt": [[0, 0], [0, 0], [0, 0], [1, 1], [1, 1]]},
+	# boosts for the rest of the level
+	"patience": {"icon": "clock", "color": Color(0.3, 0.8, 0.95), "val": [10, 15, 20, 30, 45]},
+	"wallet": {"icon": "coin", "color": Color(1.0, 0.82, 0.25), "val": [10, 15, 25, 40, 60]},
+	"hands": {"icon": "turbo", "color": Color(1.0, 0.55, 0.2), "val": [10, 15, 20, 30, 45]},
+	"safety": {"icon": "crash", "color": Color(0.95, 0.4, 0.4), "val": [15, 22, 30, 42, 60]},
+	"cash": {"icon": "coin", "color": Color(0.4, 0.9, 0.5), "val": [90, 140, 200, 320, 600]},
+	"green": {"icon": "signal", "color": Color(0.45, 0.85, 0.35), "val": [5, 10, 15, 25, 40]},       # tenths of a second
+	"lot": {"icon": "garage", "color": Color(0.55, 0.65, 1.0), "val": [1, 1, 2, 2, 3]},
+	"calm": {"icon": "house", "color": Color(0.85, 0.7, 1.0), "val": [8, 12, 18, 25, 38]},
+	"insurance": {"icon": "check", "color": Color(0.6, 0.85, 1.0), "val": [1, 2, 3, 4, 6]},
+	"pardon": {"icon": "angry", "color": Color(1.0, 0.6, 0.7), "val": [1, 2, 3, 4, 6]},
+	"crew": {"icon": "turbo", "color": Color(1.0, 0.7, 0.25), "val": [20, 35, 55, 85, 130]},          # % faster construction crews
 }
+
+## What a Builder's Bundle holds at epic (index 0) and legendary (index 1): free tool uses (tool id -> count).
+const BUNDLES := [
+	{"road": 40, "signal": 3, "bridge": 6, "bay": 2, "clear": 10},
+	{"road": 80, "avenue": 20, "signal": 6, "round": 3, "bridge": 14, "bay": 4, "turbo": 2, "clear": 25},
+]
 
 const Levels = preload("res://scripts/core/levels.gd")
 

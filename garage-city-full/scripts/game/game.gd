@@ -554,26 +554,57 @@ func _show_perks() -> void:
 	phase = "perk"
 	speed = 0
 	hud.set_speed(0)
+	var best := 0
+	for ch in sim.perk_choices:
+		best = maxi(best, int(ch["r"]))
 	Snd.sfx("win")
+	if best >= 3:
+		Snd.sfx("ding")          # an epic or legendary card is in the hand
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.layout_direction = Control.LAYOUT_DIRECTION_RTL if Tr.is_ar() else Control.LAYOUT_DIRECTION_LTR
-	for pid in sim.perk_choices:
-		row.add_child(_perk_card(str(pid)))
+	for ch in sim.perk_choices:
+		row.add_child(_perk_card(ch))
 	var cc := CenterContainer.new()
 	cc.add_child(row)
 	_modal(Tr.t("perk.title"), Tr.t("perk.sub"), [], cc, "star")
 
 
-func _perk_card(pid: String) -> Control:
+## Name and description of a dealt card (the numbers were rolled when it was dealt).
+func perk_text(c: Dictionary) -> Array:
+	var id: String = str(c["id"])
+	var n: int = int(c["n"])
+	var args: Array = [n]
+	match id:
+		"green":
+			args = ["%.1f" % (float(n) / 10.0)]
+		"f_garage":
+			args = [n, Tr.t("type.%d" % int(c.get("t", 0)))]
+		"bundle":
+			var parts: Array = []
+			var bd: Dictionary = D.BUNDLES[clampi(int(c["r"]) - 3, 0, 1)]
+			for k in bd.keys():
+				var nm: String = Tr.t("perk.clearing") if k == "clear" else Tr.t("tool." + str(k))
+				parts.append("%d\u00d7 %s" % [int(bd[k]), nm])
+			if int(c["r"]) >= 4:
+				parts.append("1\u00d7 %s" % Tr.t("perk.anygarage"))
+			args = [", ".join(parts)]
+	return [Tr.t("perk.%s.n" % id), Tr.t("perk.%s.d" % id, args)]
+
+
+func _perk_card(ch: Dictionary) -> Control:
+	var pid: String = str(ch["id"])
+	var rar: int = int(ch["r"])
 	var info: Dictionary = D.PERKS[pid]
 	var col: Color = info["color"]
+	var rc: Color = D.RARITY[rar]["color"]
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(214, 300)
+	b.custom_minimum_size = Vector2(214, 330)
 	b.focus_mode = Control.FOCUS_NONE
-	var base := Ui.box(Color(0.250, 0.315, 0.400, 0.97), 16, col.darkened(0.2), 3)
-	var hov := Ui.box(Color(0.381, 0.479, 0.608, 1.0), 16, col, 4)
+	var bw := 3 + (2 if rar >= 3 else 0)
+	var base := Ui.box(Color(0.250, 0.315, 0.400, 0.97).lerp(rc, 0.07 + 0.04 * float(rar)), 16, rc.darkened(0.15 if rar > 0 else 0.35), bw)
+	var hov := Ui.box(Color(0.381, 0.479, 0.608, 1.0).lerp(rc, 0.1), 16, rc, bw + 1)
 	b.add_theme_stylebox_override("normal", base)
 	b.add_theme_stylebox_override("hover", hov)
 	b.add_theme_stylebox_override("pressed", hov)
@@ -585,33 +616,37 @@ func _perk_card(pid: String) -> Control:
 	b.add_child(m)
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", 7)
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	m.add_child(v)
+	var rl := Ui.label(Tr.t("perk.rarity.%d" % rar), 15, rc, HORIZONTAL_ALIGNMENT_CENTER)
+	rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(rl)
 	var iv := W.IconView.new(str(info["icon"]), 50, Color.WHITE, col.darkened(0.35))
 	iv.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	iv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(iv)
-	var n := Ui.label(Tr.t("perk.%s.n" % pid), 20, col.lightened(0.3), HORIZONTAL_ALIGNMENT_CENTER)
-	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(n)
-	var d := Ui.label(Tr.t("perk.%s.d" % pid), 15, Ui.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	var txt: Array = perk_text(ch)
+	var nl := Ui.label(str(txt[0]), 20, rc.lightened(0.25), HORIZONTAL_ALIGNMENT_CENTER)
+	nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(nl)
+	var d := Ui.label(str(txt[1]), 15 if str(txt[1]).length() < 70 else 13, Ui.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(d)
-	b.pressed.connect(func(): _pick_perk(pid))
+	b.pressed.connect(func(): _pick_perk(ch))
 	return b
 
 
-func _pick_perk(pid: String) -> void:
-	sim.apply_perk(pid)
+func _pick_perk(ch: Dictionary) -> void:
+	sim.apply_perk(ch)
 	_close_modal()
 	phase = "play"
 	speed = _prev_speed
 	hud.set_speed(speed)
-	var nm := Tr.t("perk.%s.n" % pid)
-	_toast(nm, 2.2)
+	var txt: Array = perk_text(ch)
+	_toast("%s: %s" % [Tr.t("perk.rarity.%d" % int(ch["r"])), txt[0]], 2.4)
 
 
 func _next() -> void:
@@ -1081,6 +1116,8 @@ func _refresh_plan_bar() -> void:
 		text = Tr.t("plan.info2", [build.plan.size(), build.plan_total(), fees])
 	else:
 		text = Tr.t("plan.info", [build.plan.size(), build.plan_total()])
+	if sim.free_uses("clear") > 0:
+		text += "   " + Tr.t("plan.freeclear", [sim.free_uses("clear")])
 	hud.set_plan(true, text, build.plan_total() <= sim.money)
 
 
@@ -1136,19 +1173,25 @@ func _pending_label() -> String:
 func pending_cost() -> int:
 	var c := pending_cell
 	if pending_tool == "bridge":
-		return pending_cells.size() * int(D.TOOL_INFO["bridge"]["cost"])
+		return maxi(0, pending_cells.size() - sim.free_uses("bridge")) * int(D.TOOL_INFO["bridge"]["cost"])
 	match pending_tool:
 		"signal":
-			return 0 if sim.free_signals > 0 else int(D.TOOL_INFO["signal"]["cost"])
+			return 0 if sim.free_uses("signal") > 0 else int(D.TOOL_INFO["signal"]["cost"])
 		"round":
-			return int(D.TOOL_INFO["round"]["cost"])
+			return 0 if sim.free_uses("round") > 0 else int(D.TOOL_INFO["round"]["cost"])
 		"bay":
 			var gb = sim.garage_at_cell(c.x, c.y)
+			if gb != null and sim.free_uses("bay") > 0:
+				return 0
 			return int(D.BAY_COST[gb.bays - 1]) if gb != null and gb.bays < D.MAX_BAYS else 0
 		"turbo":
 			var gt = sim.garage_at_cell(c.x, c.y)
+			if gt != null and sim.free_uses("turbo") > 0:
+				return 0
 			return int(D.TURBO_COST[gt.turbo]) if gt != null and gt.turbo < D.MAX_TURBO else 0
 	if pending_tool.begins_with("g"):
+		if sim.free_uses(pending_tool) > 0:
+			return 0
 		return int(D.TYPES[int(pending_tool.substr(1))]["cost"])
 	return 0
 
