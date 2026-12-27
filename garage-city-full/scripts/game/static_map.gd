@@ -8,6 +8,9 @@ extends Node2D
 ##
 ## A tile is drawn a little finer than the screen needs (smooth edges). When the player zooms in, the visible tiles are
 ## drawn again in the finer resolution a moment later, one per frame.
+##
+## Never draw the whole map in one frame, not even the first time: 20 000 shapes at once can stall a phone's graphics chip
+## for good. tools/dev/draws.gd measures it.
 
 const D = preload("res://scripts/core/data.gd")
 const GroundLayer = preload("res://scripts/game/ground_layer.gd")
@@ -20,6 +23,7 @@ const PART_Y := [0, 6, 11, 17, 22]     # row borders of the parts
 const BLEED := 2                       # extra pixels around a tile, so neighbours join without a seam
 const K_MIN := 1.5
 const K_MAX := 5.0
+const PARTS_PER_FRAME := 3
 const BUDGET := 9.0e6                  # pixels all tiles together may use at the base resolution (4 bytes each)
 
 var sim
@@ -33,7 +37,8 @@ var _ver := -1
 var _cver := -1
 var _zoom_t := 0.0                     # seconds the zoom has been steady
 var _last_zoom := 0.0
-var _first := true
+var _first := true                     # still being drawn for the first time (behind the loading screen)
+var _shown := 0                        # how many parts have been drawn so far
 var _alive := true
 
 
@@ -73,6 +78,8 @@ func setup(s, build) -> void:
 			var c := SceneryLayer.new()
 			c.setup(s, build, cells)
 			props.add_child(c)
+			for n in [g, t, c]:
+				n.visible = false                # shown (and drawn) a few at a time, see _process
 			_parts.append({"cells": cells, "nodes": [g, t, c], "hash": 0})
 	for ty in D.ROWS / TILE.y:
 		for tx in D.COLS / TILE.x:
@@ -150,8 +157,21 @@ func _process(delta: float) -> void:
 		_ver = sim.net_ver
 		_cver = cv
 		_refresh_parts()
-	if _alive:
-		_bake(delta)
+	if not _alive:
+		return
+	if _shown < _parts.size():
+		for k in PARTS_PER_FRAME:
+			if _shown < _parts.size():
+				for n in _parts[_shown]["nodes"]:
+					n.visible = true
+				_shown += 1
+		return
+	_bake(delta)
+
+
+## True until the whole map has been drawn once.
+func loading() -> bool:
+	return _alive and _first
 
 
 func _bake(delta: float) -> void:
@@ -187,25 +207,22 @@ func _bake(delta: float) -> void:
 			vp.size = Vector2i((r.size * k).round()) + Vector2i(BLEED, BLEED) * 2
 			vp.canvas_transform = Transform2D(0.0, Vector2(k, k), 0.0, -r.position * k + Vector2(BLEED, BLEED))
 			queue_redraw()
-	# Drawing a tile takes several milliseconds, so only one per frame (all of them behind the loading screen):
-	# first the visible ones that hold the changed cells, then those that only see a bit of them, hidden ones last.
-	while true:
-		var next := {}
-		var best := -1
-		for t in _tiles:
-			if t["dirty"]:
-				var rank: int = (2 if float(t["seen"]) == 0.0 else 0) + (1 if t["first"] else 0)
-				if rank > best:
-					best = rank
-					next = t
-		if best < 0:
-			break
-		next["dirty"] = false
-		next["first"] = false
-		(next["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
-		if not _first:
-			break
-	_first = false
+	# Drawing a tile takes several milliseconds, so only one per frame: first the visible ones that hold the changed cells,
+	# then those that only see a bit of them, hidden ones last.
+	var next := {}
+	var best := -1
+	for t in _tiles:
+		if t["dirty"]:
+			var rank: int = (2 if float(t["seen"]) == 0.0 else 0) + (1 if t["first"] else 0)
+			if rank > best:
+				best = rank
+				next = t
+	if best < 0:
+		_first = false
+		return
+	next["dirty"] = false
+	next["first"] = false
+	(next["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _step(k: float) -> float:

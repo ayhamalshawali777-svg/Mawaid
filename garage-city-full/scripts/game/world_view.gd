@@ -669,7 +669,7 @@ func _draw_garage_plan(type: int, tl: Vector2i, held: bool) -> void:
 	var rich: bool = sim.money >= cost
 	var col := Color(0.3, 0.95, 0.5) if fits and rich else (Color(1.0, 0.7, 0.2) if fits else Color(1.0, 0.3, 0.25))
 	var r := Rect2(tl.x * CELL, tl.y * CELL, CELL * 2, CELL * 2)
-	Pics.garage(self, Vector2(r.position.x, r.end.y), type, _font, 1.0, Color(1, 1, 1, 0.85 if fits else 0.55))
+	Pics.garage(self, Vector2(r.position.x, r.end.y), type, 1.0, Color(1, 1, 1, 0.85 if fits else 0.55))
 	S.rr(self, r, Color(col.r, col.g, col.b, 0.16 if fits else 0.4), 8)
 	S.fill(self, r.grow(1.0), Color(col.r, col.g, col.b, 0.75 + 0.25 * sin(anim_t * 5.0)), false, 3.0)
 	if not fits:

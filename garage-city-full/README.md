@@ -1,4 +1,4 @@
-# Pit Stop City — Main version (v1.8.0)
+# Pit Stop City — Main version (v1.8.1)
 
 A road-building traffic puzzle for phone and PC (Godot 4.3, GDScript, everything drawn in code).
 Houses send out cars; each car needs a garage of the same colour. Draw roads, place signals / roundabouts / bridges /
@@ -23,13 +23,15 @@ This is the **main version**. The earlier prototype lives untouched in `../garag
 scripts/main.gd  screen manager (menu <-> stage, loading veil, Android back button)
 scripts/core/    sim.gd (headless simulation), data.gd, levels.gd (campaign/endless/daily), mapgen.gd, goals.gd, venues.gd
 scripts/game/    game.gd (input, camera, modals), planner.gd (smart road planning, undo), static_map.gd (the map baked into tiles, one redrawn per frame),
-                 *_layer.gd (ground, water, trees, scenery, bridges, void), construction*.gd (crews), sprites.gd / pics.gd (pictures drawn once), art helpers
+                 *_layer.gd (ground, water, trees, scenery, bridges, void), construction*.gd (crews), sprites.gd / pics.gd (draw from the finished pictures in assets/pics), art helpers
 scripts/ui/      menu.gd, menu_city.gd (town behind the menus), thumbs.gd (stage pictures), hud.gd, help_view.gd, settings_view.gd,
                  skill_tree_view.gd, backup_view.gd, widgets.gd, icons.gd, ui.gd
 scripts/systems/ i18n.gd + i18n_extra.gd (EN/AR), save.gd (validated save file), backup.gd (progress code), audio + music (all sounds are files in audio/, made by tools/audio and tools/dev/render_music.gd)
 audio/           finished music and sounds
 assets/icons/    Android launcher icons;  icon.png = app icon;  store/ = Google Play graphics (not packed into the game)
 tools/tests/     automated tests (mech, dig, input, nav, save, fuzz, bot) - never packed into the game
+tools/art/       makes the finished pictures: make_pics.gd (assets/pics), town_picture.gd (assets/menu). Run both after changing the art or the stages
+tools/splash/    the start-up picture (splash.html + make_splash.js)
 tools/shots/     screenshot drivers for visual review;  tools/dev/ bot + balance/tuning tools;  tools/icon/ icon generator (Python)
 tools/run_checks.sh   one-command quality gate (compile + all tests)
 ```
@@ -42,6 +44,7 @@ godot --headless --path . -s tools/tests/bot_test.gd -- all 1.0 3   # bot win-ra
 godot --headless --path . -s tools/dev/tune.gd                      # regenerate scripts/core/goals.gd
 godot --headless --path . -s tools/tests/fuzz.gd                    # random-input invariant soak (~6 min; add "-- 1 5 8" for single stages, to run parts side by side)
 godot --path . -s tools/dev/hitch.gd -- 18                          # finds slow frames: menu, loading, play, back
+godot --path . -s tools/dev/draws.gd                                # draw calls per frame of every screen; too many in one frame can freeze a phone
 godot --headless --path . -s tools/dev/dump.gd -- 17 60             # ASCII map of a level after the bot plays 60s
 ```
 

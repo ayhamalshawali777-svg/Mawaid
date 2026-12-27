@@ -153,7 +153,6 @@ func _ready() -> void:
 	planner = Planner.new()
 	planner.setup(sim, build)
 	S.ensure()
-	S.bake(self)
 	# everything that moves and zooms with the map, from bottom to top
 	stage_root = Node2D.new()
 	add_child(stage_root)
@@ -182,7 +181,6 @@ func _ready() -> void:
 	cover = VoidLayer.new()
 	cover.setup(sim.area)
 	stage_root.add_child(cover)
-	trees.bake()
 
 	vignette = _make_vignette()
 	add_child(vignette)

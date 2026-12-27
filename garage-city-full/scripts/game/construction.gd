@@ -1462,7 +1462,7 @@ func draw_sites(ci: CanvasItem, at: float, font: Font) -> void:
 		if p > 0.2:
 			var g: float = clampf((p - 0.2) / 0.8, 0.0, 1.0)
 			var hgt: float = lerpf(0.16, 1.0, g)
-			Pics.garage(ci, Vector2(x0, y0 + w), type, font, hgt)
+			Pics.garage(ci, Vector2(x0, y0 + w), type, hgt)
 			S.fill(ci, Rect2(x0 + 1, y0 + w - 4 - (w - 8) * hgt, w - 4, (w - 8) * hgt + 2), Color(1.0, 0.9, 0.6, 0.12 * (1.0 - g)))
 			if g < 0.92:      # scaffolding in front of the walls
 				var top: float = y0 + w - 4 - (w - 8) * hgt
@@ -1579,7 +1579,7 @@ func _draw_demo_site(ci: CanvasItem, st: Dictionary, at: float, font: Font, x0: 
 		S.fill(ci, Rect2(Vector2(rx + 1.2, ry + 1.6), sz), Color(0, 0, 0, 0.25))
 		S.fill(ci, Rect2(Vector2(rx, ry), sz), rc)
 	if down < 1.0:
-		Pics.garage_ruin(ci, Vector2(x0, y0 + w), type, font, down, 1.0 if stand == 0 else -1.0)
+		Pics.garage_ruin(ci, Vector2(x0, y0 + w), type, down, 1.0 if stand == 0 else -1.0)
 		var dust: float = x0 + w * (1.0 - down if stand == 0 else down)
 		for k in 5:
 			var ph: float = fposmod(at * 0.9 + k * 0.2, 1.0)

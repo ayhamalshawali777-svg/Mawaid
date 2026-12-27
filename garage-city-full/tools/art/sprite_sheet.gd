@@ -1,0 +1,68 @@
+extends Node2D
+## The picture behind scripts/game/sprites.gd: shapes() makes the simple shapes, this node draws the cars and icons below them.
+
+const D = preload("res://scripts/core/data.gd")
+const Art = preload("res://scripts/game/art.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
+const Bank = preload("res://scripts/game/sprites.gd")
+const SIZE := Bank.SIZE
+const T := Bank.T
+const R_IN := Bank.R_IN
+const ARC_STEPS := Bank.ARC_STEPS
+const RING_W := Bank.RING_W
+const CAR_PX := Bank.CAR_PX
+const CAR_TILE := Bank.CAR_TILE
+const CAR_Y := Bank.CAR_Y
+const ICON_Y := Bank.ICON_Y
+const ICON_PX := Bank.ICON_PX
+const ICON_LIST := Bank.ICON_LIST
+
+
+func _draw() -> void:
+	var S := CAR_PX
+	var sz := Vector2(CAR_TILE)
+	for k in 6:
+		Art.car_body(self, Vector2(k * sz.x, 0) + sz * 0.5, S, D.TYPES[k]["color"], false, k)
+		Art.car_body(self, Vector2(k * sz.x, 2.0 * sz.y) + sz * 0.5, S, D.TYPES[k]["color"], true, k)
+		Art.car_wall(self, Vector2(k * sz.x, 3.0 * sz.y) + sz * 0.5, S, (D.TYPES[k]["color"] as Color).darkened(0.7))
+	Art.car_shadow(self, Vector2(6.0 * sz.x, 0) + sz * 0.5, S)
+	Art.car_wall(self, Vector2(6.0 * sz.x, sz.y) + sz * 0.5, S, Color(0.1, 0.08, 0.08))
+	for k in ICON_LIST.size():
+		var c := Vector2(k % 12, k / 12) * ICON_PX + Vector2(ICON_PX, ICON_PX) * 0.5 + Vector2(0, ICON_Y - CAR_Y)
+		Icons.draw(self, ICON_LIST[k][1], c, ICON_PX * 0.4, ICON_LIST[k][2])
+
+
+static func shapes() -> Image:
+	var img := Image.create(SIZE.x, SIZE.y, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1, 1, 1, 0))
+	# tile (0,0): disc, (1,0): soft glow, (2,0): solid, (3..6,0): rings
+	for y in T:
+		for x in T:
+			var d := Vector2(x + 0.5 - T * 0.5, y + 0.5 - T * 0.5).length()
+			img.set_pixel(x, y, Color(1, 1, 1, clampf(R_IN + 0.5 - d, 0.0, 1.0)))
+			img.set_pixel(T * 2 + x, y, Color.WHITE)
+			for k in RING_W.size():
+				img.set_pixel(T * (3 + k) + x, y, Color(1, 1, 1, _band(d, float(RING_W[k]))))
+	# glow: 128 px at (0, 64)
+	for y in 128:
+		for x in 128:
+			var g := Vector2(x + 0.5 - 64.0, y + 0.5 - 64.0).length() / 62.0
+			var a := lerpf(1.0, 0.35, g / 0.35) if g < 0.35 else lerpf(0.35, 0.0, (g - 0.35) / 0.65)
+			img.set_pixel(x, T + y, Color(1, 1, 1, clampf(a, 0.0, 1.0)))
+	# clock-wise arcs, 1/24 .. 24/24 of a circle, starting at the top: 12 per row at (128, 64) and (128, 128)
+	for y in T:
+		for x in T:
+			var v := Vector2(x + 0.5 - T * 0.5, y + 0.5 - T * 0.5)
+			var b := _band(v.length(), 0.27)
+			if b <= 0.0:
+				continue
+			var turn := fposmod(v.angle() + PI * 0.5, TAU) / TAU
+			for k in ARC_STEPS:
+				if turn <= float(k + 1) / ARC_STEPS:
+					img.set_pixel(128 + (k % 12) * T + x, T + (k / 12) * T + y, Color(1, 1, 1, b))
+	return img
+
+
+static func _band(d: float, w: float) -> float:
+	var half := R_IN * w * 0.5
+	return clampf(half + 0.5 - absf(d - (R_IN - half)), 0.0, 1.0)

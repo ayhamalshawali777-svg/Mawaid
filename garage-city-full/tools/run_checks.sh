@@ -23,6 +23,7 @@ run() {  # name, expected-pattern, command...
 }
 run "compile all scripts"   "0 failed"  "$G" --headless --path . -s tools/check_all.gd
 wait
+run "ready for phones"      "fails: 0"  "$G" --headless --path . -s tools/tests/phone_test.gd
 run "save hardening"        "fails: 0"  "$G" --headless --path . -s tools/tests/save_test.gd
 run "backup code"           "fails: 0"  "$G" --headless --path . -s tools/tests/backup_test.gd
 run "mechanics"             "fails: 0"  "$G" --headless --path . -s tools/tests/mech_test.gd

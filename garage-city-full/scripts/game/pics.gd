@@ -1,37 +1,40 @@
 extends RefCounted
-## Pictures of single buildings (the garage that is being placed or built, a house under construction).
-## The vector art needs over a hundred draw calls per building; here it is rendered once and then drawn as one rectangle.
-## Until the picture is ready (a few frames) or without a screen the vector art is used.
+## Single buildings (the garage that is being placed, built or torn down, a house under construction).
+## The vector art needs over a hundred draw calls per building, so the garages are finished pictures (tools/art/make_pics.gd).
+## Houses come in too many versions for that and only a few are ever under construction: they stay vector art.
 
 const D = preload("res://scripts/core/data.gd")
 const Art = preload("res://scripts/game/art.gd")
-const S = preload("res://scripts/game/sprites.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const PX := 4.0                     # pixels per map unit
 const W2 := float(D.CELL) * 2.0
+const GARAGE_BOX := Rect2(-8, -W2 - 18, W2 + 22, W2 + 30)       # what the picture of a garage shows, from its foot
 
-static var _pics := {}              # key -> ImageTexture (null while it is being rendered)
+static var _pics := {}              # path -> Texture2D
 
 
-class Canvas extends Node2D:
-	var fn: Callable
+static func garage_path(type: int, ar: bool) -> String:
+	return "res://assets/pics/garage%d_%s.res" % [type, "ar" if ar else "en"]
 
-	func _draw() -> void:
-		fn.call(self)
+
+static func _garage_pic(type: int) -> Texture2D:
+	var path := garage_path(type, Tr.is_ar())
+	if not _pics.has(path):
+		_pics[path] = load(path)
+	return _pics[path]
 
 
 ## A garage whose foot (bottom left corner) is at `foot`; `rise` shows only its lower part (0..1) while it is built.
-static func garage(ci: CanvasItem, foot: Vector2, type: int, font: Font, rise: float = 1.0, tint: Color = Color.WHITE) -> void:
-	_draw(ci, "g%d%s" % [type, Tr.is_ar()], func(c: CanvasItem) -> void: Art.garage(c, 0.0, -W2, W2, D.TYPES[type]["color"], type, font),
-		Rect2(-8, -W2 - 18, W2 + 22, W2 + 30), foot, rise, tint)
+static func garage(ci: CanvasItem, foot: Vector2, type: int, rise: float = 1.0, tint: Color = Color.WHITE) -> void:
+	var box := GARAGE_BOX
+	var cut: float = -box.position.y * (1.0 - rise)          # the walls go up from the ground
+	ci.draw_texture_rect_region(_garage_pic(type), Rect2(foot + box.position + Vector2(0, cut), box.size - Vector2(0, cut)),
+		Rect2(0, cut * PX, box.size.x * PX, (box.size.y - cut) * PX), tint)
 
 
 ## A garage coming down: it breaks into chunks that tip over and fall, from the side of the breaker (`dir` 1 = right).
-static func garage_ruin(ci: CanvasItem, foot: Vector2, type: int, font: Font, down: float, dir: float) -> void:
-	var t: ImageTexture = _pics.get("g%d%s" % [type, Tr.is_ar()])
-	if t == null:
-		garage(ci, foot, type, font, 1.0 - down * 0.8)
-		return
+static func garage_ruin(ci: CanvasItem, foot: Vector2, type: int, down: float, dir: float) -> void:
+	var t := _garage_pic(type)
 	const NX := 7
 	const NY := 6
 	var box := Rect2(0, -W2 - 18, W2 + 14, W2 + 22)
@@ -46,7 +49,7 @@ static func garage_ruin(ci: CanvasItem, foot: Vector2, type: int, font: Font, do
 			if k >= 1.0:
 				continue
 			var at := box.position + Vector2(gx, gy) * c
-			var src := Rect2((at - Vector2(-8, -W2 - 18)) * PX, c * PX)
+			var src := Rect2((at - GARAGE_BOX.position) * PX, c * PX)
 			if k <= 0.0:
 				ci.draw_texture_rect_region(t, Rect2(foot + at, c), src)
 			else:
@@ -57,39 +60,6 @@ static func garage_ruin(ci: CanvasItem, foot: Vector2, type: int, font: Font, do
 
 
 static func house(ci: CanvasItem, foot: Vector2, seed_i: int, theme: String, rise: float = 1.0) -> void:
-	_draw(ci, "h%d%s" % [seed_i, theme], func(c: CanvasItem) -> void: Art.house(c, 0.0, -float(D.CELL), D.CELL, seed_i, false, theme),
-		Rect2(-8, -D.CELL - 14, D.CELL + 20, D.CELL + 26), foot, rise, Color.WHITE)
-
-
-static func _draw(ci: CanvasItem, key: String, fn: Callable, box: Rect2, foot: Vector2, rise: float, tint: Color) -> void:
-	var t: ImageTexture = _pics.get(key)
-	if t != null:
-		if rise >= 1.0:
-			ci.draw_texture_rect(t, Rect2(foot + box.position, box.size), false, tint)
-		else:                                     # the walls go up from the ground
-			var cut: float = -box.position.y * (1.0 - rise)
-			ci.draw_texture_rect_region(t, Rect2(foot + box.position + Vector2(0, cut), box.size - Vector2(0, cut)),
-				Rect2(0, cut * PX, box.size.x * PX, (box.size.y - cut) * PX), tint)
-		return
 	ci.draw_set_transform(foot, 0.0, Vector2(1.0, rise))
-	fn.call(ci)
+	Art.house(ci, 0.0, -float(D.CELL), D.CELL, seed_i, false, theme)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	if not _pics.has(key) and DisplayServer.get_name() != "headless":
-		_pics[key] = null
-		_bake.call_deferred(ci, key, fn, box)
-
-
-static func _bake(host: Node, key: String, fn: Callable, box: Rect2) -> void:
-	if not is_instance_valid(host) or not host.is_inside_tree():
-		_pics.erase(key)
-		return
-	var n := Canvas.new()
-	n.fn = fn
-	n.scale = Vector2(PX, PX)
-	n.position = -box.position * PX
-	var img: Image = await S.render(host, n, Vector2i(box.size * PX))
-	if img == null:
-		_pics.erase(key)
-		return
-	img.generate_mipmaps()
-	_pics[key] = ImageTexture.create_from_image(img)

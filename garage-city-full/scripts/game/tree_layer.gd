@@ -1,6 +1,6 @@
 extends Node2D
 ## Trees and shrubs that sway in the wind.
-## The plants of a region are drawn once into a picture sheet (VARIANTS different ones); the map then shows them as
+## The plants of a region are a picture sheet (VARIANTS different ones, made by tools/art/make_pics.gd); the map shows them as
 ## rectangles from that one sheet: a single draw call for the whole forest. A vertex shader leans every crown sideways
 ## around the foot of its trunk, so the swaying costs nothing on the processor.
 
@@ -48,8 +48,6 @@ void fragment() {
 }
 """
 
-static var _sheets := {}                # theme -> ImageTexture (kept for the whole session)
-
 var sim
 var theme := "meadow"
 var build_ref = null
@@ -59,17 +57,7 @@ var _ver := -1
 var _cver := -1
 var _mat: ShaderMaterial
 var _calm := false
-
-
-class Sheet extends Node2D:
-	var theme := "meadow"
-
-	func _draw() -> void:
-		for v in VARIANTS:
-			var o := Vector2(v % SHEET.x, v / SHEET.x) * TILE + FOOT
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			var sf := (float(v) + 0.5) / float(VARIANTS)
-			Art.tree(self, o, BASE_RAD, sf, theme, Art.tree_kind(theme, sf))
+var _sheet: Texture2D
 
 
 ## The plant that grows in cell (x, y), or an empty dictionary. Shared with the scenery layer so props avoid trees.
@@ -107,25 +95,11 @@ func setup(s) -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var sh := Shader.new()
 	sh.code = CODE
+	_sheet = load("res://assets/pics/trees_%s.res" % theme)
 	_mat = ShaderMaterial.new()
 	_mat.shader = sh
 	_mat.set_shader_parameter("wind", wind_mul)
-
-
-## Draws this region's plants into their sheet (once per session). Without a screen the vector art is used.
-func bake() -> void:
-	if DisplayServer.get_name() == "headless" or _sheets.has(theme):
-		queue_redraw()
-		return
-	var sheet := Sheet.new()
-	sheet.theme = theme
-	sheet.scale = Vector2(PX, PX)
-	var img: Image = await S.render(self, sheet, Vector2i(TILE * PX) * SHEET)
-	if img == null:
-		return
-	img.generate_mipmaps()
-	_sheets[theme] = ImageTexture.create_from_image(img)
-	queue_redraw()
+	material = _mat
 
 
 func _sync() -> void:
@@ -162,15 +136,8 @@ func _process(_delta: float) -> void:
 
 
 func _draw() -> void:
-	if not _sheets.has(theme):
-		material = null
-		for p in plants:
-			Art.tree(self, p["pos"], p["rad"], (float(p["v"]) + 0.5) / float(VARIANTS), theme, p["kind"])
-		return
-	material = _mat
-	var tex: ImageTexture = _sheets[theme]
 	var one := TILE * PX
 	for p in plants:
 		var k: float = float(p["rad"]) / BASE_RAD
 		var v: int = p["v"]
-		draw_texture_rect_region(tex, Rect2((p["pos"] as Vector2) - FOOT * k, TILE * k), Rect2(Vector2(v % SHEET.x, v / SHEET.x) * one + Vector2(1, 1), one - Vector2(2, 2)), Color(float(p["flex"]) * 0.5, p["phase"], k * 0.5), false, false)
+		draw_texture_rect_region(_sheet, Rect2((p["pos"] as Vector2) - FOOT * k, TILE * k), Rect2(Vector2(v % SHEET.x, v / SHEET.x) * one + Vector2(1, 1), one - Vector2(2, 2)), Color(float(p["flex"]) * 0.5, p["phase"], k * 0.5), false, false)

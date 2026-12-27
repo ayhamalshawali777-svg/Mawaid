@@ -490,7 +490,7 @@ func _region_card(r: int) -> Control:
 	var col: Color = THEME_COL[theme_key]
 	var b := _card(Vector2(236, 450), col, unlocked)
 	var v := _card_box(b, 6)
-	var art := Thumb.new("region%d%s" % [r, Tr.is_ar()], Vector2(216, 158), Thumb.region_view(r, theme_key), not unlocked)
+	var art := Thumb.new("region%d_%s" % [r, "ar" if Tr.is_ar() else "en"], REGION_PIC, not unlocked)
 	v.add_child(art)
 	if not unlocked:
 		art.add_child(W.Painter.new(_paint_lock))
@@ -555,6 +555,8 @@ func _show_levels(r: int) -> void:
 
 
 const CARD := Vector2(392, 260)
+const STAGE_PIC := Vector2(372, 146)
+const REGION_PIC := Vector2(216, 158)
 
 
 ## One stage: its real map, number, name, stars and goal, the garages it has and what is special about it.
@@ -566,7 +568,7 @@ func _stage_card(s: Dictionary) -> Control:
 	var accent: Color = THEME_COL[str(s["theme"])]
 	var b := _card(CARD, accent, unlocked)
 	var v := _card_box(b, 4)
-	var map := Thumb.new("stage%d" % id, Vector2(CARD.x - 20.0, 146), Thumb.stage_map(s), not unlocked)
+	var map := Thumb.new("stage%d" % id, STAGE_PIC, not unlocked)
 	v.add_child(map)
 	# icons of what is special, in the corner opposite to the number
 	var marks: Array = []

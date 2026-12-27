@@ -205,7 +205,7 @@ class HelpArt extends Control:
 		call("_p%d" % (page + 1))
 
 	func _garage(x: float, y: float, type: int) -> void:
-		Pics.garage(self, Vector2(x, y + 76.0), type, get_theme_default_font())
+		Pics.garage(self, Vector2(x, y + 76.0), type)
 
 	func _house(x: float, y: float, sd: int) -> void:
 		Pics.house(self, Vector2(x, y + 38.0), sd, "meadow")
