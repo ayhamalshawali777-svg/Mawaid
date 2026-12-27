@@ -624,7 +624,7 @@ func _draw_ghost() -> void:
 	if t.begins_with("g"):
 		var tl: Vector2i = game.ghost_top_left()
 		var type := int(t.substr(1))
-		var ok: bool = sim.can_place_garage(tl.x, tl.y) and sim.money >= int(D.TYPES[type]["cost"])
+		var ok: bool = sim.can_place_garage(tl.x, tl.y) and sim.money >= game.garage_cost(type, tl)
 		var col := Color(0.3, 0.9, 0.5, 0.45) if ok else Color(1.0, 0.3, 0.3, 0.45)
 		Art.garage(self, tl.x * CELL, tl.y * CELL, CELL * 2, D.TYPES[type]["color"], type, _font)
 		Icons.rr(self, Rect2(tl.x * CELL, tl.y * CELL, CELL * 2, CELL * 2), col, 8)

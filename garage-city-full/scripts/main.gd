@@ -83,7 +83,8 @@ func _clear() -> void:
 	cur = null
 
 
-func _show_menu() -> void:
+## `from_stage`: the campaign stage the player leaves (1..30) opens its stage list, everything else the home screen.
+func _show_menu(from_stage: int = 0) -> void:
 	if _busy:
 		return
 	_busy = true
@@ -99,7 +100,7 @@ func _show_menu() -> void:
 	else:
 		menu.process_mode = Node.PROCESS_MODE_INHERIT
 		menu.visible = true
-		menu.reset()
+		menu.reset(from_stage)
 	cur = menu
 	_busy = false
 

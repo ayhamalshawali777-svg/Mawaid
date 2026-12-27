@@ -278,13 +278,13 @@ func _process(_d: float) -> bool:
 		check("garage to demolish exists", gb != null)
 		if gb != null:
 			var mg: int = s.money
-			var worth: int = int(Data.TYPES[gb.type]["cost"]) + (gb.bays - 1) * 60 + gb.turbo * 70
+			var back: int = s.garage_refund(gb)
 			game._select_tool("erase")
 			game._press_now(_cp(Vector2i(gb.x + 1, gb.y + 1)), "")
 			game._release()
-			check("garage marked once (all four tiles = one mark)", game.build.plan.size() == 1 and bool(game.build.plan[0]["garage"]) and game.build.plan_refund() == int(worth / 2))
+			check("garage marked once (all four tiles = one mark)", game.build.plan.size() == 1 and bool(game.build.plan[0]["garage"]) and game.build.plan_refund() == back and back > gb.paid / 2)
 			game.confirm_plan()
-			check("garage demolition site: gone from the sim, refund paid, spot blocked", s.garage_at_cell(gb.x, gb.y) == null and s.money == mg + int(worth / 2) and not game.build.site_free(gb.x, gb.y) and game.build.sites.size() == 1)
+			check("garage demolition site: gone from the sim, refund paid, spot blocked", s.garage_at_cell(gb.x, gb.y) == null and s.money == mg + back and not game.build.site_free(gb.x, gb.y) and game.build.sites.size() == 1)
 			var gn: int = run_all.call()
 			check("rubble cleared after %.1f s, spot free again" % (float(gn) * 0.05), gn * 0.05 >= 5.0 and gn * 0.05 <= 8.0 and game.build.site_free(gb.x, gb.y) and s.can_place_garage(gb.x, gb.y))
 		# a bridge over water: demolished by the crew too

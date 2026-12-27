@@ -87,8 +87,9 @@ static func tools_for(id: int, layout: String, extra: Dictionary) -> Array:
 	return t
 
 
-## Playable map size per stage [x, y, w, h] in cells, centred in the 36x18 world. The town starts small and grows with every
-## stage (14x8 up to the full 36x18): every step adds a column or a row, every third stage both, so each new stage hands the player fresh ground to build on. Endless / daily use the full map.
+## Size of the town per stage in cells, centred in the world. The town starts small and grows with every
+## stage (14x8 up to the full 36x18): every step adds a column or a row, every third stage both, so each new stage hands the player fresh ground to build on. Endless uses the full map.
+## Around the town runs a free margin of D.MARGIN tiles: nothing ever appears there, but roads can be built on it.
 const AREA_W := [14, 15, 15, 16, 16, 17, 19, 20, 21, 23, 23, 24, 25, 25, 26, 27, 27, 28, 29, 29, 30, 31, 31, 32, 33, 33, 34, 35, 35, 36]
 const AREA_H := [8, 8, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12, 13, 13, 13, 14, 14, 14, 15, 15, 15, 16, 16, 16, 17, 17, 17, 18, 18]
 
@@ -96,13 +97,20 @@ const AREA_H := [8, 8, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12, 13, 13, 13, 14,
 static var test_full_area := false      # tools/*_test.gd drive the game with fixed screen coordinates
 
 
-static func area_of(id: int) -> Array:
+## The town of a stage [x, y, w, h]: the part of the map where buildings appear.
+static func core_of(id: int) -> Array:
 	if id < 1 or test_full_area:
-		return [0, 0, D.COLS, D.ROWS]
+		return [D.MARGIN, D.MARGIN, D.TOWN_COLS, D.TOWN_ROWS]
 	var i := clampi(id, 1, LEVEL_COUNT) - 1
 	var w: int = AREA_W[i]
 	var h: int = AREA_H[i]
 	return [(D.COLS - w) / 2, (D.ROWS - h) / 2, w, h]
+
+
+## Everything the player can see and build on: the town plus the margin around it.
+static func area_of(id: int) -> Array:
+	var c := core_of(id)
+	return [int(c[0]) - D.MARGIN, int(c[1]) - D.MARGIN, int(c[2]) + D.MARGIN * 2, int(c[3]) + D.MARGIN * 2]
 
 
 ## id: 1..30 campaign, 0 = endless, -1 = daily challenge.
@@ -113,6 +121,16 @@ static func get_level(id: int, seed_override: int = -1, level: int = 1) -> Dicti
 	if id < 0:
 		return _daily(seed_override, level)
 	id = clampi(id, 1, LEVEL_COUNT)
+	var key := id + (1000 if test_full_area else 0)
+	if not _cache.has(key):                # building a map takes a moment: every stage is generated once per session
+		_cache[key] = _campaign(id)
+	return (_cache[key] as Dictionary).duplicate(true)
+
+
+static var _cache := {}
+
+
+static func _campaign(id: int) -> Dictionary:
 	var row: Array = LV[id]
 	var types: Array = row[2]
 	var extra: Dictionary = row[6]
@@ -128,10 +146,11 @@ static func get_level(id: int, seed_override: int = -1, level: int = 1) -> Dicti
 	var water: String = row[4]
 	var map: Dictionary = Mapgen.generate(id * 7919 + 31, {
 		"water": water, "layout": layout, "garages": garage_types, "houses": n_houses,
-		"rocks": 4 + id / 5, "area": area_of(id),
+		"rocks": 4 + id / 5, "area": core_of(id),
 	})
 	var s := _base(id, types, row[3], extra, map)
 	s["area"] = area_of(id)
+	s["core"] = core_of(id)
 	s["name_en"] = row[0]
 	s["name_ar"] = row[1]
 	s["layout"] = layout
@@ -155,8 +174,8 @@ static func get_level(id: int, seed_override: int = -1, level: int = 1) -> Dicti
 	else:
 		s["star_wait"] = maxf(20.0 - 0.18 * float(id - 3), 14.0)
 	# a small town means short trips: waits are shorter, so the 3-star limit is tighter there (full-size map = unchanged)
-	var ar: Array = s["area"]
-	var fill := clampf((float(int(ar[2]) * int(ar[3])) / float(D.COLS * D.ROWS) - 0.17) / 0.83, 0.0, 1.0)
+	var ar: Array = s["core"]
+	var fill := clampf((float(int(ar[2]) * int(ar[3])) / float(D.TOWN_COLS * D.TOWN_ROWS) - 0.17) / 0.83, 0.0, 1.0)
 	s["star_wait"] = float(s["star_wait"]) * lerpf(0.7, 1.0, fill)
 	s["star_angry"] = 2 if id <= 8 else 1
 	s["grow"] = {"first": int(38 - id * 0.3), "every": int(31 - id * 0.25)}
@@ -198,6 +217,7 @@ static func _base(id: int, types: Array, weather: String, extra: Dictionary, map
 		"houses": map["houses"], "garages": map["garages"], "water": map["water"], "rocks": map["rocks"],
 		"roads": map["roads"], "oneways": map["oneways"], "bridges": map["bridges"],
 		"area": [0, 0, D.COLS, D.ROWS],
+		"core": [D.MARGIN, D.MARGIN, D.TOWN_COLS, D.TOWN_ROWS],
 	}
 
 
@@ -220,6 +240,7 @@ static func _endless(seed_override: int) -> Dictionary:
 	s["tools"] = _with_garage_tools(tools_for(0, layout, extra), types)
 	s["duration"] = 0
 	s["goal"] = 0
+	s["targets"] = [30, 80, 160]
 	s["spawn"] = 15.0
 	s["money"] = 520
 	s["max_cars"] = 60
@@ -257,6 +278,16 @@ static func daily_modifier(sd: int, level: int = 30) -> String:
 	return mods[sd % mods.size()]
 
 
+static func daily_duration(level: int) -> int:
+	return 240 + level * 8 + 60
+
+
+## Cars to serve for one, two and three stars in the daily challenge, from the goal of the stage it copies.
+static func daily_targets(level: int) -> Array:
+	var goal: float = float(int(Goals.G.get(level, 20 + level * 7)))
+	return [int(goal * 0.5), int(goal * 0.8), int(goal * 1.1)]
+
+
 ## Daily challenge: a fresh map every day, built with the difficulty, services, tools, map size and weather style of the
 ## campaign stage the player has reached (`level`), so a new player gets an easy one and a veteran gets a hard one.
 static func _daily(seed_override: int, level: int) -> Dictionary:
@@ -279,7 +310,7 @@ static func _daily(seed_override: int, level: int) -> Dictionary:
 		garage_types.append(types[mini(2, types.size() - 1)])
 	var map := Mapgen.generate(sd * 53 + level, {
 		"water": water, "layout": layout, "garages": garage_types, "houses": n_houses,
-		"rocks": 4 + level / 5, "area": area_of(level),
+		"rocks": 4 + level / 5, "area": core_of(level),
 	})
 	for k in ["houses", "garages", "water", "rocks", "roads", "oneways", "bridges"]:
 		s[k] = map[k]
@@ -289,7 +320,8 @@ static func _daily(seed_override: int, level: int) -> Dictionary:
 	s["theme"] = REGIONS[rng.randi() % (region_of(level) + 1)]["theme"]
 	var weathers := ["clear", row[3]]
 	s["weather"] = "storm" if mod == "storm" else weathers[rng.randi() % weathers.size()]
-	s["duration"] = 240 + level * 8 + 60
+	s["duration"] = daily_duration(level)
+	s["targets"] = daily_targets(level)
 	s["goal"] = 0
 	s["score_mode"] = true
 	s["spawn"] = float(s["spawn"]) * (0.85 if mod == "rush" else 1.0)

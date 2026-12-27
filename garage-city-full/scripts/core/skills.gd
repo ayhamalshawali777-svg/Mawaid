@@ -1,5 +1,5 @@
 extends RefCounted
-## The skill tree: permanent upgrades bought with the coins earned at the end of every stage (win or lose).
+## The skill tree: permanent upgrades bought with the coins earned by finishing stages with at least one star.
 ## Pure data and rules (no UI, no save access) so the tree, the stages and the tests all agree.
 ##
 ## Five branches grow from the Garage HQ in the middle: Traffic, Economy, Garages, Crews and Luck.
@@ -128,16 +128,48 @@ static func progress(levels: Dictionary) -> Vector2i:
 
 
 # ------------------------------------------------------------------ coins earned at the end of a stage
-## What a finished stage pays. Needs the sim's final numbers and the stage dictionary.
-## Returns {total, time, stars, served, quality, scale, bonus} (the parts are coins; `scale` and `bonus` are factors).
+const DAILY_BONUS := 1.25          # the daily challenge pays a quarter more than a normal stage of the same level
+
+
+## The stars a finished run is worth. A campaign stage has its own rules (see sim.stars); the daily challenge and the endless
+## city count the cars served against the stage's three targets. No star means no coins.
+static func result_stars(sim, stage: Dictionary) -> int:
+	if not stage.has("targets"):
+		return sim.stars()
+	if bool(stage.get("score_mode", false)) and not sim.win:
+		return 0                   # the daily challenge has to be survived to the end
+	var n := 0
+	for t in stage["targets"]:
+		if sim.served >= int(t):
+			n += 1
+	return n
+
+
+static func _level_of(stage: Dictionary) -> int:
+	return int(stage["level"]) if stage.has("level") else (15 if int(stage.get("id", 1)) == 0 else absi(int(stage.get("id", 1))))
+
+
+## Later stages are harder, so everything pays more there.
+static func _scale(level: int, daily: bool, levels: Dictionary) -> float:
+	return (1.0 + 0.035 * float(level)) * (DAILY_BONUS if daily else 1.0) * (1.0 + amount("e_coin", int(levels.get("e_coin", 0))) / 100.0)
+
+
+## What a finished stage pays: more for a longer stage, more stars, more cars served and clean driving, times its difficulty.
+## Returns {total, time, stars, served, quality, scale, n} (time..quality are coins before the factor, n = stars earned).
 static func coins_for(sim, stage: Dictionary, levels: Dictionary) -> Dictionary:
-	var time_c: int = clampi(int(sim.time / 20.0), 0, 25)                  # 1 coin per 20 s on the clock
-	var star_c: int = [0, 6, 12, 20][clampi(sim.stars(), 0, 3)]
-	var served_c: int = clampi(int(sim.served / 6), 0, 15)
-	var qual_c: int = maxi(0, 8 - sim.accidents * 3 - sim.angry)           # clean driving
-	var sid: int = int(stage["level"]) if stage.has("level") else absi(int(stage.get("id", 1)))
-	var scale: float = 1.0 + 0.035 * float(sid)                            # later stages pay more
-	var bonus: float = 1.0 + amount("e_coin", int(levels.get("e_coin", 0))) / 100.0
-	var raw: float = float(time_c + star_c + served_c + qual_c)
-	var total: int = maxi(1, int(round(raw * scale * bonus)))
-	return {"total": total, "time": time_c, "stars": star_c, "served": served_c, "quality": qual_c, "scale": scale, "bonus": bonus}
+	var n := result_stars(sim, stage)
+	if n < 1:
+		return {"total": 0, "time": 0, "stars": 0, "served": 0, "quality": 0, "scale": 1.0, "n": 0}
+	var secs: float = float(stage["duration"]) if int(stage["duration"]) > 0 else minf(sim.time, 600.0)
+	var time_c: int = int(secs / 30.0)
+	var star_c: int = [0, 5, 10, 17][n]
+	var served_c: int = clampi(int(sim.served / 7), 0, 13)
+	var qual_c: int = maxi(0, 6 - sim.accidents * 3 - sim.angry)
+	var scale := _scale(_level_of(stage), int(stage.get("id", 1)) < 0, levels)
+	var total: int = maxi(1, int(round(float(time_c + star_c + served_c + qual_c) * scale)))
+	return {"total": total, "time": time_c, "stars": star_c, "served": served_c, "quality": qual_c, "scale": scale, "n": n}
+
+
+## The most a perfect daily challenge pays at this level.
+static func daily_max(level: int, duration: int, target: int, levels: Dictionary) -> int:
+	return int(round(float(int(float(duration) / 30.0) + 17 + clampi(target / 7, 0, 13) + 6) * _scale(level, true, levels)))

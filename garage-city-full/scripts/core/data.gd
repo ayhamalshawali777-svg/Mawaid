@@ -1,8 +1,12 @@
 extends RefCounted
 ## Static game data: grid constants, service types, stage definitions.
 
-const COLS := 36
-const ROWS := 18
+## The largest town is 36 x 18 tiles; the world keeps a free margin of 2 tiles all around it (see levels.gd).
+const TOWN_COLS := 36
+const TOWN_ROWS := 18
+const MARGIN := 2
+const COLS := TOWN_COLS + MARGIN * 2
+const ROWS := TOWN_ROWS + MARGIN * 2
 const CELL := 38
 
 # Service types -------------------------------------------------------------

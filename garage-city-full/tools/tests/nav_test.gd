@@ -35,13 +35,17 @@ func _process(_d: float) -> bool:
 			main.cur._to_menu()
 		40:
 			check("back on the menu (same instance)", main.cur == main.menu and main.menu.visible and not main._busy)
+			check("a campaign stage returns to its region's stages", main.menu.screen == "levels" and main.menu._region == 0)
+			main.menu.on_back()
+			main.menu.on_back()
+			check("back leads to the main menu", main.menu.screen == "home")
 			check("old stage freed", root.find_children("*", "Node2D", true, false).size() < 400)
 			main._start(8)
 		60:
 			check("stage 8 running", main.cur != main.menu and main.cur.stage_id == 8)
 			main.cur._to_menu()
 		70:
-			check("menu again", main.cur == main.menu and main.menu.screen == "home")
+			check("menu again", main.cur == main.menu and main.menu.screen == "levels" and main.menu._region == 1)
 			main.menu._show_world()
 			main.menu._show_settings()
 			main.menu._show_home()

@@ -15,6 +15,7 @@ const Art = preload("res://scripts/game/art.gd")
 const W = preload("res://scripts/ui/widgets.gd")
 const LoopPath = preload("res://scripts/ui/loop_path.gd")
 const Lv = preload("res://scripts/core/levels.gd")
+const Sk = preload("res://scripts/core/skills.gd")
 
 signal play_stage(id: int)
 
@@ -151,10 +152,14 @@ class Traffic extends Node2D:
 
 
 # ---------------------------------------------------------------- helpers
-## Back from a stage: the menu is kept alive, so just show the home page again (stars and unlocks are re-read).
-func reset() -> void:
+## Back from a stage: a campaign stage returns to the stages of its region (Back leads on to the main menu), the daily
+## challenge and the endless city return to the home page. Stars, coins and unlocks are read again.
+func reset(from_stage: int = 0) -> void:
 	_close_quit()
-	_show_home()
+	if from_stage > 0:
+		_show_levels(Lv.region_of(from_stage))
+	else:
+		_show_home()
 
 
 ## "Quit the game?" small confirmation box.
@@ -340,7 +345,10 @@ func _show_home() -> void:
 		lk.position = Vector2(190 - 6 - 26 if Tr.is_ar() else 6, 13)
 		be.add_child(lk)
 	mode_row.add_child(be)
-	var lh := Ui.label(Tr.t("daily.claimed" if Save.daily_paid(Lv.daily_key()) else "daily.prize", [Save.DAILY_PRIZE, Save.daily_level()]), 15, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	var dl: int = Save.daily_level()
+	var won: int = Save.daily_coins(Lv.daily_key())
+	var most: int = Sk.daily_max(dl, Lv.daily_duration(dl), int(Lv.daily_targets(dl)[2]), Save.skill_levels())
+	var lh := Ui.label(Tr.t("daily.claimed", [won, most, dl]) if won > 0 else Tr.t("daily.prize", [most, dl]), 15, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	lh.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	lh.add_theme_constant_override("outline_size", 5)
 	v.add_child(lh)

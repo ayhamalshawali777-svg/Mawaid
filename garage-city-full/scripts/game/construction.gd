@@ -37,6 +37,7 @@ var sites: Array = []          # garages under construction: {type, x, y, t, dur
 var site_cells: Dictionary = {} # cell key -> true while builders occupy it
 var fixtures: Array = []       # signals / roundabouts being fitted: {x, y, c, t, dur, cost, free, fx}
 var fixture_cells: Dictionary = {}
+var closing: Array = []        # garages that are to be demolished as soon as their last car has left: {x, y, gtype, refund}
 var rng := RandomNumberGenerator.new()
 var t := 0.0
 
@@ -222,7 +223,13 @@ func site_time(type: int) -> float:
 	return clampf(10.0 + float(int(D.TYPES[type]["cost"]) - 100) * 0.1, 10.0, 16.0)
 
 
-## Pays for a garage and starts its building site. Returns "" or an error key.
+## What clearing the rocks on a garage spot costs (free clearing uses are counted). [number of rocks, dollars]
+func site_rocks(x: int, y: int) -> Array:
+	var n: int = sim.rocks_under(x, y).size()
+	return [n, maxi(0, n - sim.free_uses("clear")) * sim.price("clear", ROCK_FEE)]
+
+
+## Pays for a garage and starts its building site. Rocks on the spot are broken up first. Returns "" or an error key.
 func start_site(type: int, x: int, y: int) -> String:
 	if not sim.can_place_garage(x, y) or not site_free(x, y):
 		return "err.space"
@@ -230,12 +237,17 @@ func start_site(type: int, x: int, y: int) -> String:
 	var gfree: bool = sim.free_uses("g%d" % type) > 0
 	if gfree:
 		cost = 0
-	if sim.money < cost:
+	var rocks: Array = sim.rocks_under(x, y)
+	var fee: int = int(site_rocks(x, y)[1])
+	if sim.money < cost + fee:
 		return "err.money"
 	if gfree:
 		sim.use_free("g%d" % type)
-	sim.money -= cost
-	sites.append({"type": type, "x": x, "y": y, "t": 0.0, "dur": site_time(type), "fx": 0.0, "cost": cost, "free": gfree})
+	for _r in rocks:
+		sim.use_free("clear")
+	sim.money -= cost + fee
+	sites.append({"type": type, "x": x, "y": y, "t": 0.0, "dur": site_time(type), "fx": 0.0, "cost": cost, "free": gfree,
+		"rocks": rocks, "fee_each": fee / maxi(1, rocks.size()), "dig": 0.0, "bays": 1, "turbo": 0, "extra": 0, "free_bay": 0, "free_turbo": 0})
 	for yy in range(y, y + 2):
 		for xx in range(x, x + 2):
 			site_cells[key_of(xx, yy)] = true
@@ -243,10 +255,85 @@ func start_site(type: int, x: int, y: int) -> String:
 	return ""
 
 
+## The garage building site on this tile ({} when there is none; demolition sites do not count).
+func site_at(x: int, y: int) -> Dictionary:
+	for st in sites:
+		if not bool(st.get("demo", false)) and x >= int(st["x"]) and x <= int(st["x"]) + 1 and y >= int(st["y"]) and y <= int(st["y"]) + 1:
+			return st
+	return {}
+
+
+## Price of the next bay / turbo level for the garage or building site on this tile, or -1 when there is nothing to upgrade
+## there or it is at its maximum.
+func upgrade_cost(tool_id: String, x: int, y: int) -> int:
+	var lvl := -1
+	var g = sim.garage_at_cell(x, y)
+	var is_bay: bool = tool_id == "bay"
+	if g != null:
+		lvl = g.bays - 1 if is_bay else g.turbo
+	else:
+		var st := site_at(x, y)
+		if not st.is_empty():
+			lvl = int(st["bays"]) - 1 if is_bay else int(st["turbo"])
+	var steps: Array = D.BAY_COST if is_bay else D.TURBO_COST
+	if lvl < 0 or lvl >= steps.size():
+		return -1
+	return 0 if sim.free_uses(tool_id) > 0 else sim.price(tool_id, int(steps[lvl]))
+
+
+## Orders an extra bay / turbo level for a garage that is still being built: it is finished together with the garage.
+func upgrade_site(tool_id: String, x: int, y: int) -> String:
+	var st := site_at(x, y)
+	if st.is_empty():
+		return "err.tap_garage"
+	var cost := upgrade_cost(tool_id, x, y)
+	if cost < 0:
+		return "err.max_bays" if tool_id == "bay" else "err.max_turbo"
+	if sim.money < cost:
+		return "err.money"
+	if sim.use_free(tool_id):
+		st["free_" + tool_id] = int(st["free_" + tool_id]) + 1
+	sim.money -= cost
+	st["extra"] = int(st["extra"]) + cost
+	if tool_id == "bay":
+		st["bays"] = int(st["bays"]) + 1
+	else:
+		st["turbo"] = int(st["turbo"]) + 1
+	st["dur"] = float(st["dur"]) + 1.5                 # a little more work for the builders
+	sim.sfx.emit("place")
+	return ""
+
+
+## Rocks on the spot come first: a breaker works on one after the other. True while it is still at it.
+func _step_site_rocks(st: Dictionary, delta: float) -> bool:
+	var rocks: Array = st.get("rocks", [])
+	if rocks.is_empty():
+		return false
+	var before: float = float(st["dig"])
+	st["dig"] = before + delta
+	st["fx"] = float(st["fx"]) - delta
+	var c := _centre(rocks[0])
+	if before == 0.0 or (before < 1.1 and before + delta >= 1.1):
+		sim.sfx.emit("w_rock")
+	if float(st["fx"]) <= 0.0:
+		st["fx"] = 0.09
+		_puff(c, Color(0.62, 0.62, 0.66, 0.8), 3)
+	if float(st["dig"]) >= ROCK_TIME:
+		st["dig"] = 0.0
+		sim.clear_rock(rocks[0].x, rocks[0].y)
+		_puff(c, Color(0.55, 0.45, 0.32, 0.7), 8)
+		rocks.pop_front()
+		clear_ver += 1
+	return true
+
+
 func _step_sites(delta: float) -> void:
 	var i := 0
 	while i < sites.size():
 		var st: Dictionary = sites[i]
+		if _step_site_rocks(st, delta):
+			i += 1
+			continue
 		st["t"] = float(st["t"]) + delta
 		st["fx"] = float(st["fx"]) - delta
 		var p: float = float(st["t"]) / float(st["dur"])
@@ -274,14 +361,58 @@ func _step_sites(delta: float) -> void:
 					site_cells.erase(key_of(xx, yy))
 			if bool(st.get("demo", false)):
 				pass                                   # rubble hauled away: the spot is free again
-			elif not sim.place_garage_prepaid(int(st["type"]), int(st["x"]), int(st["y"])):
-				sim.money += int(st["cost"])           # the spot became unusable: refund
-				if bool(st.get("free", false)):
-					sim._give("g%d" % int(st["type"]), 1)
+			elif not sim.place_garage_prepaid(int(st["type"]), int(st["x"]), int(st["y"]), int(st["cost"]) + int(st["extra"])):
+				_refund_site(st)                       # the spot became unusable
+			else:
+				var g = sim.garage_at_cell(int(st["x"]), int(st["y"]))
+				g.bays = int(st["bays"])               # the bays ordered during construction are ready with it
+				g.turbo = int(st["turbo"])
 			sites.remove_at(i)
 			clear_ver += 1
 		else:
 			i += 1
+
+
+## Everything that was paid for a building site comes back (rocks that are already gone stay paid).
+func _site_back(st: Dictionary) -> int:
+	var untouched: int = (st["rocks"] as Array).size() - (1 if float(st["dig"]) > 0.0 else 0)
+	return int(st["cost"]) + int(st["extra"]) + maxi(0, untouched) * int(st["fee_each"])
+
+
+func _refund_site(st: Dictionary) -> void:
+	sim.money += _site_back(st)
+	if bool(st.get("free", false)):
+		sim._give("g%d" % int(st["type"]), 1)
+	sim._give("bay", int(st["free_bay"]))
+	sim._give("turbo", int(st["free_turbo"]))
+
+
+## ------------------------------------------------------------------ garages waiting to be demolished
+## A garage with cars in it can be marked too: it closes at once, and the crew comes when the last car has left.
+func _step_closing() -> void:
+	var i := 0
+	while i < closing.size():
+		var e: Dictionary = closing[i]
+		var g = sim.garage_at_cell(int(e["x"]), int(e["y"]))
+		if g == null:
+			closing.remove_at(i)
+		elif not sim.garage_busy(g):
+			closing.remove_at(i)
+			start_demo_site(e)
+		else:
+			i += 1
+
+
+func is_closing(x: int, y: int) -> bool:
+	return _closing_at(x, y) >= 0
+
+
+func _closing_at(x: int, y: int) -> int:
+	for i in closing.size():
+		var e: Dictionary = closing[i]
+		if x >= int(e["x"]) and x <= int(e["x"]) + 1 and y >= int(e["y"]) and y <= int(e["y"]) + 1:
+			return i
+	return -1
 
 
 ## ------------------------------------------------------------------ cancelling work that is under way
@@ -306,7 +437,11 @@ func work_at(x: int, y: int) -> Dictionary:
 		if x >= int(st["x"]) and x <= int(st["x"]) + 1 and y >= int(st["y"]) and y <= int(st["y"]) + 1:
 			if bool(st.get("demo", false)):
 				return {"kind": "site", "what": "garage_demo", "type": int(st["type"]), "back": -int(st.get("back", 0)), "x": int(st["x"]), "y": int(st["y"]), "w": 2}
-			return {"kind": "site", "what": "garage", "type": int(st["type"]), "back": int(st["cost"]), "x": int(st["x"]), "y": int(st["y"]), "w": 2}
+			return {"kind": "site", "what": "garage", "type": int(st["type"]), "back": _site_back(st), "x": int(st["x"]), "y": int(st["y"]), "w": 2}
+	var ci := _closing_at(x, y)
+	if ci >= 0:
+		var ce: Dictionary = closing[ci]
+		return {"kind": "closing", "what": "garage_closing", "type": int(ce["gtype"]), "back": 0, "x": int(ce["x"]), "y": int(ce["y"]), "w": 2}
 	for f in fixtures:
 		if int(f["x"]) == x and int(f["y"]) == y:
 			return {"kind": "fixture", "what": "signal" if int(f["c"]) == 1 else "round", "type": 0, "back": int(f["cost"]), "x": x, "y": y, "w": 1}
@@ -357,13 +492,18 @@ func cancel_work(x: int, y: int) -> String:
 				clear_ver += 1
 				sim.net_ver += 1
 				break
+		"closing":
+			var g0 = sim.garage_at_cell(x, y)
+			if g0 != null:
+				sim.reopen_garage(g0)
+			closing.remove_at(_closing_at(x, y))
 		"site":
 			for i in sites.size():
 				var st: Dictionary = sites[i]
 				if int(st["x"]) != int(w["x"]) or int(st["y"]) != int(w["y"]):
 					continue
 				if bool(st.get("demo", false)):
-					if not sim.place_garage_prepaid(int(st["type"]), int(st["x"]), int(st["y"])):
+					if not sim.place_garage_prepaid(int(st["type"]), int(st["x"]), int(st["y"]), int(st.get("paid", 0))):
 						return "err.space"
 					sim.money += back                  # (negative) the refund it had paid out is handed back
 					var g = sim.garage_at_cell(int(st["x"]), int(st["y"]))
@@ -371,9 +511,7 @@ func cancel_work(x: int, y: int) -> String:
 						g.bays = int(st.get("bays", 1))
 						g.turbo = int(st.get("turbo", 0))
 				else:
-					sim.money += back
-					if bool(st.get("free", false)):
-						sim._give("g%d" % int(st["type"]), 1)
+					_refund_site(st)
 				for yy in range(int(st["y"]), int(st["y"]) + 2):
 					for xx in range(int(st["x"]), int(st["x"]) + 2):
 						site_cells.erase(key_of(xx, yy))
@@ -495,7 +633,7 @@ func plan_add_demo(x: int, y: int, first: bool) -> String:
 			_reindex()
 			plan_ver += 1
 		return "skip"
-	if reserved.has(key) or site_cells.has(key) or fixture_cells.has(key):
+	if reserved.has(key) or site_cells.has(key) or fixture_cells.has(key) or is_closing(x, y):
 		return "skip"
 	var err: String = str(info["err"])
 	if err != "":
@@ -505,7 +643,7 @@ func plan_add_demo(x: int, y: int, first: bool) -> String:
 	var gx: int = int(info.get("gx", x))
 	var gy: int = int(info.get("gy", y))
 	plan.append({"x": gx if info["garage"] else x, "y": gy if info["garage"] else y, "k": 1, "cost": 0, "fee": 0, "demo": true,
-		"garage": bool(info["garage"]), "refund": int(info["refund"]), "gtype": int(info.get("gtype", 0))})
+		"garage": bool(info["garage"]), "busy": bool(info.get("busy", false)), "refund": int(info["refund"]), "gtype": int(info.get("gtype", 0))})
 	plan_idx[key] = plan.size() - 1
 	plan_ver += 1
 	return ""
@@ -522,11 +660,16 @@ func start_demo_site(e: Dictionary) -> String:
 	var g = sim.garage_at_cell(x, y)
 	var bays: int = g.bays if g != null else 1
 	var turbo: int = g.turbo if g != null else 0
+	var paid: int = g.paid if g != null else 0
+	if g != null and sim.garage_busy(g):           # cars inside: it closes now and comes down when it is empty
+		sim.close_garage(g)
+		closing.append({"x": x, "y": y, "gtype": type, "refund": int(info["refund"])})
+		return ""
 	var r: String = sim.build("erase", x, y)
 	if r != "":
 		return r
 	sites.append({"type": type, "x": x, "y": y, "t": 0.0, "dur": 6.0, "fx": 0.0, "cost": 0, "demo": true,
-		"back": int(info["refund"]), "bays": bays, "turbo": turbo})
+		"back": int(info["refund"]), "bays": bays, "turbo": turbo, "paid": paid})
 	for yy in range(y, y + 2):
 		for xx in range(x, x + 2):
 			site_cells[key_of(xx, yy)] = true
@@ -588,7 +731,7 @@ func confirm() -> String:
 
 
 func busy() -> bool:
-	return not jobs.is_empty() or not sites.is_empty() or not fixtures.is_empty()
+	return not jobs.is_empty() or not sites.is_empty() or not fixtures.is_empty() or not closing.is_empty()
 
 
 # ------------------------------------------------------------------ crews
@@ -763,6 +906,7 @@ func _make_job(entries: Array) -> Dictionary:
 func update(delta_real: float) -> void:
 	var delta: float = delta_real * sim.perk_crew          # "Rush Crews" perk: construction works faster
 	t += delta
+	_step_closing()
 	_step_sites(delta)
 	_step_fixtures(delta)
 	var i := 0
@@ -1037,7 +1181,10 @@ func _step_job(job: Dictionary, delta: float) -> bool:
 
 
 func _burst(job: Dictionary, k: int, col: Color, n: int) -> void:
-	var p: Vector2 = job["pts"][k]
+	_puff(job["pts"][k], col, n)
+
+
+func _puff(p: Vector2, col: Color, n: int) -> void:
 	for q in n:
 		parts.append({"pos": p + Vector2(rng.randf_range(-12, 12), rng.randf_range(-10, 10)), "vel": Vector2(rng.randf_range(-12, 12), rng.randf_range(-16, -4)),
 			"age": 0.0, "life": rng.randf_range(0.5, 1.0), "r": rng.randf_range(2.0, 4.0), "col": col})

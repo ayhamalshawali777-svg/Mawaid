@@ -24,7 +24,7 @@ const HelpView = preload("res://scripts/ui/help_view.gd")
 const Lv = preload("res://scripts/core/levels.gd")
 const Sk = preload("res://scripts/core/skills.gd")
 
-signal exit_menu
+signal exit_menu(from_stage: int)
 signal go_stage(id: int)
 
 const MAP_OFF := Vector2(0, 60)          # top-left of the map window (between the HUD bars)
@@ -394,19 +394,21 @@ func _intro_extra(full: bool = true) -> Control:
 	if stage.get("score_mode", false):
 		var dd: int = stage["duration"]
 		v.add_child(_row_icon("flag", Tr.t("daily.goal", [dd / 60, dd % 60]), Ui.C_GOOD))
-		v.add_child(_row_icon("star", Tr.t("daily.mod.%s" % str(stage.get("modifier", "rush"))), Color(1.0, 0.8, 0.3)))
+		v.add_child(_row_icon("star", Tr.t("intro.targets", stage["targets"]), Color(1.0, 0.8, 0.3)))
+		v.add_child(_row_icon("bolt", Tr.t("daily.mod.%s" % str(stage.get("modifier", "rush"))), Color(1.0, 0.8, 0.3)))
 	elif int(stage["goal"]) > 0:
 		var d: int = stage["duration"]
 		v.add_child(_row_icon("flag", Tr.t("intro.goal", [int(stage["goal"]), d / 60, d % 60]), Ui.C_GOOD))
 	else:
 		v.add_child(_row_icon("flag", Tr.t("intro.goal_endless"), Ui.C_GOOD))
+		v.add_child(_row_icon("star", Tr.t("intro.targets", stage["targets"]), Color(1.0, 0.8, 0.3)))
 	v.add_child(_row_icon("crash", Tr.t("intro.crash", [int(stage["max_acc"])])))
 	v.add_child(_row_icon("angry", Tr.t("intro.angry", [int(stage["max_angry"])])))
 	var vid: int = int(stage.get("venue", 0))
 	if vid > 0 and full:
 		var vd: Dictionary = Venues.def(vid)
 		v.add_child(_row_icon("house", Tr.t("intro.venue", [Venues.name_of(vid, Tr.is_ar()), Tr.t("venue.rule." + str(vd["rule"]))]), Color(1.0, 0.85, 0.45)))
-	var ar: Array = stage.get("area", [0, 0, D.COLS, D.ROWS])
+	var ar: Array = stage.get("core", [0, 0, D.COLS, D.ROWS])
 	var sid: int = int(stage.get("id", 0))
 	if full and sid >= 1:
 		var ow := int(ar[2])
@@ -414,7 +416,7 @@ func _intro_extra(full: bool = true) -> Control:
 		var pw := ow
 		var ph := oh
 		if sid >= 2:
-			var pa: Array = Levels.area_of(sid - 1)
+			var pa: Array = Levels.core_of(sid - 1)
 			pw = int(pa[2])
 			ph = int(pa[3])
 			var key := "intro.map_grow" if ow > pw and oh > ph else ("intro.map_w" if ow > pw else "intro.map_h")
@@ -560,7 +562,7 @@ func _restart() -> void:
 
 
 func _to_menu() -> void:
-	exit_menu.emit()
+	exit_menu.emit(stage_id)
 
 
 func _show_perks() -> void:
@@ -658,16 +660,14 @@ func _next() -> void:
 	go_stage.emit(stage_id + 1)
 
 
-## Pays the coins for the stage that just ended (win or lose) and returns a small card that shows them.
+## Pays the coins for the stage that just ended (at least one star is needed) and returns a small card that shows them.
 func _pay_coins() -> Control:
 	var daily: bool = int(stage["id"]) < 0
-	var cr: Dictionary = {}
-	var total := 0
+	var cr: Dictionary = Sk.coins_for(sim, stage, Save.skill_levels())
+	var total: int = int(cr["total"])
 	if daily:
-		total = Save.claim_daily(Lv.daily_key())          # fixed prize, first finished run of the day only
+		total = Save.claim_daily(Lv.daily_key(), total)   # paid once a day; a better run pays the difference
 	else:
-		cr = Sk.coins_for(sim, stage, Save.skill_levels())
-		total = int(cr["total"])
 		Save.add_coins(total)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
@@ -682,10 +682,12 @@ func _pay_coins() -> Control:
 	row.add_child(Ui.label(Tr.t("coins.have", [Save.coins()]), 16, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER))
 	box.add_child(row)
 	var det_text := ""
-	if daily:
-		det_text = Tr.t("daily.got" if total > 0 else "daily.already")
+	if int(cr["n"]) < 1:
+		det_text = Tr.t("coins.none")
+	elif daily and total == 0:
+		det_text = Tr.t("daily.already")
 	else:
-		det_text = Tr.t("coins.detail", [int(cr["time"]), int(cr["stars"]), int(cr["served"]), int(cr["quality"])])
+		det_text = Tr.t("coins.detail", [int(cr["time"]), int(cr["stars"]), int(cr["served"]), int(cr["quality"]), "%.1f" % float(cr["scale"])])
 	var det := Ui.label(det_text, 14, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	det.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(det)
@@ -710,11 +712,15 @@ func _show_result() -> void:
 		if sim.vip_served > 0 or sim.combo_served > 0:
 			lines += "\n" + Tr.t("stat.vip", [sim.vip_served]) + "   " + Tr.t("stat.combo", [sim.combo_served])
 		buttons = [[Tr.t("modal.retry"), _restart], [Tr.t("modal.menu"), _to_menu]]
+		extra = CenterContainer.new()
+		extra.add_child(Ui.StarRow.new(Sk.result_stars(sim, stage), 24.0))
 	elif stage["id"] == 0:
 		title = Tr.t("modal.gameover")
 		Save.set_best_endless(sim.served)
 		lines = "%s\n%s\n%s" % [Tr.t(sim.lose_reason), Tr.t("modal.score", [sim.served, Save.best_endless()]), stats]
 		buttons = [[Tr.t("modal.retry"), _restart], [Tr.t("modal.menu"), _to_menu]]
+		extra = CenterContainer.new()
+		extra.add_child(Ui.StarRow.new(Sk.result_stars(sim, stage), 24.0))
 	elif win:
 		var n: int = sim.stars()
 		Save.set_stars(stage_id, n)
@@ -1244,7 +1250,7 @@ func _bridge_mark(c: Vector2i, first: bool) -> void:
 ## Name of the work in progress for the "cancel?" question.
 func _work_label(wi: Dictionary) -> String:
 	var what: String = str(wi["what"])
-	if what == "garage" or what == "garage_demo":
+	if what == "garage" or what == "garage_demo" or what == "garage_closing":
 		return Tr.t("cancel.l." + what, [Tr.t("type.%d" % int(wi["type"]))])
 	return Tr.t("cancel.l." + what)
 
@@ -1267,21 +1273,17 @@ func pending_cost() -> int:
 			return 0 if sim.free_uses("signal") > 0 else int(D.TOOL_INFO["signal"]["cost"])
 		"round":
 			return 0 if sim.free_uses("round") > 0 else int(D.TOOL_INFO["round"]["cost"])
-		"bay":
-			var gb = sim.garage_at_cell(c.x, c.y)
-			if gb != null and sim.free_uses("bay") > 0:
-				return 0
-			return sim.price("bay", int(D.BAY_COST[gb.bays - 1])) if gb != null and gb.bays < D.MAX_BAYS else 0
-		"turbo":
-			var gt = sim.garage_at_cell(c.x, c.y)
-			if gt != null and sim.free_uses("turbo") > 0:
-				return 0
-			return sim.price("turbo", int(D.TURBO_COST[gt.turbo])) if gt != null and gt.turbo < D.MAX_TURBO else 0
+		"bay", "turbo":
+			return maxi(0, build.upgrade_cost(pending_tool, c.x, c.y))
 	if pending_tool.begins_with("g"):
-		if sim.free_uses(pending_tool) > 0:
-			return 0
-		return sim.price("garage", int(D.TYPES[int(pending_tool.substr(1))]["cost"]))
+		return garage_cost(int(pending_tool.substr(1)), c)
 	return 0
+
+
+## What a garage costs on this spot: the building itself plus breaking up the rocks under it.
+func garage_cost(type: int, tl: Vector2i) -> int:
+	var base: int = 0 if sim.free_uses("g%d" % type) > 0 else sim.price("garage", int(D.TYPES[type]["cost"]))
+	return base + int(build.site_rocks(tl.x, tl.y)[1])
 
 
 ## Why the marked spot cannot be built on ("" when it can).
@@ -1308,18 +1310,11 @@ func _pending_problem() -> String:
 				return "err.not_bridge"
 			if sim.nbr_count(i) < 3:
 				return "err.junction_3"
-		"bay":
-			var gb = sim.garage_at_cell(c.x, c.y)
-			if gb == null:
+		"bay", "turbo":
+			if sim.garage_at_cell(c.x, c.y) == null and build.site_at(c.x, c.y).is_empty():
 				return "err.tap_garage"
-			if gb.bays >= D.MAX_BAYS:
-				return "err.max_bays"
-		"turbo":
-			var gt = sim.garage_at_cell(c.x, c.y)
-			if gt == null:
-				return "err.tap_garage"
-			if gt.turbo >= D.MAX_TURBO:
-				return "err.max_turbo"
+			if build.upgrade_cost(pending_tool, c.x, c.y) < 0:
+				return "err.max_bays" if pending_tool == "bay" else "err.max_turbo"
 		_:
 			if pending_tool.begins_with("g") and (not sim.can_place_garage(c.x, c.y) or not build.site_free(c.x, c.y)):
 				return "err.space"
@@ -1380,7 +1375,13 @@ func _confirm_pending() -> void:
 		return
 	var t := pending_tool
 	var c := pending_cell
-	var r: String = sim.build(t, c.x, c.y)
+	var r: String
+	if (t == "bay" or t == "turbo") and not build.site_at(c.x, c.y).is_empty():
+		r = build.upgrade_site(t, c.x, c.y)      # still being built: the extra is finished together with it
+		if r == "":
+			_toast(Tr.t("plan.site_extra"), 2.4)
+	else:
+		r = sim.build(t, c.x, c.y)
 	if r == "":
 		release_tool()          # built: the pointer is free again
 	else:
@@ -1405,14 +1406,17 @@ func confirm_plan() -> void:
 		return
 	var digs: bool = false
 	var demo: bool = build.plan_all_demo()
+	var waits: bool = false
 	for e in build.plan:
 		if int(e.get("fee", 0)) > 0:
 			digs = true
+		if bool(e.get("busy", false)):
+			waits = true
 	var r := build.confirm()
 	if r == "":
 		release_tool()      # the crew takes over: the pointer is free again
 		Snd.sfx("place")
-		_toast(Tr.t("plan.demo" if demo else ("plan.dig" if digs else "plan.crew")), 2.4)
+		_toast(Tr.t(("plan.demo_wait" if waits else "plan.demo") if demo else ("plan.dig" if digs else "plan.crew")), 2.4)
 	else:
 		_report(r)
 

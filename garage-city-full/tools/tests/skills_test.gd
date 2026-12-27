@@ -119,14 +119,16 @@ func _init() -> void:
 	check("daily copies types, tools, map size and patience of the player's stage (1..30), and runs", okd)
 	var easy: Dictionary = Lvl.get_level(-1, 20261226, 1)
 	var hard: Dictionary = Lvl.get_level(-1, 20261226, 30)
-	check("level 1 daily is small and easy, level 30 is the full map", int(easy["area"][2]) == 14 and int(hard["area"][2]) == 36 and easy["modifier"] in ["rush", "poor"] and int(easy["duration"]) < int(hard["duration"]))
+	check("level 1 daily is small and easy, level 30 is the full map", int(easy["core"][2]) == 14 and int(hard["core"][2]) == 36 and int(hard["area"][2]) == 40 and easy["modifier"] in ["rush", "poor"] and int(easy["duration"]) < int(hard["duration"]))
 	var mods_ok := true
 	for d in range(60):
 		var m1: String = Lvl.daily_modifier(20260000 + d, 1)
 		if not (m1 in ["rush", "poor"]):
 			mods_ok = false
 	check("level 1 never gets storm / VIP / combo days", mods_ok)
-	check("daily prize is 10 coins", Save.DAILY_PRIZE == 10)
+	var dm1: int = Sk.daily_max(1, Lvl.daily_duration(1), int(Lvl.daily_targets(1)[2]), {})
+	var dm30: int = Sk.daily_max(30, Lvl.daily_duration(30), int(Lvl.daily_targets(30)[2]), {})
+	check("the daily prize grows with the player's level (%d at stage 1, %d at stage 30)" % [dm1, dm30], dm1 > 10 and dm30 > dm1 * 2)
 	# ---- effects inside a stage
 	var plain = Sim.new()
 	plain.setup(D.stage_by_id(10).duplicate(true), 1)
@@ -232,7 +234,13 @@ func _after_start() -> void:
 	sb.accidents = 2
 	sb.angry = 3
 	var cr_lose: Dictionary = Sk.coins_for(sb, D.stage_by_id(1), {})
-	check("a good win pays well (%d), a quick loss pays a little (%d), never zero" % [cr_win["total"], cr_lose["total"]], int(cr_win["total"]) > int(cr_lose["total"]) * 4 and int(cr_lose["total"]) >= 1)
+	check("a good win pays (%d), a lost stage pays nothing" % cr_win["total"], int(cr_win["total"]) >= 25 and int(cr_win["total"]) <= 50 and int(cr_lose["total"]) == 0)
+	sa.accidents = 1
+	sa.angry = 5
+	var one_star: Dictionary = Sk.coins_for(sa, D.stage_by_id(1), {})
+	check("one star pays less than three (%d)" % one_star["total"], int(one_star["n"]) == 1 and int(one_star["total"]) > 0 and int(one_star["total"]) < int(cr_win["total"]))
+	sa.accidents = 0
+	sa.angry = 0
 	var sc: Dictionary = Sk.coins_for(sa, D.stage_by_id(24), {})
 	check("later stages pay more", int(sc["total"]) > int(cr_win["total"]))
 	var sp: Dictionary = Sk.coins_for(sa, D.stage_by_id(1), {"e_coin": 5})
@@ -243,7 +251,10 @@ func _after_start() -> void:
 	game.sim.served = 20
 	game.sim.win = false
 	game._show_result()
-	check("result screen paid coins for a lost stage", Save.coins() > c0)
+	check("a lost stage pays no coins", Save.coins() == c0)
+	game.sim.win = true
+	game._show_result()
+	check("a won stage does", Save.coins() > c0)
 	# ---- the tree screen
 	game.queue_free()
 	view = View.new()
@@ -363,9 +374,17 @@ func _on_menu() -> void:
 			host.add_child(gd)
 			check("entering the daily costs nothing and uses the player's level", Save.coins() == 0 and gd.stage["level"] == Save.daily_level())
 			gd._pay_coins().free()
-			check("finishing the daily gives 10 coins", Save.coins() == 10)
+			check("a daily without a star gives nothing", Save.coins() == 0)
+			gd.sim.win = true
+			gd.sim.served = int(gd.stage["targets"][0])
 			gd._pay_coins().free()
-			check("the prize is paid once a day", Save.coins() == 10)
+			var first: int = Save.coins()
+			check("a one-star daily pays (%d)" % first, first > 0)
+			gd._pay_coins().free()
+			check("the same result is paid once a day", Save.coins() == first)
+			gd.sim.served = int(gd.stage["targets"][2])
+			gd._pay_coins().free()
+			check("a better run pays only the difference", Save.coins() == int(Sk.coins_for(gd.sim, gd.stage, {})["total"]) and Save.coins() > first)
 			gd.queue_free()
 	if frame == 216:
 		var be: Button = _find_button(menu, Tr.t("menu.endless2"))

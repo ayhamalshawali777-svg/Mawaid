@@ -1,10 +1,13 @@
 extends RefCounted
-## Seeded procedural map generator for the 32x16 grid.
+## Seeded procedural map generator.
 ## Produces water, rocks, houses, garages and optional pre-built roads / one-way streets / bridges.
 ## The same seed always gives the same map, so campaign levels are hand-tuned but cheap to store.
+## Everything is generated inside the town; the margin around it only continues rivers and main roads to the map edge.
 
-const FULL_COLS := 36
-const FULL_ROWS := 18
+const D = preload("res://scripts/core/data.gd")
+
+const FULL_COLS := D.TOWN_COLS
+const FULL_ROWS := D.TOWN_ROWS
 
 var COLS := FULL_COLS             # size of the playable area; everything is generated in local coordinates
 var ROWS := FULL_ROWS             # and shifted to the area's place in the world at the end
@@ -39,7 +42,7 @@ func _free(x: int, y: int) -> bool:
 
 func build(seed_val: int, p: Dictionary) -> Dictionary:
 	rng.seed = seed_val
-	var area: Array = p.get("area", [0, 0, FULL_COLS, FULL_ROWS])
+	var area: Array = p.get("area", [D.MARGIN, D.MARGIN, FULL_COLS, FULL_ROWS])
 	_ox = int(area[0])
 	_oy = int(area[1])
 	COLS = int(area[2])
@@ -110,10 +113,44 @@ func build(seed_val: int, p: Dictionary) -> Dictionary:
 			continue
 		occ[_i(x, y)] = 2
 		rocks.append([x, y])
+	var wet := _rects()
+	for b in bridges:                 # the river keeps flowing under the city's own bridges
+		wet.append([b[0], b[1], 1, 1])
+	_extend_edges(wet)
 	return _shifted({
-		"water": _rects(), "rocks": rocks, "houses": houses, "garages": garages,
+		"water": wet, "rocks": rocks, "houses": houses, "garages": garages,
 		"roads": roads, "oneways": oneways, "bridges": bridges,
 	})
+
+
+## Continues water and pre-built main roads that touch the edge of the town through the free margin around it.
+func _extend_edges(wet: Array) -> void:
+	for x in COLS:
+		if occ[_i(x, 0)] == 1:
+			wet.append([x, -D.MARGIN, 1, D.MARGIN])
+		if occ[_i(x, ROWS - 1)] == 1:
+			wet.append([x, ROWS, 1, D.MARGIN])
+	for y in ROWS:
+		for side in 2:
+			var ex: int = 0 if side == 0 else COLS - 1
+			var i := _i(ex, y)
+			var is_bridge := bridges.has([ex, y])
+			for k in D.MARGIN:
+				var mx: int = -1 - k if side == 0 else COLS + k
+				if occ[i] == 1:
+					wet.append([mx, y, 1, 1])
+				elif is_bridge:
+					wet.append([mx, y, 1, 1])
+					bridges.append([mx, y])
+				elif _road_cells.has(i) and int(_road_cells[i]) == 2:
+					roads.append([mx, y, 2])
+	# round the corners of the margin where the water leaves the town at a corner
+	for cx in 2:
+		for cy in 2:
+			var ix: int = 0 if cx == 0 else COLS - 1
+			var iy: int = 0 if cy == 0 else ROWS - 1
+			if occ[_i(ix, iy)] == 1:
+				wet.append([-D.MARGIN if cx == 0 else COLS, -D.MARGIN if cy == 0 else ROWS, D.MARGIN, D.MARGIN])
 
 
 ## Moves every generated coordinate (x, y are always the first two numbers) to the area's place in the world.

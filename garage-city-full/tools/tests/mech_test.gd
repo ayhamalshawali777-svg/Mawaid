@@ -129,12 +129,12 @@ func _init() -> void:
 	pw.money = 1000
 	check("nothing to fix without a cut", not pw.fix_power() and pw.money == 1000)
 	pw.blackout_until = pw.time + 16.0
-	check("restore power costs 60 and ends the cut", pw.fix_power() and pw.money == 940 and not pw.is_blackout())
+	check("restore power costs 30 and ends the cut", pw.fix_power() and pw.money == 970 and not pw.is_blackout())
 	pw.blackout_until = pw.time + 16.0
 	pw.money = 100
 	check("not enough money for a generator", not pw.buy_generator() and pw.money == 100 and pw.is_blackout())
 	pw.money = 300
-	check("generator costs 250, ends the cut", pw.buy_generator() and pw.money == 50 and not pw.is_blackout() and not pw.buy_generator())
+	check("generator costs 230, ends the cut", pw.buy_generator() and pw.money == 70 and not pw.is_blackout() and not pw.buy_generator())
 	var cuts := 0
 	for _r in 300:
 		pw._event_t = 0.0
@@ -200,27 +200,27 @@ func _init() -> void:
 	cr.setup(s7)
 	var m7: int = s7.money
 	var planned := 0
-	for x in range(12, 18):
-		if cr.plan_add(x, 9, 1) == "":
+	for x in range(14, 20):
+		if cr.plan_add(x, 11, 1) == "":
 			planned += 1
-	check("planning does not build or charge", planned == 6 and s7.road[s7.idx(14, 9)] == 0 and s7.money == m7)
+	check("planning does not build or charge", planned == 6 and s7.road[s7.idx(16, 11)] == 0 and s7.money == m7)
 	check("plan cost is the sum of the tiles (+ clearing fees)", cr.plan_total() == planned * D.TOOL_INFO["road"]["cost"] + cr.plan_fees())
-	cr.plan_remove(17, 9)
+	cr.plan_remove(19, 11)
 	check("a planned tile can be removed", cr.plan.size() == planned - 1)
 	var due: int = cr.plan_total()
 	check("confirming pays up front", cr.confirm() == "" and s7.money == m7 - due and cr.busy())
-	check("tiles are not roads before the crew arrives", s7.road[s7.idx(14, 9)] == 0)
+	check("tiles are not roads before the crew arrives", s7.road[s7.idx(16, 11)] == 0)
 	for k in 400:
 		cr.update(0.05)
 	var built := 0
-	for x in range(12, 17):
-		if s7.road[s7.idx(x, 9)] == 1:
+	for x in range(14, 19):
+		if s7.road[s7.idx(x, 11)] == 1:
 			built += 1
 	check("crew finishes the planned road", built == planned - 1 and not cr.busy())
-	check("avenue upgrade is plannable", cr.plan_add(13, 9, 2) == "")
+	check("avenue upgrade is plannable", cr.plan_add(15, 11, 2) == "")
 	check("planning is refused without money", (func():
 		s7.money = 0
-		return cr.plan_add(15, 10, 1) == "err.money").call())
+		return cr.plan_add(17, 12, 1) == "err.money").call())
 	# --- landmarks: depot needs an avenue, clinic needs a garage of its type nearby, early stages have none
 	check("stage 1 has no landmarks", D.stage_by_id(1)["landmarks"].is_empty() and D.stage_by_id(11)["landmarks"].is_empty())
 	check("depots start at stage 12, clinics at 17", D.stage_by_id(12)["landmarks"] == ["depot"] and D.stage_by_id(17)["landmarks"].has("clinic"))
@@ -241,16 +241,17 @@ func _init() -> void:
 				elif spot2.x < 0 and absi(xx - spot.x) + absi(yy - spot.y) >= 6:
 					spot2 = Vector2i(xx, yy)
 	var dep = s8._add_landmark("depot", spot.x, spot.y)
-	check("street next to depot refused", s8.plan_cell(spot.x - 1, spot.y, 1)[0] == "err.need_avenue" and s8.build("road", spot.x - 1, spot.y) == "err.need_avenue")
-	check("avenue next to depot accepted", s8.plan_cell(spot.x - 1, spot.y, 2)[0] == "")
-	check("a street further away is fine", s8.plan_cell(spot.x - 2, spot.y, 1)[0] != "err.need_avenue")
+	check("a street may be built next to a depot, but does not connect it", s8.build("road", spot.x - 1, spot.y) == "" and s8.doors_of(dep).is_empty())
+	check("an avenue connects it", s8.build("avenue", spot.x - 1, spot.y) == "" and s8.doors_of(dep).size() == 1)
 	var cl = s8._add_landmark("clinic", spot2.x, spot2.y, 1)
 	check("clinic starts locked", not cl.unlocked)
-	var cl_err: String = s8.plan_cell(cl.x - 1, cl.y, 2)[0]
-	check("road next to locked clinic refused", cl_err == "err.need_garage")
+	check("a road can be built in front of a locked clinic", s8.build("road", cl.x - 1, cl.y) == "" and not cl.unlocked)
+	for k in 200:
+		s8._update_houses(0.1)
+	check("a locked clinic sends no cars yet", cl.pending.is_empty())
 	s8._add_garage(1, cl.x + 3, cl.y)
 	s8._update_landmarks(0.1)
-	check("clinic unlocks when its garage is built nearby", cl.unlocked and s8.plan_cell(cl.x - 1, cl.y, 1)[0] != "err.need_garage")
+	check("clinic opens when its garage is built nearby, the road already connects it", cl.unlocked and s8.doors_of(cl).size() == 1)
 	# landmark traffic pays more
 	var pay_before: int = s8.money
 	var ent := {"t": 0.0, "tot": 1.0, "born": 0.0, "em": false, "vip": false, "then": -1, "stage2": false, "mult": 2.5}
@@ -259,7 +260,7 @@ func _init() -> void:
 			s8._finish_service(b, ent)
 			break
 	check("landmark jobs pay 2.5x", s8.money - pay_before == int(round(D.TYPES[1]["pay"] * 2.5)))
-	# a long simulated run spawns landmarks in an advanced stage and never leaves a road next to a locked one
+	# a long simulated run spawns landmarks in an advanced stage and keeps running
 	var s9 = Sim.new()
 	s9.setup(D.stage_by_id(24).duplicate(true), 11)
 	s9.money = 99999
@@ -289,26 +290,30 @@ func _init() -> void:
 			continue
 		seen[vb.vid] = true
 		var rule: String = V.def(id)["rule"]
-		var e1: String = sv.landmark_block(vb.x - 1, vb.y, 1)
-		var e2: String = sv.landmark_block(vb.x - 1, vb.y, 2)
-		var good := false
+		var spot_ok := Vector2i(-1, -1)
+		for q in [Vector2i(-1, 0), Vector2i(-1, 1), Vector2i(2, 0), Vector2i(2, 1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(0, 2), Vector2i(1, 2)]:
+			var qi: int = sv.idx(vb.x + q.x, vb.y + q.y)
+			if sv.terrain[qi] == 0 and sv.road[qi] == 0 and sv.bld[qi] < 0:
+				spot_ok = Vector2i(vb.x + q.x, vb.y + q.y)
+				break
+		var e1: String = sv.build("road", spot_ok.x, spot_ok.y)
+		var d1: int = sv.doors_of(vb).size()
+		var e2: String = sv.build("avenue", spot_ok.x, spot_ok.y)
+		var d2: int = sv.doors_of(vb).size()
+		var good := e1 == "" and e2 == ""
 		match rule:
-			"plain":
-				good = e1 == "" and e2 == ""
 			"avenue":
-				good = e1 == "err.need_avenue" and e2 == ""
+				good = good and d1 < d2
 			"road":
-				good = e1 == "" and e2 == "err.need_road"
-			"garage":
-				good = (e1 == "err.need_garage" and not vb.unlocked) or (vb.unlocked and e1 == "")
-			"served":
-				good = (e1 == "err.need_served" and not vb.unlocked) or (vb.unlocked and e1 == "")
+				good = good and d1 > d2
+			_:
+				good = good and d1 == d2 and d1 >= 1
 		if good:
 			rules_ok += 1
 		else:
-			print("   venue rule mismatch stage ", id, " rule ", rule, " e1=", e1, " e2=", e2, " unlocked=", vb.unlocked)
+			print("   venue rule mismatch stage ", id, " rule ", rule, " e1=", e1, " e2=", e2, " d1=", d1, " d2=", d2)
 	check("30 different venues opened", seen.size() == 30)
-	check("every venue enforces its road rule", rules_ok == 30)
+	check("roads can always be built at every venue and only the right kind connects it", rules_ok == 30)
 	# a venue that waits for served cars opens once they are served
 	var sv5 = Sim.new()
 	sv5.setup(D.stage_by_id(5).duplicate(true), 5)
@@ -415,5 +420,139 @@ func _init() -> void:
 		sw.money = 9999
 		check("bridge on water placed", sw.build("bridge", wi % sw.COLS, wi / sw.COLS) == "" and sw.road[wi] > 0 and sw.ctrl[wi] == 3)
 		check("one erase clears bridge and road on water", sw.build("erase", wi % sw.COLS, wi / sw.COLS) == "" and sw.road[wi] == 0 and sw.ctrl[wi] == 0)
+	# --- one-way main road: joining it from a side street and turning off it work (the old game trapped the cars)
+	var ow = Sim.new()
+	ow.setup(_empty_stage(), 5)
+	for x in range(4, 16):
+		ow.road[ow.idx(x, 8)] = 1
+		ow.oneway[ow.idx(x, 8)] = 1          # east
+	for y in [9, 10]:
+		ow.road[ow.idx(6, y)] = 1            # the house's side street
+		ow.road[ow.idx(12, y)] = 1           # the garage's side street
+	ow._add_house(6, 11)
+	var wg = ow._add_garage(0, 12, 11)
+	ow.net_ver += 1
+	var hb = ow.buildings[0]
+	var wr := Sim.Req.new()
+	wr.p = 90.0
+	wr.pm = 90.0
+	hb.pending.append(wr)
+	check("a house on a side street reaches a garage over the one-way road", ow._try_dispatch(hb) and ow.cars.size() == 1)
+	var tw := 0.0
+	while tw < 60.0 and wg.used() == 0:
+		ow._update_cars(0.05)
+		ow.time += 0.05
+		tw += 0.05
+	check("and the car arrives (%.0f s)" % tw, wg.used() == 1)
+	check("against the arrow there is still no way", ow.find_path([ow.idx(12, 9) * 4 + 3], {ow.idx(6, 9): [null]}) == null)
+	# --- two garages of one type: the cars spread out
+	var tw2 = Sim.new()
+	tw2.setup(_empty_stage(), 5)
+	for x in range(4, 26):
+		tw2.road[tw2.idx(x, 8)] = 1
+	tw2._add_house(4, 9)
+	var near = tw2._add_garage(0, 8, 9)
+	var far = tw2._add_garage(0, 22, 9)
+	var h2 = tw2.buildings[0]
+	var sent := {near: 0, far: 0}
+	for k in 8:
+		var q2 := Sim.Req.new()
+		q2.p = 90.0
+		q2.pm = 90.0
+		h2.pending.append(q2)
+	for k in 600:
+		var c2: int = tw2.cars.size()
+		if not h2.pending.is_empty() and tw2._try_dispatch(h2) and tw2.cars.size() > c2:
+			sent[tw2.cars[tw2.cars.size() - 1].garage] += 1
+		tw2._update_cars(0.05)
+		tw2.time += 0.05
+	check("busy garage: cars also use the other one (%d near, %d far)" % [sent[near], sent[far]], sent[near] >= 2 and sent[far] >= 2)
+	# --- demolishing a garage with cars in it: ordered now, done when it is empty
+	var dm = Sim.new()
+	dm.setup(_empty_stage(), 5)
+	dm.money = 1000
+	var dc = Construction.new()
+	dc.setup(dm)
+	check("site starts, rocks under it are paid", (func():
+		dm.terrain[dm.idx(10, 10)] = 2
+		dm.terrain[dm.idx(11, 11)] = 2
+		return dc.start_site(0, 10, 10) == "" and dm.money == 1000 - 110 - 20).call())
+	check("bays can be ordered while it is being built", dc.upgrade_site("bay", 10, 10) == "" and dc.upgrade_site("bay", 11, 11) == "" and dm.money == 870 - 70 - 110)
+	for k in 800:
+		dc.update(0.05)
+	var dg = dm.garage_at_cell(10, 10)
+	check("rocks are gone and the garage opens with 3 bays", dg != null and dg.bays == 3 and dm.terrain[dm.idx(10, 10)] == 0 and dm.terrain[dm.idx(11, 11)] == 0)
+	dg.active.append({"t": 0.0, "tot": 5.0, "born": 0.0, "em": false, "vip": false, "then": -1, "stage2": false, "mult": 1.0})
+	var bk: int = dm.money
+	check("a garage in use can be marked for demolition", dc.plan_add_demo(10, 10, true) == "" and dc.confirm() == "" and dg.closing and dm.garage_at_cell(10, 10) != null)
+	check("it takes no new cars", dm._garage_targets(0, false).is_empty())
+	dc.update(0.05)
+	check("nothing is torn down while a car is inside", dm.garage_at_cell(10, 10) != null)
+	dg.active.clear()
+	for k in 200:
+		dc.update(0.05)
+	check("the crew comes once it is empty and three quarters are paid back", dm.garage_at_cell(10, 10) == null and dm.money == bk + int((110 + 70 + 110) * 0.75))
+	# --- one-way on a bridge, along the bridge only
+	var br = Sim.new()
+	br.setup(_empty_stage(), 5)
+	br.money = 1000
+	for x in range(5, 12):
+		br.road[br.idx(x, 6)] = 1
+	br.net_ver += 1
+	br.build("bridge", 8, 6)
+	check("one-way along a bridge", br.set_oneway(8, 6, 0) == "" and br.oneway[br.idx(8, 6)] == 1)
+	check("not across it", br.set_oneway(8, 6, 2) == "err.bridge_axis")
+	check("cars obey it", br.find_path([br.idx(5, 6) * 4], {br.idx(11, 6): [null]}) != null and br.find_path([br.idx(11, 6) * 4 + 1], {br.idx(5, 6): [null]}) == null)
+	# --- junction warnings only where traffic really crosses
+	var jt = Sim.new()
+	jt.setup(_empty_stage(), 5)
+	for x in range(5, 12):
+		jt.road[jt.idx(x, 6)] = 1
+	for y in range(3, 10):
+		jt.road[jt.idx(8, y)] = 1
+	jt.net_ver += 1
+	jt._update_busy(1.0)
+	check("a new junction needs no signal", jt.busy_cells.is_empty())
+	for k in 12:
+		jt._count_flow(jt.idx(8, 6), 0)
+	jt._update_busy(1.0)
+	check("traffic on one road only: still none", jt.busy_cells.is_empty())
+	for k in 3:
+		jt._count_flow(jt.idx(8, 6), 1)
+	jt._update_busy(1.0)
+	check("heavy crossing traffic: warning", jt.busy_cells == [jt.idx(8, 6)])
+	jt.time += 120.0
+	jt._update_busy(1.0)
+	check("the warning goes away when the traffic does", jt.busy_cells.is_empty())
+	# --- the free margin: 2 tiles all around every town, nothing spawns there
+	var margin_ok := true
+	for id in range(1, 31):
+		var ms: Dictionary = D.stage_by_id(id)
+		var a: Array = ms["area"]
+		var c: Array = ms["core"]
+		if a[0] != c[0] - 2 or a[1] != c[1] - 2 or a[2] != c[2] + 4 or a[3] != c[3] + 4 or a[0] < 0 or a[1] < 0 or a[0] + a[2] > D.COLS or a[1] + a[3] > D.ROWS:
+			margin_ok = false
+		var inner := Rect2i(c[0], c[1], c[2], c[3])
+		for h in ms["houses"]:
+			if not inner.has_point(Vector2i(h[0], h[1])):
+				margin_ok = false
+		for g in ms["garages"]:
+			if not inner.has_point(Vector2i(g[1], g[2])):
+				margin_ok = false
+		for r in ms["rocks"]:
+			if not inner.has_point(Vector2i(r[0], r[1])):
+				margin_ok = false
+	check("every stage has a free 2-tile margin inside the world", margin_ok)
 	print("fails: ", fails)
 	quit(1 if fails > 0 else 0)
+
+
+## A plain empty map to build test roads on.
+func _empty_stage() -> Dictionary:
+	var e: Dictionary = D.stage_by_id(1).duplicate(true)
+	for k in ["houses", "garages", "rocks", "water", "roads", "oneways", "bridges"]:
+		e[k] = []
+	e["area"] = [0, 0, D.COLS, D.ROWS]
+	e["core"] = [2, 2, D.TOWN_COLS, D.TOWN_ROWS]
+	e["venue"] = 0
+	return e

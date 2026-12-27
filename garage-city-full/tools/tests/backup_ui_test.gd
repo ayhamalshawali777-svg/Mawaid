@@ -30,7 +30,7 @@ func check(name: String, ok: bool) -> void:
 func _init() -> void:
 	_keep_save()
 	Save._loaded = true
-	Save.data = {"stars": {"1": 1}, "best_endless": 0, "settings": {"lang": "en"}}
+	Save.data = {"stars": {"1": 1}, "best_endless": 0, "settings": {"lang": "en"}, "coins": 0, "skills": {}}
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
 
