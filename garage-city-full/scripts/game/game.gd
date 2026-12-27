@@ -16,6 +16,7 @@ const BridgeLayer = preload("res://scripts/game/bridge_layer.gd")
 const TreeLayer = preload("res://scripts/game/tree_layer.gd")
 const VoidLayer = preload("res://scripts/game/void_layer.gd")
 const Construction = preload("res://scripts/game/construction.gd")
+const Planner = preload("res://scripts/game/planner.gd")
 const WorldView = preload("res://scripts/game/world_view.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const Snd = preload("res://scripts/systems/snd.gd")
@@ -39,6 +40,8 @@ var zoom_close := 1.5                        # double-tap close-up
 var area_px := Rect2(0, 0, 1216, 608)        # the playable area in map pixels
 const CELL := D.CELL
 const DRAG_TOOLS := ["road", "avenue", "erase", "bridge", "oneway"]
+const STROKE_TOOLS := ["road", "avenue", "bridge"]      # drawn by the planner
+const EDGE_PAN := 54.0      # px from the edge of the map window where dragging a plan starts to move the map
 const DEFAULT_ZOOM := 1.5
 const FINGER_LIFT := 30.0   # logical px the build point is moved above a fingertip
 
@@ -83,8 +86,12 @@ var _cancel_cell := Vector2i(-1, -1)
 var _pan_dist := 0.0
 var pending_tool := ""
 var pending_cell := Vector2i(-1, -1)
-var pending_cells: Array = []      # bridges: every marked tile (a bridge is dragged over several tiles)
+var planner: Planner
+var _ptr := Vector2.ZERO           # the pointer on the screen while a plan is dragged
+var _ptr_down := Vector2.ZERO
 var _bar_ver := -1
+var _bar_money := -1
+var _erase_ver := -1               # plan version when a demolition stroke began (-1 = none)
 var world: WorldView
 var layer: CanvasLayer
 var ui_root: Control
@@ -141,6 +148,8 @@ func _ready() -> void:
 
 	build = Construction.new()
 	build.setup(sim)
+	planner = Planner.new()
+	planner.setup(sim, build)
 	S.ensure()
 	S.bake(self)
 	# everything that moves and zooms with the map, from bottom to top
@@ -241,6 +250,7 @@ func _build_hud() -> void:
 	hud.tool_pressed.connect(_select_tool)
 	hud.plan_confirm.connect(confirm_plan)
 	hud.plan_cancel.connect(cancel_plan)
+	hud.plan_undo.connect(undo_plan)
 	hud.power_fix.connect(_fix_power)
 	hud.power_generator.connect(_buy_generator)
 	hud.zoom_pressed.connect(_on_zoom_button)
@@ -842,8 +852,26 @@ func cell_at(p: Vector2) -> Vector2i:
 	return Vector2i(int(floor(q.x / CELL)), int(floor(q.y / CELL)))
 
 
+## Where the dragged garage would stand: under the pointer, or on the closest free spot right beside it.
 func ghost_top_left() -> Vector2i:
-	return Vector2i(hover.x, hover.y - 1)
+	var tl := Vector2i(hover.x, hover.y - 1)
+	if garage_fits(tl):
+		return tl
+	var p := (_lift(_ptr) - map_pos()) / zoom
+	var best := tl
+	var bd := CELL * 1.8
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var q := tl + Vector2i(dx, dy)
+			var d := p.distance_to(Vector2(q.x + 0.5, q.y + 1.5) * CELL)
+			if d < bd and garage_fits(q):
+				bd = d
+				best = q
+	return best
+
+
+func garage_fits(tl: Vector2i) -> bool:
+	return sim.can_place_garage(tl.x, tl.y) and build.site_free(tl.x, tl.y)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -976,6 +1004,7 @@ func _pinch_update() -> void:
 
 func _cancel_build() -> void:
 	_ptr_pan = false
+	planner.cancel()
 	dragging = false
 	drag_tool = ""
 
@@ -1008,6 +1037,8 @@ func _key(k: InputEventKey) -> void:
 			confirm_plan()
 		KEY_BACKSPACE, KEY_DELETE:
 			cancel_plan()
+		KEY_Z:
+			undo_plan()
 		KEY_ESCAPE:
 			on_back()
 
@@ -1025,6 +1056,9 @@ func _press(p: Vector2, override: String) -> void:
 func _press_now(p: Vector2, override: String) -> void:
 	var c := cell_at(_lift(p))
 	hover = c
+	_ptr = p
+	_ptr_down = p
+	hud.close_popups()
 	if pending_tool == "cancel":
 		clear_pending()                  # a new touch closes the "cancel this work?" question
 	_cancel_cell = Vector2i(-1, -1)
@@ -1048,15 +1082,19 @@ func _press_now(p: Vector2, override: String) -> void:
 	_drag_primary = override == ""
 	dragging = true
 	last_cell = c
-	if t.begins_with("g"):
-		return
 	if _drag_primary and PLACE_TOOLS.has(t):
 		dragging = false
 		_set_pending(t, c)
 		return
-	if _drag_primary and t == "bridge":
-		_bridge_mark(c, true)            # bridges are dragged over several tiles, marked first, built with the tick
+	if t.begins_with("g"):
 		return
+	if STROKE_TOOLS.has(t):
+		planner.begin(t, c)
+		_stroke_error()
+		return
+	if t == "erase":
+		planner.remember()
+		_erase_ver = build.plan_ver
 	var r := _apply(t, c, true)
 	if not DRAG_TOOLS.has(t):
 		dragging = false
@@ -1091,9 +1129,14 @@ func _motion(p: Vector2) -> void:
 		_ptr_last = p
 		_clamp_pan()
 		return
-	if not dragging or not DRAG_TOOLS.has(drag_tool):
+	if not dragging:
 		return
-	if not sim.inb(c.x, c.y) or c == last_cell:
+	_ptr = p
+	if planner.active:
+		planner.move((_lift(p) - map_pos()) / zoom)
+		_stroke_error()
+		return
+	if not DRAG_TOOLS.has(drag_tool) or not sim.inb(c.x, c.y) or c == last_cell:
 		return
 	var cur := last_cell
 	var guard := 0
@@ -1123,6 +1166,31 @@ func _motion(p: Vector2) -> void:
 	last_cell = c
 
 
+func _stroke_error() -> void:
+	if planner.error != "":
+		_report(planner.error)
+		planner.error = ""
+
+
+## While a plan or a garage is dragged to the edge of the screen the map moves along.
+func _edge_pan(delta: float) -> void:
+	if not dragging or phase != "play" or _ptr.distance_to(_ptr_down) < 40.0:
+		return
+	if not (planner.active or drag_tool.begins_with("g") or drag_tool == "erase"):
+		return
+	var v := Vector2.ZERO
+	var r := Rect2(MAP_OFF, VIEW)
+	v.x = clampf((r.position.x + EDGE_PAN - _ptr.x) / EDGE_PAN, 0.0, 1.0) - clampf((_ptr.x - r.end.x + EDGE_PAN) / EDGE_PAN, 0.0, 1.0)
+	v.y = clampf((r.position.y + EDGE_PAN - _ptr.y) / EDGE_PAN, 0.0, 1.0) - clampf((_ptr.y - r.end.y + EDGE_PAN) / EDGE_PAN, 0.0, 1.0)
+	if v == Vector2.ZERO:
+		return
+	var before := pan
+	pan += v * 420.0 * delta
+	_clamp_pan()
+	if pan != before:
+		_motion(_ptr)
+
+
 func _release() -> void:
 	var tapped := _cancel_cell
 	if tapped.x >= 0 and (_pan_dist > 14.0 or (dragging and last_cell != tapped)):
@@ -1135,22 +1203,27 @@ func _release() -> void:
 
 func _release_inner() -> void:
 	_ptr_pan = false
+	if planner.active:
+		if planner.end():
+			Snd.sfx("click")
+		dragging = false
+		_refresh_plan_bar()
+		return
+	if _erase_ver >= 0:
+		planner.forget_if_same(_erase_ver)
+		_erase_ver = -1
 	if dragging and drag_tool.begins_with("g"):
 		var tl := ghost_top_left()
 		if _drag_primary:
 			_set_pending(drag_tool, tl)         # planned first: the tick in the top bar builds it
 		else:
 			_report(sim.build(drag_tool, tl.x, tl.y))
-	elif dragging and _drag_primary and drag_tool != "road" and drag_tool != "avenue" and drag_tool != "bridge" and drag_tool != "erase":
+	elif dragging and _drag_primary and drag_tool != "erase":
 		release_tool()      # erase / bridge / one-way: one stroke, then the pointer is back
 	dragging = false
 
 
 func _apply(t: String, c: Vector2i, first: bool) -> String:
-	if t == "bridge" and _drag_primary:
-		if not first:
-			_bridge_mark(c, false)
-		return ""
 	if t == "road" or t == "avenue":
 		# roads are *planned* first; a crew builds them once the player approves the plan
 		var pr: String = build.plan_add(c.x, c.y, 1 if t == "road" else 2)
@@ -1179,6 +1252,7 @@ func _refresh_plan_bar() -> void:
 	if not show:
 		hud.set_plan(false, "", false)
 		return
+	hud.set_undo(pending_tool == "" and planner.can_undo())
 	if pending_tool == "cancel":
 		var wi: Dictionary = build.work_at(pending_cell.x, pending_cell.y)
 		var okc: bool = pending_valid() and sim.money >= pending_cost()
@@ -1195,8 +1269,8 @@ func _refresh_plan_bar() -> void:
 		var ok := pending_valid()
 		var label := _pending_label()
 		var txt := "%s  -  $%d" % [label, pending_cost()] if ok else "%s  -  %s" % [label, Tr.t(_pending_problem())]
-		if pending_tool == "bridge" and ok:
-			txt = "%s  -  %s" % [label, Tr.t("plan.info", [pending_cells.size(), pending_cost()])]
+		if ok and sim.money < pending_cost():
+			txt += "   " + Tr.t("plan.short", [pending_cost() - sim.money])
 		hud.set_plan(true, txt, ok and sim.money >= pending_cost())
 		return
 	var fees: int = build.plan_fees()
@@ -1211,7 +1285,10 @@ func _refresh_plan_bar() -> void:
 		text = Tr.t("plan.info", [build.plan.size(), build.plan_total()])
 	if sim.free_uses("clear") > 0:
 		text += "   " + Tr.t("plan.freeclear", [sim.free_uses("clear")])
-	hud.set_plan(true, text, build.plan_total() <= sim.money)
+	var short: int = build.plan_total() - sim.money
+	if short > 0:
+		text += "   " + Tr.t("plan.short", [short])
+	hud.set_plan(true, text, short <= 0)
 
 
 func _bar_wanted() -> bool:
@@ -1230,30 +1307,6 @@ func clear_pending() -> void:
 		return
 	pending_tool = ""
 	pending_cell = Vector2i(-1, -1)
-	pending_cells.clear()
-	_refresh_plan_bar()
-
-
-## Marks (or, on the first tap, unmarks) a bridge tile. Tiles that can never take a bridge are not marked.
-func _bridge_mark(c: Vector2i, first: bool) -> void:
-	var at := pending_cells.find(c)
-	if at >= 0:
-		if first:
-			pending_cells.remove_at(at)
-			if pending_cells.is_empty():
-				clear_pending()
-			else:
-				_refresh_plan_bar()
-		return
-	var pr: String = sim.bridge_problem(c.x, c.y)
-	if pr != "":
-		if first:
-			_report(pr)
-		return
-	pending_tool = "bridge"
-	pending_cells.append(c)
-	if first:
-		Snd.sfx("click")
 	_refresh_plan_bar()
 
 
@@ -1276,8 +1329,6 @@ func pending_cost() -> int:
 	if pending_tool == "cancel":
 		var wi: Dictionary = build.work_at(c.x, c.y)
 		return maxi(0, -int(wi["back"])) if not wi.is_empty() else 0
-	if pending_tool == "bridge":
-		return maxi(0, pending_cells.size() - sim.free_uses("bridge")) * sim.price("bridge", int(D.TOOL_INFO["bridge"]["cost"]))
 	match pending_tool:
 		"signal":
 			return 0 if sim.free_uses("signal") > 0 else int(D.TOOL_INFO["signal"]["cost"])
@@ -1300,12 +1351,6 @@ func garage_cost(type: int, tl: Vector2i) -> int:
 func _pending_problem() -> String:
 	if pending_tool == "cancel":
 		return "" if not build.work_at(pending_cell.x, pending_cell.y).is_empty() else "err.cancel_done"
-	if pending_tool == "bridge":
-		for bc in pending_cells:
-			var bp: String = sim.bridge_problem(bc.x, bc.y)
-			if bp != "" and bp != "skip":
-				return bp
-		return ""
 	var c := pending_cell
 	if not sim.inb(c.x, c.y):
 		return "err.space"
@@ -1364,25 +1409,6 @@ func _confirm_pending() -> void:
 		else:
 			_report(gr)
 		return
-	if pending_tool == "bridge":
-		# a bridge is built by a crew (crane + material trucks), exactly like a road plan
-		var bp := _pending_problem()
-		if bp != "":
-			_report(bp)
-			return
-		if build.plan_total() + pending_cost() > sim.money:
-			_report("err.money")
-			return
-		for bc in pending_cells:
-			_report(build.plan_add_bridge(bc.x, bc.y))
-		var cr := build.confirm()
-		if cr == "":
-			release_tool()
-			Snd.sfx("place")
-			_toast(Tr.t("plan.bridge"), 2.4)
-		else:
-			_report(cr)
-		return
 	var t := pending_tool
 	var c := pending_cell
 	var r: String
@@ -1422,11 +1448,15 @@ func confirm_plan() -> void:
 			digs = true
 		if bool(e.get("busy", false)):
 			waits = true
+	var bridge: bool = not build.plan.is_empty()
+	for e in build.plan:
+		bridge = bridge and bool(e.get("bridge", false))
 	var r := build.confirm()
 	if r == "":
+		planner.reset()
 		release_tool()      # the crew takes over: the pointer is free again
 		Snd.sfx("place")
-		_toast(Tr.t(("plan.demo_wait" if waits else "plan.demo") if demo else ("plan.dig" if digs else "plan.crew")), 2.4)
+		_toast(Tr.t(("plan.demo_wait" if waits else "plan.demo") if demo else ("plan.dig" if digs else ("plan.bridge" if bridge else "plan.crew"))), 2.4)
 	else:
 		_report(r)
 
@@ -1436,9 +1466,16 @@ func cancel_plan() -> void:
 		release_tool()          # drops the marked spot and puts the pointer back
 		Snd.sfx("click")
 		return
+	planner.reset()
 	build.plan_clear()
 	release_tool()
 	Snd.sfx("click")
+
+
+func undo_plan() -> void:
+	if phase == "play" and pending_tool == "" and not planner.active and planner.can_undo():
+		planner.undo()
+		Snd.sfx("click")
 
 
 func _report(msg: String) -> void:
@@ -1455,7 +1492,8 @@ func _report(msg: String) -> void:
 # ------------------------------------------------------------------ loop
 func _process(delta: float) -> void:
 	if phase == "play" and speed > 0:
-		var remain := delta * float(speed) * TIME_SCALE
+		# after a hiccup the game does not try to catch up (that would only make the next frame late as well)
+		var remain := minf(delta, 0.1) * float(speed) * TIME_SCALE
 		while remain > 0.0:
 			var s := minf(remain, 0.05)
 			sim.update(s)
@@ -1465,8 +1503,10 @@ func _process(delta: float) -> void:
 		elif not sim.perk_choices.is_empty():
 			_show_perks()
 	if phase == "play":
-		build.update(delta)
-	if pending_tool != "":
+		build.update(minf(delta, 0.1))
+	if pending_tool != "" or (_plan_shown and sim.money != _bar_money):
+		_bar_money = sim.money
+		_bar_ver = build.plan_ver
 		_refresh_plan_bar()         # keeps the tick enabled / greyed as the money changes
 	elif build.plan_ver != _bar_ver or _plan_shown != _bar_wanted():
 		_bar_ver = build.plan_ver
@@ -1489,6 +1529,7 @@ func _process(delta: float) -> void:
 	shake_off = Vector2(randf() - 0.5, randf() - 0.5) * shake * 14.0
 	_flush_if_due()
 	_keyboard_pan(delta)
+	_edge_pan(delta)
 	var zs := Vector2(zoom, zoom)
 	stage_root.position = map_pos() + shake_off
 	stage_root.scale = zs

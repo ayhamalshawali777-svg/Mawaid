@@ -130,15 +130,74 @@ static func deck(ci: CanvasItem, sim, i: int, axis: int, arrow: int = -1) -> voi
 			"deck":
 				bar(ci, c, axis, s * H - 0.5, s * H + 0.5, -LANE, LANE, Color(0, 0, 0, 0.28))    # expansion joint
 			"road":
-				_approach(ci, c, axis, s, asph, ave)
+				_approach(ci, c, axis, s, asph, ave, _ramp(sim, i, axis, int(s)))
 			_:
 				_barrier(ci, c, axis, s)
 
 
+## Room for the approach slab on the neighbouring road (none when that tile is a junction, signal or roundabout).
+static func _ramp(sim, i: int, axis: int, s: int) -> float:
+	var n: int = i + (s if axis == 0 else s * D.COLS)
+	return 2.4 if sim.ctrl[n] != 0 or sim.nbr_count(n) >= 3 else RAMP
+
+
+## A planned bridge tile: see-through deck with its railings. `join` = [does it go on at the - end, at the + end].
+static func ghost(ci: CanvasItem, c: Vector2, axis: int, col: Color, join: Array) -> void:
+	var u0 := -H if bool(join[0]) else -H + 3.0
+	var u1 := H if bool(join[1]) else H - 3.0
+	bar(ci, c + Vector2(3, 4), axis, u0, u1, -EDGE, EDGE, Color(0, 0.02, 0.08, 0.22))
+	bar(ci, c, axis, u0, u1, -LANE, LANE, Color(col.r, col.g, col.b, 0.5))
+	for v in [-1.0, 1.0]:
+		bar(ci, c, axis, u0, u1, v * LANE, v * EDGE, Color(1, 1, 1, 0.9))
+		for k in 4:
+			var pu := -H + CELL * (float(k) + 0.5) / 4.0
+			bar(ci, c, axis, pu - 0.8, pu + 0.8, v * LANE, v * EDGE, Color(col.r * 0.5, col.g * 0.5, col.b * 0.5, 0.9))
+	for k in 3:
+		var m := -H + CELL * (float(k) + 0.5) / 3.0
+		bar(ci, c, axis, m - 3.0, m + 3.0, -0.9, 0.9, Color(1, 1, 1, 0.8))
+
+
+## Bridge works. Step 1: the piers stand and two steel girders with cross beams lie on them.
+static func works_steel(ci: CanvasItem, sim, i: int, axis: int) -> void:
+	under(ci, sim, i, axis)
+	var c: Vector2 = sim.center(i)
+	for k in 4:
+		var u := -H + CELL * (float(k) + 0.5) / 4.0
+		bar(ci, c, axis, u - 1.4, u + 1.4, -LANE, LANE, STEEL.darkened(0.25))
+		bar(ci, c, axis, u - 1.4, u - 0.4, -LANE, LANE, STEEL.lightened(0.15))
+	for v in [-11.0, 0.0, 11.0]:
+		bar(ci, c, axis, -H, H, v - 2.4, v + 2.4, Color(0.62, 0.27, 0.16))
+		bar(ci, c, axis, -H, H, v - 2.4, v - 1.0, Color(0.84, 0.43, 0.27))
+		bar(ci, c, axis, -H, H, v + 1.6, v + 2.4, Color(0.4, 0.16, 0.1))
+
+
+## Step 2: the concrete slab is poured between timber edge boards; no asphalt and no railings yet.
+static func works_slab(ci: CanvasItem, sim, i: int, axis: int) -> void:
+	under(ci, sim, i, axis)
+	var c: Vector2 = sim.center(i)
+	if axis == 0:
+		bar(ci, c, axis, -H, H, EDGE, EDGE + 4.6, CONCRETE.darkened(0.42))
+	bar(ci, c, axis, -H, H, -EDGE, EDGE, CONCRETE.lightened(0.05))
+	for v in [-LANE, -4.3, 4.3, LANE]:
+		bar(ci, c, axis, -H, H, v - 0.4, v + 0.4, Color(0.35, 0.33, 0.32, 0.5))
+	for k in 5:
+		var u := -H + CELL * (float(k) + 0.5) / 5.0
+		bar(ci, c, axis, u - 0.4, u + 0.4, -LANE, LANE, Color(0.35, 0.33, 0.32, 0.4))
+	for v in [-1.0, 1.0]:
+		bar(ci, c, axis, -H, H, v * (EDGE - 2.2), v * EDGE, Color(0.62, 0.44, 0.24))
+		bar(ci, c, axis, -H, H, v * (EDGE - 2.2), v * (EDGE - 1.4), Color(0.8, 0.6, 0.36))
+
+
 ## The slab on the neighbouring road where the bridge begins: asphalt that rises to the deck between two wing walls.
-static func _approach(ci: CanvasItem, c: Vector2, axis: int, s: float, asph: Color, ave: bool) -> void:
+static func _approach(ci: CanvasItem, c: Vector2, axis: int, s: float, asph: Color, ave: bool, ramp: float) -> void:
 	var a := s * H
-	var b := s * (H + RAMP)
+	var b := s * (H + ramp)
+	if ramp < RAMP:             # straight into a junction or roundabout: only the joint and the two end posts
+		bar(ci, c, axis, a - 0.8, a + 0.8, -LANE, LANE, Color(0.08, 0.08, 0.1, 0.75))
+		for v in [-1.0, 1.0]:
+			bar(ci, c, axis, a - s * 2.0, b, v * (LANE - 0.6), v * (EDGE + 0.8), CONCRETE.darkened(0.3))
+			bar(ci, c, axis, a - s * 1.4, b - s * 0.7, v * (LANE + 0.2), v * (EDGE + 0.2), CONCRETE.lightened(0.2))
+		return
 	bar(ci, c, axis, a, b, -LANE, LANE, asph.lightened(0.02))
 	for k in 4:          # lighter towards the deck: the road climbs
 		bar(ci, c, axis, a, s * (H + RAMP * (1.0 - float(k) * 0.25)), -LANE, LANE, Color(1, 1, 1, 0.03))

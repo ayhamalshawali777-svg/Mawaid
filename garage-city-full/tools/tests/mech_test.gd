@@ -218,9 +218,9 @@ func _init() -> void:
 			built += 1
 	check("crew finishes the planned road", built == planned - 1 and not cr.busy())
 	check("avenue upgrade is plannable", cr.plan_add(15, 11, 2) == "")
-	check("planning is refused without money", (func():
+	check("a plan may cost more than there is, but it is not built then", (func():
 		s7.money = 0
-		return cr.plan_add(17, 12, 1) == "err.money").call())
+		return cr.plan_add(17, 12, 1) == "" and cr.confirm() == "err.money" and s7.money == 0 and not cr.busy()).call())
 	# --- landmarks: depot needs an avenue, clinic needs a garage of its type nearby, early stages have none
 	check("stage 1 has no landmarks", D.stage_by_id(1)["landmarks"].is_empty() and D.stage_by_id(11)["landmarks"].is_empty())
 	check("depots start at stage 12, clinics at 17", D.stage_by_id(12)["landmarks"] == ["depot"] and D.stage_by_id(17)["landmarks"].has("clinic"))

@@ -15,6 +15,9 @@ const MAP_H := D.ROWS * D.CELL
 const GAP := 50.0              # px between the vehicles of a crew
 const TreeLayer = preload("res://scripts/game/tree_layer.gd")
 const S = preload("res://scripts/game/sprites.gd")
+const Pics = preload("res://scripts/game/pics.gd")
+const Tr = preload("res://scripts/systems/i18n.gd")
+const BridgeArt = preload("res://scripts/game/bridge_art.gd")
 const TREE_FEE := 5            # $ to fell and remove one tree / bush
 const ROCK_FEE := 10           # $ to break up and haul away one rock
 const TREE_TIME := 1.2         # seconds the excavator needs for a tree
@@ -28,6 +31,8 @@ const VW := 60.0               # px/s while it works along the road (dozer, pave
 var sim
 var plan: Array = []           # [{x, y, k, cost}] in the order they were drawn
 var plan_idx: Dictionary = {}  # cell key -> index in plan
+var _total := 0
+var _total_key := ""
 var plan_ver := 0              # bumps whenever the plan changes (the UI listens)
 var jobs: Array = []
 var reserved: Dictionary = {}  # cell key -> true while a crew is working on it
@@ -55,10 +60,24 @@ func key_of(x: int, y: int) -> int:
 
 # ------------------------------------------------------------------ planning
 func plan_total() -> int:
-	var sum := 0
-	for e in plan:
-		sum += int(e["cost"])
-	return sum - int(plan_priced()["money"])
+	var key := "%d/%d" % [plan_ver, sim.free.hash()]
+	if key != _total_key:                       # asked for every frame, worked out only when something changed
+		_total_key = key
+		_total = -int(plan_priced()["money"])
+		for e in plan:
+			_total += int(e["cost"])
+	return _total
+
+
+## The plan as it is now / back to an earlier state (undo, and strokes that are drawn back).
+func plan_copy() -> Array:
+	return plan.duplicate(true)
+
+
+func plan_set(entries: Array) -> void:
+	plan = entries.duplicate(true)
+	_reindex()
+	plan_ver += 1
 
 
 ## Applies the player's free uses (perk cards, kits) and the skill-tree discounts to the plan in drawing order.
@@ -147,7 +166,7 @@ func plan_fees() -> int:
 	return int(plan_priced()["fee_total"])
 
 
-## Adds one tile to the plan. Returns "" on success, "skip" for a silent no-op, else an error key.
+## Adds one tile to the plan (it may cost more than the player has: only building it needs the money). Returns "" on success, "skip" for a silent no-op, else an error key.
 func plan_add(x: int, y: int, k: int) -> String:
 	if not sim.inb(x, y):
 		return "skip"
@@ -165,21 +184,14 @@ func plan_add(x: int, y: int, k: int) -> String:
 			return "skip"
 		if str(r[0]) != "":
 			return str(r[0])
-		var old: Dictionary = e.duplicate(true)
 		e["k"] = k
 		e["cost"] = int(r[1])
 		e["fee"] = fee
-		if plan_total() > sim.money:             # (free uses from perk cards are counted by plan_total)
-			plan[plan_idx[key]] = old
-			return "err.money"
 		plan_ver += 1
 		return ""
 	if str(r[0]) != "":
 		return str(r[0])
 	plan.append({"x": x, "y": y, "k": k, "cost": int(r[1]), "fee": fee})
-	if plan_total() > sim.money:
-		plan.pop_back()
-		return "err.money"
 	plan_idx[key] = plan.size() - 1
 	plan_ver += 1
 	return ""
@@ -200,19 +212,12 @@ func plan_add_bridge(x: int, y: int) -> String:
 		var e: Dictionary = plan[plan_idx[key]]
 		if bool(e.get("bridge", false)):
 			return "skip"
-		var old: Dictionary = e.duplicate(true)
 		e["bridge"] = true
 		e["cost"] = cost
 		e["fee"] = 0
-		if plan_total() > sim.money:
-			plan[plan_idx[key]] = old
-			return "err.money"
 		plan_ver += 1
 		return ""
 	plan.append({"x": x, "y": y, "k": 1, "cost": cost, "fee": 0, "bridge": true})
-	if plan_total() > sim.money:
-		plan.pop_back()
-		return "err.money"
 	plan_idx[key] = plan.size() - 1
 	plan_ver += 1
 	return ""
@@ -1241,68 +1246,102 @@ func _horizontal(x: int, y: int) -> bool:
 	return h >= v
 
 
+## Direction (0 = east-west, 1 = north-south) a planned / unfinished bridge tile will have once everything around it is built.
+## The same rules as sim.bridge_axis, but planned roads and bridges count too.
+func bridge_dir(x: int, y: int) -> int:
+	var i: int = sim.idx(x, y)
+	if sim.terrain[i] != 1:
+		return sim.bridge_axis(i)
+	var h: int = int(_live(x - 1, y)) + int(_live(x + 1, y))
+	var v: int = int(_live(x, y - 1)) + int(_live(x, y + 1))
+	if h != v:
+		return 0 if h > v else 1
+	return sim.bridge_axis(i)
+
+
 func draw_ground(ci: CanvasItem, at: float) -> void:
 	for job in jobs:
 		for c in job["cells"]:
 			if bool(c["shown"]):
 				continue
-			var o := Vector2(int(c["x"]) * CELL, int(c["y"]) * CELL)
+			var x: int = int(c["x"])
+			var y: int = int(c["y"])
+			var o := Vector2(x * CELL, y * CELL)
+			var stage: int = int(c["stage"])
 			if bool(c["demo"]):
-				_demo_cell(ci, o, int(c["x"]), int(c["y"]), int(c["stage"]), at)
-				continue
-			if bool(c["br"]):
-				var hz: bool = _horizontal(int(c["x"]), int(c["y"]))
-				match int(c["stage"]):
-					0:
-						_blueprint(ci, o, 3, at, false, hz)
-					1:
-						_scaffold(ci, o, int(c["x"]), int(c["y"]), hz, at)
-					_:
-						_deck(ci, o, int(c["x"]), int(c["y"]), hz, at)
-				continue
-			match int(c["stage"]):
-				0:
-					_blueprint(ci, o, int(c["k"]), at, false, _horizontal(int(c["x"]), int(c["y"])))
-				1:
-					if sim.road[sim.idx(int(c["x"]), int(c["y"]))] == 0:
-						_dirt(ci, o, int(c["x"]), int(c["y"]))
-					else:
-						_blueprint(ci, o, int(c["k"]), at, false, _horizontal(int(c["x"]), int(c["y"])))
-				_:
-					_fresh(ci, o, int(c["x"]), int(c["y"]), int(c["k"]), at)
+				_demo_cell(ci, o, x, y, stage, at)
+			elif bool(c["br"]):
+				var ax := bridge_dir(x, y)
+				if stage == 0:
+					_ghost_bridge(ci, x, y, ax, Color(0.45, 0.62, 0.7))
+				elif stage == 1:
+					BridgeArt.works_steel(ci, sim, sim.idx(x, y), ax)
+				else:
+					BridgeArt.works_slab(ci, sim, sim.idx(x, y), ax)
+			elif stage == 0 or (stage == 1 and sim.road[sim.idx(x, y)] > 0):
+				_blueprint(ci, x, y, int(c["k"]), 0.42, false)
+			elif stage == 1:
+				_dirt(ci, o, x, y)
+			else:
+				_fresh(ci, o, x, y, int(c["k"]), at)
+	if plan.is_empty():
+		return
+	var live: float = 0.72 + 0.12 * sin(at * 4.0)
+	var short: bool = plan_total() > sim.money
 	for e in plan:
-		var o2 := Vector2(int(e["x"]) * CELL, int(e["y"]) * CELL)
+		var px: int = int(e["x"])
+		var py: int = int(e["y"])
+		var o2 := Vector2(px * CELL, py * CELL)
 		if bool(e.get("demo", false)):
-			_demo_cell(ci, o2, int(e["x"]), int(e["y"]), -1, at)
+			_demo_cell(ci, o2, px, py, -1, at)
 			continue
-		_blueprint(ci, o2, 3 if bool(e.get("bridge", false)) else int(e["k"]), at, true, _horizontal(int(e["x"]), int(e["y"])))
+		if bool(e.get("bridge", false)):
+			_ghost_bridge(ci, px, py, bridge_dir(px, py), Color(1.0, 0.35, 0.28) if short else Color(0.2, 0.75, 0.8))
+		else:
+			_blueprint(ci, px, py, int(e["k"]), live, short)
 		var fee: int = int(e.get("fee", 0))
-		if fee > 0:
+		if fee > 0:                          # a tree or rock that has to go first
 			var rock: bool = fee >= ROCK_FEE
-			var tag := Rect2(o2 + Vector2(CELL - 30.0, 1.0), Vector2(29.0, 15.0))
-			S.fill(ci, tag, Color(0.85, 0.28, 0.12, 0.95) if rock else Color(0.9, 0.55, 0.1, 0.95))
-			S.fill(ci, tag, Color(1, 1, 1, 0.8), false, 1.0)
-			ci.draw_string(ThemeDB.fallback_font, tag.position + Vector2(0, 12.0), "$%d" % sim.price("clear", fee), HORIZONTAL_ALIGNMENT_CENTER, tag.size.x, 12, Color(1, 1, 1))
+			var tag := Rect2(o2 + Vector2(CELL * 0.5 - 14.0, CELL * 0.5 - 8.0), Vector2(28.0, 16.0))
+			S.rr(ci, tag, Color(0.85, 0.28, 0.12) if rock else Color(0.85, 0.5, 0.08), 7)
+			ci.draw_set_transform(tag.position + Vector2(0, 12.5), 0.0, Vector2(0.4, 0.4))
+			ci.draw_string(ThemeDB.fallback_font, Vector2.ZERO, "$%d" % sim.price("clear", fee), HORIZONTAL_ALIGNMENT_CENTER, tag.size.x * 2.5, 30, Color(1, 1, 1))
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-func _blueprint(ci: CanvasItem, o: Vector2, k: int, at: float, live: bool, horiz: bool) -> void:
-	var pulse: float = 0.5 + 0.5 * sin(at * 4.0)
-	var base := Color(0.35, 0.68, 1.0) if k == 1 else (Color(0.9, 0.6, 0.3) if k == 3 else Color(1.0, 0.8, 0.3))
-	var r := Rect2(o, Vector2(CELL, CELL))
-	S.fill(ci, r, Color(base.r, base.g, base.b, (0.22 + 0.08 * pulse) if live else 0.16))
-	var edge := Color(1, 1, 1, 0.85 if live else 0.5)
-	S.dashes(ci, o + Vector2(1, 1), o + Vector2(CELL - 1, 1), edge, 1.6, 5.0)
-	S.dashes(ci, o + Vector2(1, CELL - 1), o + Vector2(CELL - 1, CELL - 1), edge, 1.6, 5.0)
-	S.dashes(ci, o + Vector2(1, 1), o + Vector2(1, CELL - 1), edge, 1.6, 5.0)
-	S.dashes(ci, o + Vector2(CELL - 1, 1), o + Vector2(CELL - 1, CELL - 1), edge, 1.6, 5.0)
-	var c := o + Vector2(CELL * 0.5, CELL * 0.5)
-	var lc := Color(1, 1, 1, 0.55)
-	if horiz:
-		S.dashes(ci, c - Vector2(CELL * 0.5 - 3, 0), c + Vector2(CELL * 0.5 - 3, 0), lc, 1.4, 4.0)
-	else:
-		S.dashes(ci, c - Vector2(0, CELL * 0.5 - 3), c + Vector2(0, CELL * 0.5 - 3), lc, 1.4, 4.0)
-	if k == 2:
-		S.dot(ci, c, 2.2, Color(1.0, 0.85, 0.3, 0.9))
+func _ghost_bridge(ci: CanvasItem, x: int, y: int, axis: int, col: Color) -> void:
+	var d := Vector2i(1, 0) if axis == 0 else Vector2i(0, 1)
+	BridgeArt.ghost(ci, sim.center(sim.idx(x, y)), axis, col, [_live(x - d.x, y - d.y), _live(x + d.x, y + d.y)])
+
+
+## A planned road tile: a see-through ribbon that already joins its neighbours, so the plan reads like the finished road.
+func _blueprint(ci: CanvasItem, x: int, y: int, k: int, alpha: float, short: bool) -> void:
+	var base := Color(1.0, 0.3, 0.25) if short else (Color(0.2, 0.56, 1.0) if k == 1 else Color(1.0, 0.68, 0.12))
+	var fill := Color(base.r, base.g, base.b, alpha)
+	var edge := Color(1, 1, 1, minf(1.0, alpha + 0.2))
+	var h: float = 13.0 if k == 1 else 14.5              # half width of the ribbon
+	var c := Vector2((float(x) + 0.5) * CELL, (float(y) + 0.5) * CELL)
+	var arm: float = CELL * 0.5 - h
+	S.fill(ci, Rect2(c - Vector2(h, h), Vector2(h, h) * 2.0), fill)
+	for d in 4:
+		var dv: Vector2 = [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)][d]
+		var pv := Vector2(absf(dv.y), absf(dv.x))
+		var a: Vector2 = c + dv * h
+		var b: Vector2 = c + dv * (CELL * 0.5)
+		if _live(x + int(dv.x), y + int(dv.y)):
+			var tl := Vector2(minf(a.x, b.x), minf(a.y, b.y)) - pv * h
+			S.fill(ci, Rect2(tl, dv.abs() * arm + pv * h * 2.0), fill)
+			for q in [-h, h - 1.6]:
+				S.fill(ci, Rect2(Vector2(minf(a.x, b.x), minf(a.y, b.y)) + pv * float(q), dv.abs() * arm + pv * 1.6), edge)
+			var m0 := c + dv * 3.0                       # centre line towards the neighbour
+			if k == 2:
+				S.line(ci, m0, b, Color(1, 1, 1, edge.a), 2.6)
+			else:
+				S.line(ci, c + dv * 5.0, c + dv * 12.0, Color(1, 1, 1, edge.a * 0.9), 1.6)
+				S.line(ci, c + dv * 16.0, b, Color(1, 1, 1, edge.a * 0.9), 1.6)
+		else:
+			var tl2 := a - pv * h - Vector2(maxf(dv.x, 0.0), maxf(dv.y, 0.0)) * 1.6
+			S.fill(ci, Rect2(tl2, dv.abs() * 1.6 + pv * h * 2.0), edge)
 
 
 ## Demolition marks and works on one tile. stage -1 = planned (red hatching), 0 = waiting, 1 = being broken up, 2+ = rubble.
@@ -1328,50 +1367,6 @@ func _demo_cell(ci: CanvasItem, o: Vector2, x: int, y: int, stage: int, at: floa
 			var p0 := o + Vector2(4.0 + Art.hash2(x, y, 840 + k) * (CELL - 8.0), 4.0 + Art.hash2(x, y, 860 + k) * (CELL - 8.0))
 			S.line(ci, p0, p0 + Vector2(9.0, 6.0 * (1.0 if k % 2 == 0 else -1.0)), Color(0.1, 0.1, 0.12), 1.4)
 		S.fill(ci, r.grow(-1.0), Color(1.0, 0.8, 0.3, 0.35 + 0.2 * pulse), false, 2.0)
-
-
-## Bridge works, step 1: timber piles driven into the water / banks and the first beams across.
-func _scaffold(ci: CanvasItem, o: Vector2, x: int, y: int, horiz: bool, at: float) -> void:
-	var wood := Color(0.36, 0.25, 0.15)
-	for sgn in [0, 1]:
-		for k in 3:
-			var f: float = 0.14 + float(k) * 0.36
-			var p: Vector2
-			if horiz:
-				p = o + Vector2(CELL * f, 4.0 if sgn == 0 else CELL - 4.0)
-			else:
-				p = o + Vector2(4.0 if sgn == 0 else CELL - 4.0, CELL * f)
-			S.dot(ci, p + Vector2(1.5, 2.0), 3.6, Color(0, 0, 0, 0.25))
-			S.dot(ci, p, 3.3, wood.darkened(0.2))
-			S.dot(ci, p, 2.5, wood)
-			S.dot(ci, p + Vector2(-0.6, -0.6), 1.0, wood.lightened(0.3))
-	for q in 2:        # two long beams laid along the span
-		if horiz:
-			S.fill(ci, Rect2(o.x, o.y + 6.0 + float(q) * (CELL - 15.0), CELL, 3.5), wood.lightened(0.15))
-		else:
-			S.fill(ci, Rect2(o.x + 6.0 + float(q) * (CELL - 15.0), o.y, 3.5, CELL), wood.lightened(0.15))
-	S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.8, 0.3, 0.12 + 0.06 * sin(at * 4.0 + float(x + y))), false, 2.0)
-
-
-## Bridge works, step 2: the plank deck with its rails goes down (the real bridge drawing replaces it when the tile is done).
-func _deck(ci: CanvasItem, o: Vector2, x: int, y: int, horiz: bool, at: float) -> void:
-	var deck := Color(0.7, 0.52, 0.32)
-	var rail := Color(0.28, 0.19, 0.11)
-	if horiz:
-		S.fill(ci, Rect2(o.x, o.y + 9, CELL, CELL - 8), Color(0, 0, 0, 0.28))
-		S.fill(ci, Rect2(o.x, o.y + 4, CELL, CELL - 8), deck)
-		for k in 8:
-			S.line(ci, o + Vector2(2 + k * 5, 5), o + Vector2(2 + k * 5, CELL - 5), deck.darkened(0.2), 1.0)
-		S.line(ci, o + Vector2(0, 4), o + Vector2(CELL, 4), rail, 3.0)
-		S.line(ci, o + Vector2(0, CELL - 4), o + Vector2(CELL, CELL - 4), rail, 3.0)
-	else:
-		S.fill(ci, Rect2(o.x + 9, o.y, CELL - 8, CELL), Color(0, 0, 0, 0.28))
-		S.fill(ci, Rect2(o.x + 4, o.y, CELL - 8, CELL), deck)
-		for k in 8:
-			S.line(ci, o + Vector2(5, 2 + k * 5), o + Vector2(CELL - 5, 2 + k * 5), deck.darkened(0.2), 1.0)
-		S.line(ci, o + Vector2(4, 0), o + Vector2(4, CELL), rail, 3.0)
-		S.line(ci, o + Vector2(CELL - 4, 0), o + Vector2(CELL - 4, CELL), rail, 3.0)
-	S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.95, 0.7, 0.10 + 0.05 * sin(at * 3.0 + float(x))), false, 2.0)
 
 
 func _dirt(ci: CanvasItem, o: Vector2, x: int, y: int) -> void:
@@ -1454,6 +1449,9 @@ func draw_sites(ci: CanvasItem, at: float, font: Font) -> void:
 			_draw_demo_site(ci, at, font, x0, y0, w, p, type)
 			continue
 		var r := Rect2(x0 + 1, y0 + 1, w - 4, w - 4)
+		if not (st["rocks"] as Array).is_empty():
+			_draw_rock_site(ci, st, at, x0, y0, w)
+			continue
 		# ground: dug earth, then the concrete slab with rebar
 		S.fill(ci, r, Color(0.47, 0.36, 0.24))
 		var slab_p: float = clampf(p / 0.22, 0.0, 1.0)
@@ -1466,9 +1464,7 @@ func draw_sites(ci: CanvasItem, at: float, font: Font) -> void:
 		if p > 0.2:
 			var g: float = clampf((p - 0.2) / 0.8, 0.0, 1.0)
 			var hgt: float = lerpf(0.16, 1.0, g)
-			ci.draw_set_transform(Vector2(x0, y0 + w), 0.0, Vector2(1.0, hgt))
-			Art.garage(ci, 0.0, -w, w, D.TYPES[type]["color"], type, font)
-			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			Pics.garage(ci, Vector2(x0, y0 + w), type, font, hgt)
 			S.fill(ci, Rect2(x0 + 1, y0 + w - 4 - (w - 8) * hgt, w - 4, (w - 8) * hgt + 2), Color(1.0, 0.9, 0.6, 0.12 * (1.0 - g)))
 			if g < 0.92:      # scaffolding in front of the walls
 				var top: float = y0 + w - 4 - (w - 8) * hgt
@@ -1506,6 +1502,29 @@ func draw_sites(ci: CanvasItem, at: float, font: Font) -> void:
 		S.fill(ci, bar, Color(0, 0, 0, 0.55))
 		S.fill(ci, Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * p, bar.size.y - 2.0)), Color(0.4, 0.9, 0.5))
 		S.fill(ci, bar, Color(1, 1, 1, 0.8), false, 1.0)
+		# what was ordered on top: extra bays and turbo levels
+		var bx: float = x0 + 10.0
+		for q in [["bay", int(st["bays"]) - 1], ["turbo", int(st["turbo"])]]:
+			for _k in int(q[1]):
+				S.dot(ci, Vector2(bx, y0 + w + 10.0), 7.5, Color(0.12, 0.15, 0.22, 0.95))
+				S.icon(ci, q[0], Vector2(bx, y0 + w + 10.0), 5.0)
+				bx += 17.0
+
+
+## Before anything can be built on a rocky spot a breaker smashes the rocks one by one (the rocks themselves are part of the map).
+func _draw_rock_site(ci: CanvasItem, st: Dictionary, at: float, x0: float, y0: float, w: float) -> void:
+	var fc := Color(1.0, 0.55, 0.1, 0.95)
+	S.dashes(ci, Vector2(x0, y0), Vector2(x0 + w, y0), fc, 2.0, 7.0)
+	S.dashes(ci, Vector2(x0, y0 + w), Vector2(x0 + w, y0 + w), fc, 2.0, 7.0)
+	S.dashes(ci, Vector2(x0, y0), Vector2(x0, y0 + w), fc, 2.0, 7.0)
+	S.dashes(ci, Vector2(x0 + w, y0), Vector2(x0 + w, y0 + w), fc, 2.0, 7.0)
+	var c := _centre(st["rocks"][0])
+	var left: bool = c.x < x0 + w * 0.5
+	CArt.breaker(ci, c + Vector2(-34.0 if left else 34.0, 4.0), 0.0 if left else PI, at, true)
+	var bar := Rect2(x0 + 2, y0 - 12.0, w - 4, 6.0)
+	S.fill(ci, bar, Color(0, 0, 0, 0.55))
+	S.fill(ci, Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * clampf(float(st["dig"]) / ROCK_TIME, 0.0, 1.0), bar.size.y - 2.0)), Color(0.98, 0.7, 0.25))
+	S.fill(ci, bar, Color(1, 1, 1, 0.8), false, 1.0)
 
 
 ## A garage being torn down: the walls come down behind the fence, a breaker and a dump truck work, rubble is left and carted away.
@@ -1517,9 +1536,7 @@ func _draw_demo_site(ci: CanvasItem, at: float, font: Font, x0: float, y0: float
 	var down: float = clampf(p / 0.65, 0.0, 1.0)
 	if down < 1.0:
 		var hgt: float = lerpf(1.0, 0.12, down)
-		ci.draw_set_transform(Vector2(x0, y0 + w), 0.0, Vector2(1.0, hgt))
-		Art.garage(ci, 0.0, -w, w, D.TYPES[type]["color"], type, font)
-		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		Pics.garage(ci, Vector2(x0, y0 + w), type, font, hgt)
 		S.fill(ci, Rect2(x0 + 1, y0 + w - 4 - (w - 8) * hgt, w - 4, (w - 8) * hgt + 2), Color(0.8, 0.7, 0.6, 0.18 * down))
 	for k in 16:        # rubble pile grows as the walls come down
 		var rx: float = x0 + 6.0 + Art.hash2(int(x0), int(y0), 700 + k) * (w - 14.0)

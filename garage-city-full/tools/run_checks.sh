@@ -27,6 +27,7 @@ run "save hardening"        "fails: 0"  "$G" --headless --path . -s tools/tests/
 run "backup code"           "fails: 0"  "$G" --headless --path . -s tools/tests/backup_test.gd
 run "mechanics"             "fails: 0"  "$G" --headless --path . -s tools/tests/mech_test.gd
 run "construction crews"    "fails: 0"  "$G" --headless --path . -s tools/tests/dig_test.gd
+run "road planner"          "fails: 0"  "$G" --headless --path . -s tools/tests/plan_test.gd
 run "input (headless)"      "garage placed: true" "$G" --headless --path . -s tools/tests/input_test.gd
 if command -v xvfb-run >/dev/null; then
 	X=(xvfb-run -a -s "-screen 0 1280x720x24" "$G" --path . --rendering-driver opengl3 --resolution 1280x720)

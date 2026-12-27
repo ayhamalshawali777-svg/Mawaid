@@ -123,17 +123,17 @@ func _process(_d: float) -> bool:
 			game._press_now(_cp(w1), "")
 			game._motion(_cp(Vector2i(w1.x + 2, w1.y)))
 			game._release()
-			check("bridge tiles marked, nothing built", game.pending_tool == "bridge" and game.pending_cells.size() == 3 and s.money == mb and s.road[s.idx(w1.x, w1.y)] == 0)
+			check("bridge tiles marked, nothing built", game.build.plan.size() == 3 and game.build.busy() == false and s.money == mb and s.road[s.idx(w1.x, w1.y)] == 0)
 			check("tool stays selected after the drag", game.tool == "bridge")
-			check("bridge price = tiles x cost", game.pending_cost() == 3 * 45 and game.hud.plan_ok.visible and not game.hud.plan_ok.disabled)
+			check("bridge price = tiles x cost", game.build.plan_total() == 3 * 45 and game.hud.plan_ok.visible and not game.hud.plan_ok.disabled)
 			game.cancel_plan()
-			check("cross drops the bridge plan", game.pending_cells.is_empty() and s.road[s.idx(w1.x, w1.y)] == 0 and game.tool == "")
+			check("cross drops the bridge plan", game.build.plan.is_empty() and s.road[s.idx(w1.x, w1.y)] == 0 and game.tool == "")
 			game._select_tool("bridge")
 			game._press_now(_cp(w1), "")
 			game._motion(_cp(Vector2i(w1.x + 2, w1.y)))
 			game._release()
 			game.confirm_plan()
-			check("tick sends a bridge crew, nothing built yet", game.build.busy() and s.road[s.idx(w1.x, w1.y)] == 0 and s.money == mb - 3 * 45 and game.tool == "" and game.pending_cells.is_empty())
+			check("tick sends a bridge crew, nothing built yet", game.build.busy() and s.road[s.idx(w1.x, w1.y)] == 0 and s.money == mb - 3 * 45 and game.tool == "" and game.build.plan.is_empty())
 			check("crew is a bridge crew", bool(game.build.jobs[0].get("bridge", false)))
 			var t_first := -1.0
 			var steps := 0
@@ -148,11 +148,6 @@ func _process(_d: float) -> bool:
 				if s.road[q2] == 0 or s.ctrl[q2] != 3:
 					built = false
 			check("crew built the whole bridge (took %.1f s, first tile at %.1f s)" % [float(steps) * 0.05, t_first], built and not game.build.busy() and steps > 40)
-			# tapping a marked tile again unmarks it
-			game._select_tool("bridge")
-			game._press_now(_cp(Vector2i(w1.x, w1.y + 1)) if s.terrain[s.idx(w1.x, w1.y + 1)] == 1 else _cp(w1), "")
-			game._release()
-			game.release_tool()
 		# signals / roundabouts: a quick technician job
 		var jc := Vector2i(-1, -1)
 		for yy in range(s.area.position.y + 2, s.area.end.y - 2):

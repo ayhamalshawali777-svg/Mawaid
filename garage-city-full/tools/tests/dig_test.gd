@@ -83,7 +83,8 @@ func _init() -> void:
 	check("rock takes longer than a tree", rock_done > tree_done + 0.5)
 	# not enough money for the fee
 	sim.money = 3
-	check("fee needs money", cr.plan_add(rock.x, rock.y, 1) == "err.money" or sim.road[rock.y * D.COLS + rock.x] > 0)
+	check("the fee can be planned but not paid", sim.road[rock.y * D.COLS + rock.x] > 0 or (cr.plan_add(rock.x, rock.y, 1) == "" and cr.confirm() == "err.money"))
+	cr.plan_clear()
 	var fr = cr.plan_add(free.x, free.y, 1)
 	check("free cell plan ok with little money", fr == "")
 	# --- the crews never drive over buildings, even when the plan has separate pieces

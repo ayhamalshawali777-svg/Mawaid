@@ -49,6 +49,11 @@ static func star_points(c: Vector2, r: float) -> PackedVector2Array:
 ## Draws icon `id` centred at `c`, fitting a square of side 2*r.
 static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color = Color.WHITE) -> void:
 	match id:
+		"undo":
+			ci.draw_arc(c + Vector2(r * 0.05, r * 0.12), r * 0.62, -PI * 0.75, PI * 0.62, 24, col, r * 0.24, true)
+			_poly(ci, [Vector2(-0.95, -0.42), Vector2(-0.12, -0.95), Vector2(-0.1, 0.12)], c, r, col)
+		"power":
+			_poly(ci, [Vector2(0.28, -1.0), Vector2(-0.62, 0.16), Vector2(-0.04, 0.16), Vector2(-0.26, 1.0), Vector2(0.62, -0.22), Vector2(0.06, -0.22)], c, r, col)
 		"road":
 			rr(ci, Rect2(c.x - r, c.y - r * 0.55, r * 2.0, r * 1.1), Color(0.3, 0.32, 0.38), r * 0.18)
 			ci.draw_line(c + Vector2(-r, -r * 0.55), c + Vector2(r, -r * 0.55), Color(0.78, 0.8, 0.86), r * 0.12)

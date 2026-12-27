@@ -8,6 +8,8 @@ const CArt = preload("res://scripts/game/construction_art.gd")
 const Art = preload("res://scripts/game/art.gd")
 const S = preload("res://scripts/game/sprites.gd")
 const BridgeArt = preload("res://scripts/game/bridge_art.gd")
+const Pics = preload("res://scripts/game/pics.gd")
+const Planner = preload("res://scripts/game/planner.gd")
 const Life = preload("res://scripts/game/life.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const Venues = preload("res://scripts/core/venues.gd")
@@ -17,6 +19,7 @@ const COLS := D.COLS
 const ROWS := D.ROWS
 const MAP_W := D.COLS * D.CELL
 const MAP_H := D.ROWS * D.CELL
+const SHARP := 2.5
 
 var game            # the Game node: sim, hover/tool state, popups, effects
 var sim
@@ -30,6 +33,8 @@ var _scan_t := 0.0
 var _symbols := false
 var _over := {}                 # overpass cell -> direction of its deck (another road runs underneath)
 var _fx_on := true
+var _joins: Array = []          # buildings without a road that the current plan would connect
+var _joins_key := ""
 var life: Life
 
 
@@ -39,6 +44,7 @@ func setup(g) -> void:
 	life = Life.new()
 	life.setup(sim)
 	_font = Tr.font()
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func refresh_font() -> void:
@@ -75,8 +81,11 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-func _txt(pos: Vector2, text: String, size: int, color: Color, width: float = -1.0, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	draw_string(_font, pos, text, align as HorizontalAlignment, width, size, color)
+## Text on the map. The letters are made larger and drawn smaller, so they stay sharp when the map is zoomed in.
+func _txt(pos: Vector2, text: String, size: float, color: Color, width: float = -1.0, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> void:
+	draw_set_transform(pos, 0.0, Vector2(1.0, 1.0) / SHARP)
+	draw_string(_font, Vector2.ZERO, text, align as HorizontalAlignment, width * SHARP if width > 0.0 else -1.0, int(size * SHARP), color)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw() -> void:
@@ -94,6 +103,7 @@ func _draw() -> void:
 	game.build.draw_vehicles(self, anim_t)
 	game.build.draw_sites(self, anim_t, _font)
 	game.build.draw_fixtures(self, anim_t)
+	_draw_closing()
 	if _fx_on:
 		life.draw_sky_life(self, game.night, game.rain)
 	if game.night:
@@ -292,9 +302,7 @@ func _draw_house_site(b, x0: float, y0: float) -> void:
 		var g: float = clampf((p - 0.2) / 0.8, 0.0, 1.0)
 		var hgt: float = lerpf(0.2, 1.0, g)
 		var sd: int = (b.x * 7 + b.y * 13) % 5 + 5 * int(Art.hash2(b.x, b.y, 301) * 8.0) + 40 * int(Art.hash2(b.x, b.y, 302) * 6.0)
-		draw_set_transform(Vector2(x0, y0 + CELL), 0.0, Vector2(1.0, hgt))
-		Art.house(self, 0.0, -CELL, CELL, sd, false, str(sim.st.get("theme", "meadow")))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		Pics.house(self, Vector2(x0, y0 + CELL), sd, str(sim.st.get("theme", "meadow")), hgt)
 		if g < 0.9:
 			var top: float = y0 + CELL - 3.0 - (CELL - 6.0) * hgt
 			for k in 3:
@@ -541,8 +549,10 @@ func _draw_popups() -> void:
 		col.a = 1.0 - t * t
 		var pos: Vector2 = p["pos"] + Vector2(-70, -18 - t * 26.0)
 		var txt: String = Tr.t(p["text"])
-		draw_string_outline(_font, pos, txt, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 22, 6, Color(0, 0, 0, col.a * 0.8))
-		draw_string(_font, pos, txt, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 22, col)
+		draw_set_transform(pos, 0.0, Vector2(1.0, 1.0) / SHARP)
+		draw_string_outline(_font, Vector2.ZERO, txt, HORIZONTAL_ALIGNMENT_CENTER, 140.0 * SHARP, int(20 * SHARP), int(5 * SHARP), Color(0, 0, 0, col.a * 0.75))
+		draw_string(_font, Vector2.ZERO, txt, HORIZONTAL_ALIGNMENT_CENTER, 140.0 * SHARP, int(20 * SHARP), col)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_fog() -> void:
@@ -583,11 +593,107 @@ func _draw_sand() -> void:
 		S.line(self, Vector2(x, y), Vector2(x - 26.0, y + 3.0), Color(0.95, 0.8, 0.5, 0.32), 1.6)
 
 
+## Small sign with a coloured background, centred on `c`.
+func _tag(c: Vector2, text: String, bg: Color, big: int = 15, icon: String = "", fg: Color = Color.WHITE) -> void:
+	var size: float = float(big) * clampf(1.5 / game.zoom, 0.6, 1.1)      # about the same size on the screen at every zoom
+	var tw: float = _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(size * SHARP)).x / SHARP
+	var iw: float = size + 5.0 if icon != "" else 0.0
+	var h: float = size + 8.0
+	var r := Rect2(c.x - (tw + iw) * 0.5 - 8.0, c.y - h * 0.5, tw + iw + 16.0, h)
+	S.rr(self, Rect2(r.position + Vector2(1.0, 2.0), r.size), Color(0, 0, 0, 0.35), h * 0.5)
+	S.rr(self, r, Color(1, 1, 1, 0.95), h * 0.5)
+	S.rr(self, r.grow(-1.4), bg, h * 0.5 - 1.4)
+	var x: float = r.position.x + 8.0
+	if icon != "":
+		S.icon(self, icon, Vector2(x + size * 0.5, c.y), size * 0.5)
+		x += iw
+	_txt(Vector2(x, c.y + size * 0.36), text, size, fg, tw + 6.0)
+
+
+## Garages that will be demolished as soon as the last car has left: hazard frame and a sign.
+func _draw_closing() -> void:
+	for e in game.build.closing:
+		var r := Rect2(int(e["x"]) * CELL, int(e["y"]) * CELL, CELL * 2, CELL * 2).grow(-1.0)
+		S.rr(self, r, Color(1.0, 0.3, 0.15, 0.16 + 0.06 * sin(anim_t * 4.0)), 8)
+		var col := Color(1.0, 0.45, 0.15)
+		for q in [[r.position, Vector2(r.end.x, r.position.y)], [Vector2(r.position.x, r.end.y), r.end], [r.position, Vector2(r.position.x, r.end.y)], [Vector2(r.end.x, r.position.y), r.end]]:
+			S.dashes(self, q[0], q[1], col, 3.0, 7.0)
+		_tag(Vector2(r.get_center().x, r.position.y - 8.0), Tr.t("map.closing"), Color(0.8, 0.25, 0.1), 13, "erase")
+
+
+## The price of the next bay / turbo level on every garage while that tool is in the hand ("max" when there is none left).
+func _draw_upgrade_tags(t: String) -> void:
+	var spots: Array = []
+	for g in sim.garages:
+		if not game.build.is_closing(g.x, g.y):
+			spots.append([g.x, g.y, g.bays if t == "bay" else g.turbo])
+	for st in game.build.sites:
+		if not bool(st.get("demo", false)):
+			spots.append([int(st["x"]), int(st["y"]), int(st["bays"]) if t == "bay" else int(st["turbo"])])
+	for q in spots:
+		var r := Rect2(q[0] * CELL, q[1] * CELL, CELL * 2, CELL * 2)
+		var cost: int = game.build.upgrade_cost(t, q[0], q[1])
+		var picked: bool = game.pending_tool == t and r.has_point((Vector2(game.pending_cell) + Vector2(0.5, 0.5)) * CELL)
+		var steps: int = (D.BAY_COST if t == "bay" else D.TURBO_COST).size()
+		var total: int = steps + (1 if t == "bay" else 0)
+		if picked and cost >= 0:
+			S.rr(self, r, Color(0.3, 0.9, 0.5, 0.3), 8)
+		S.fill(self, r.grow(-1.0), Color(1, 1, 1, 0.95 if picked else 0.45), false, 3.0 if picked else 2.0)
+		var c := Vector2(r.get_center().x, r.position.y - 9.0)
+		if cost < 0:
+			_tag(c, Tr.t("map.max"), Color(0.35, 0.38, 0.45), 14)
+		else:
+			var txt: String = Tr.t("tool.free") if cost == 0 else "$%d" % cost
+			_tag(c, "%s  %d/%d" % [txt, int(q[2]) + 1, total], Color(0.12, 0.5, 0.28) if sim.money >= cost else Color(0.72, 0.2, 0.16), 15, "bay" if t == "bay" else "turbo")
+
+
+## Buildings that the drawn plan would connect to the road network get a green tick.
+func _draw_joins() -> void:
+	var key := "%d/%d" % [game.build.plan_ver, sim.net_ver]
+	if key != _joins_key:
+		_joins_key = key
+		_joins = game.planner.joins()
+	for b in _joins:
+		var r := Rect2(b.x * CELL, b.y * CELL, b.w * CELL, b.h * CELL)
+		S.fill(self, r.grow(1.0 + sin(anim_t * 5.0)), Color(0.35, 1.0, 0.5, 0.95), false, 2.6)
+		var c := Vector2(r.end.x - 3.0, r.position.y + 3.0)
+		S.dot(self, c, 9.0, Color(1, 1, 1))
+		S.dot(self, c, 7.6, Color(0.15, 0.7, 0.32))
+		S.icon(self, "check", c, 5.2)
+
+
+## A garage in the hand (or marked): the building, whether the spot is fine, its price and where it touches a road.
+func _draw_garage_plan(type: int, tl: Vector2i, held: bool) -> void:
+	var fits: bool = game.garage_fits(tl)
+	var cost: int = game.garage_cost(type, tl)
+	var rich: bool = sim.money >= cost
+	var col := Color(0.3, 0.95, 0.5) if fits and rich else (Color(1.0, 0.7, 0.2) if fits else Color(1.0, 0.3, 0.25))
+	var r := Rect2(tl.x * CELL, tl.y * CELL, CELL * 2, CELL * 2)
+	Pics.garage(self, Vector2(r.position.x, r.end.y), type, _font, 1.0, Color(1, 1, 1, 0.85 if fits else 0.55))
+	S.rr(self, r, Color(col.r, col.g, col.b, 0.16 if fits else 0.4), 8)
+	S.fill(self, r.grow(1.0), Color(col.r, col.g, col.b, 0.75 + 0.25 * sin(anim_t * 5.0)), false, 3.0)
+	if not fits:
+		_tag(Vector2(r.get_center().x, r.position.y - 10.0), Tr.t("map.nospace"), Color(0.75, 0.2, 0.16), 14)
+		return
+	var joined := false
+	for q in Planner.around(tl.x, tl.y, 2, 2):
+		if not sim.inb(q.x, q.y):
+			continue
+		var i: int = sim.idx(q.x, q.y)
+		if (sim.road[i] > 0 and sim.ctrl[i] != 3) or (game.build.plan_has(q.x, q.y) and not game.build.plan_is_demo(q.x, q.y)) or game.build.reserved.has(i):
+			joined = true
+			var qc := (Vector2(q) + Vector2(0.5, 0.5)) * CELL
+			var e := Vector2(clampf(qc.x, r.position.x, r.end.x), clampf(qc.y, r.position.y, r.end.y))
+			S.dot(self, e, 6.5, Color(1, 1, 1))
+			S.dot(self, e, 5.0, Color(0.15, 0.7, 0.32))
+	_tag(Vector2(r.get_center().x, r.position.y - 10.0), Tr.t("tool.free") if cost == 0 else "$%d" % cost, Color(0.12, 0.5, 0.28) if rich else Color(0.72, 0.2, 0.16), 16)
+	if not joined and held:
+		_tag(Vector2(r.get_center().x, r.end.y + 11.0), Tr.t("map.noroad"), Color(0.62, 0.42, 0.08), 13, "road")
+
+
 func _draw_place_preview() -> void:
 	var t: String = game.pending_tool
 	var c: Vector2i = game.pending_cell
-	var ok: bool = game.pending_valid() and sim.money >= game.pending_cost()
-	var col := Color(0.3, 0.9, 0.5, 0.45) if ok else Color(1.0, 0.3, 0.3, 0.45)
 	var pulse := 0.75 + 0.25 * sin(anim_t * 5.0)
 	if t == "cancel":
 		var wi: Dictionary = game.build.work_at(c.x, c.y)
@@ -600,55 +706,49 @@ func _draw_place_preview() -> void:
 			S.line(self, cc + Vector2(-xr, -xr), cc + Vector2(xr, xr), Color(1, 1, 1, 0.95), 4.0)
 			S.line(self, cc + Vector2(-xr, xr), cc + Vector2(xr, -xr), Color(1, 1, 1, 0.95), 4.0)
 		return
-	if t == "bridge":
-		for bc in game.pending_cells:
-			var br := Rect2(bc.x * CELL, bc.y * CELL, CELL, CELL)
-			var bcol := Color(0.3, 0.9, 0.5, 0.45) if sim.bridge_problem(bc.x, bc.y) == "" else Color(1.0, 0.3, 0.3, 0.45)
-			S.rr(self, br, bcol, 4)
-			S.fill(self, br.grow(-1.0), Color(1, 1, 1, 0.9 * pulse), false, 3.0)
-		return
 	if t.begins_with("g"):
-		var type := int(t.substr(1))
-		Art.garage(self, c.x * CELL, c.y * CELL, CELL * 2, D.TYPES[type]["color"], type, _font)
-		S.rr(self, Rect2(c.x * CELL, c.y * CELL, CELL * 2, CELL * 2), col, 8)
-		S.fill(self, Rect2(c.x * CELL, c.y * CELL, CELL * 2, CELL * 2), Color(1, 1, 1, 0.9 * pulse), false, 3.0)
-	elif t == "bay" or t == "turbo":
-		var g = sim.garage_at_cell(c.x, c.y)
-		if g != null:
-			S.rr(self, Rect2(g.x * CELL, g.y * CELL, CELL * 2, CELL * 2), col, 8)
-			S.fill(self, Rect2(g.x * CELL, g.y * CELL, CELL * 2, CELL * 2), Color(1, 1, 1, 0.9 * pulse), false, 3.0)
-		else:
-			S.fill(self, Rect2(c.x * CELL, c.y * CELL, CELL, CELL).grow(-1.0), Color(1, 0.3, 0.3, 0.9), false, 3.0)
-	else:
+		_draw_garage_plan(int(t.substr(1)), c, true)
+	elif t != "bay" and t != "turbo":              # signal or roundabout
+		var ok: bool = game.pending_valid()
+		var rich: bool = sim.money >= game.pending_cost()
 		var hr := Rect2(c.x * CELL, c.y * CELL, CELL, CELL)
-		S.rr(self, hr, col, 6)
+		S.rr(self, hr, Color(0.3, 0.9, 0.5, 0.45) if ok and rich else Color(1.0, 0.3, 0.3, 0.45), 6)
 		S.fill(self, hr.grow(-1.0), Color(1, 1, 1, 0.9 * pulse), false, 3.0)
+		S.icon(self, t, hr.get_center(), 11.0)
+		if ok:
+			_tag(Vector2(hr.get_center().x, hr.position.y - 11.0), Tr.t("tool.free") if game.pending_cost() == 0 else "$%d" % game.pending_cost(), Color(0.12, 0.5, 0.28) if rich else Color(0.72, 0.2, 0.16), 15)
+
+
+## Where a signal or roundabout can go: every junction without one, while that tool is in the hand.
+func _draw_junction_spots() -> void:
+	var a: float = 0.55 + 0.25 * sin(anim_t * 4.0)
+	for i in sim.NCELLS:
+		if sim.road[i] > 0 and sim.ctrl[i] == 0 and sim.nbr_count(i) >= 3:
+			var r := Rect2((i % COLS) * CELL, (i / COLS) * CELL, CELL, CELL)
+			S.fill(self, r.grow(-2.0), Color(0.4, 1.0, 0.6, a), false, 2.4)
 
 
 func _draw_ghost() -> void:
-	if game.phase == "play" and game.pending_tool != "" and (not game.dragging or game.pending_tool == "bridge"):
-		_draw_place_preview()
-		if not game.dragging:
-			return
-	if game.phase != "play" or not sim.inb(game.hover.x, game.hover.y):
+	if game.phase != "play":
 		return
+	if not game.build.plan.is_empty():
+		_draw_joins()
 	var t: String = game.drag_tool if game.dragging else game.tool
-	if t == "":
+	if t == "bay" or t == "turbo":
+		_draw_upgrade_tags(t)
+	elif (t == "signal" or t == "round") and game.tool == t:
+		_draw_junction_spots()
+	if game.pending_tool != "" and not game.dragging:
+		_draw_place_preview()
+		return
+	if t == "" or t == "bay" or t == "turbo" or not sim.inb(game.hover.x, game.hover.y):
 		return
 	if t.begins_with("g"):
-		var tl: Vector2i = game.ghost_top_left()
-		var type := int(t.substr(1))
-		var ok: bool = sim.can_place_garage(tl.x, tl.y) and sim.money >= game.garage_cost(type, tl)
-		var col := Color(0.3, 0.9, 0.5, 0.45) if ok else Color(1.0, 0.3, 0.3, 0.45)
-		Art.garage(self, tl.x * CELL, tl.y * CELL, CELL * 2, D.TYPES[type]["color"], type, _font)
-		S.rr(self, Rect2(tl.x * CELL, tl.y * CELL, CELL * 2, CELL * 2), col, 8)
-		S.fill(self, Rect2(tl.x * CELL, tl.y * CELL, CELL * 2, CELL * 2), Color(1, 1, 1, 0.8), false, 2.0)
-	elif t == "bay" or t == "turbo":
-		var g = sim.garage_at_cell(game.hover.x, game.hover.y)
-		if g != null:
-			S.fill(self, Rect2(g.x * CELL, g.y * CELL, CELL * 2, CELL * 2), Color(1, 1, 1, 0.9), false, 3.0)
-	else:
-		var hr := Rect2(game.hover.x * CELL, game.hover.y * CELL, CELL, CELL)
-		S.rr(self, hr, Color(1, 1, 1, 0.16), 6)
-		S.fill(self, hr.grow(-1.0), Color(1, 1, 1, 0.85), false, 2.0)
-
+		_draw_garage_plan(int(t.substr(1)), game.ghost_top_left(), false)
+		return
+	var hr := Rect2(game.hover.x * CELL, game.hover.y * CELL, CELL, CELL)
+	S.rr(self, hr, Color(1, 1, 1, 0.16), 6)
+	S.fill(self, hr.grow(-1.0), Color(1, 1, 1, 0.85), false, 2.0)
+	if game.planner.active and not game.build.plan.is_empty():       # length and price of the plan beside the pointer
+		var total: int = game.build.plan_total()
+		_tag(hr.position + Vector2(CELL * 0.5, -16.0), "%d  ·  $%d" % [game.build.plan.size(), total], Color(0.1, 0.36, 0.7) if total <= sim.money else Color(0.75, 0.2, 0.16), 16)
