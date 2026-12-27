@@ -22,8 +22,10 @@ This is the **main version**. The earlier prototype lives untouched in `../garag
 ```
 scripts/main.gd  screen manager (menu <-> stage, loading veil, Android back button)
 scripts/core/    sim.gd (headless simulation), data.gd, levels.gd (campaign/endless/daily), mapgen.gd, goals.gd, venues.gd
-scripts/game/    game.gd (input, camera, modals), *_layer.gd (ground, water, trees, scenery, void), construction*.gd (crews), art helpers
-scripts/ui/      menu.gd, hud.gd, help_view.gd, settings_view.gd, widgets.gd, icons.gd, ui.gd
+scripts/game/    game.gd (input, camera, modals), planner.gd (smart road planning, undo), static_map.gd (the map baked into tiles, one redrawn per frame),
+                 *_layer.gd (ground, water, trees, scenery, bridges, void), construction*.gd (crews), sprites.gd / pics.gd (pictures drawn once), art helpers
+scripts/ui/      menu.gd, menu_city.gd (town behind the menus), thumbs.gd (stage pictures), hud.gd, help_view.gd, settings_view.gd,
+                 skill_tree_view.gd, backup_view.gd, widgets.gd, icons.gd, ui.gd
 scripts/systems/ i18n.gd + i18n_extra.gd (EN/AR), save.gd (validated save file), backup.gd (progress code), audio + music (all sounds are files in audio/, made by tools/audio and tools/dev/render_music.gd)
 audio/           finished music and sounds
 assets/icons/    Android launcher icons;  icon.png = app icon;  store/ = Google Play graphics (not packed into the game)
@@ -38,7 +40,8 @@ godot --path .                                   # run
 GODOT=/path/to/godot tools/run_checks.sh         # compile every script + run every test (needs xvfb-run for the windowed ones)
 godot --headless --path . -s tools/tests/bot_test.gd -- all 1.0 3   # bot win-rate per level
 godot --headless --path . -s tools/dev/tune.gd                      # regenerate scripts/core/goals.gd
-godot --headless --path . -s tools/tests/fuzz.gd                    # random-input invariant soak (~6 min)
+godot --headless --path . -s tools/tests/fuzz.gd                    # random-input invariant soak (~6 min; add "-- 1 5 8" for single stages, to run parts side by side)
+godot --path . -s tools/dev/hitch.gd -- 18                          # finds slow frames: menu, loading, play, back
 godot --headless --path . -s tools/dev/dump.gd -- 17 60             # ASCII map of a level after the bot plays 60s
 ```
 

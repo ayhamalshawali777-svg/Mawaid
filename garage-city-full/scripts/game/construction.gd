@@ -1444,7 +1444,7 @@ func draw_sites(ci: CanvasItem, at: float, font: Font) -> void:
 		var p: float = clampf(float(st["t"]) / float(st["dur"]), 0.0, 1.0)
 		var type: int = int(st["type"])
 		if bool(st.get("demo", false)):
-			_draw_demo_site(ci, at, font, x0, y0, w, p, type)
+			_draw_demo_site(ci, st, at, font, x0, y0, w, p, type)
 			continue
 		var r := Rect2(x0 + 1, y0 + 1, w - 4, w - 4)
 		if not (st["rocks"] as Array).is_empty():
@@ -1481,7 +1481,10 @@ func draw_sites(ci: CanvasItem, at: float, font: Font) -> void:
 		for cp in [Vector2(x0 - 4, y0 - 4), Vector2(x0 + w + 3, y0 - 4), Vector2(x0 - 4, y0 + w + 3), Vector2(x0 + w + 3, y0 + w + 3)]:
 			CArt.cone(ci, cp)
 		# tower crane beside the site: mast base, swinging jib, hanging load
+		var spots: Array = _site_sides(st)
 		var base := Vector2(x0 + w + 12.0, y0 + 10.0)
+		if not spots.has(0):
+			base.x = x0 - 12.0 if spots.has(2) else x0 + w - 6.0
 		S.fill(ci, Rect2(base - Vector2(5, 5), Vector2(10, 10)), Color(0.98, 0.78, 0.1))
 		S.fill(ci, Rect2(base - Vector2(5, 5), Vector2(10, 10)), Color(0.35, 0.25, 0.05), false, 1.5)
 		var jib: float = PI * 0.5 + sin(at * 0.7 + x0) * 0.9
@@ -1493,8 +1496,9 @@ func draw_sites(ci: CanvasItem, at: float, font: Font) -> void:
 		S.line(ci, tip, tip + Vector2(0, 6), Color(0.1, 0.1, 0.12), 1.0)
 		S.fill(ci, Rect2(tip + Vector2(-3, 5), Vector2(6, 3)), Color(0.5, 0.52, 0.58))
 		# material truck parked beside the fence until the walls are up
-		if p < 0.85:
-			CArt.flatbed(ci, Vector2(x0 + CELL, y0 + w + 20.0), 0.0, at, 0 if p < 0.5 else 1)
+		if p < 0.85 and not spots.is_empty():
+			var park: int = 1 if spots.has(1) else int(spots[spots.size() - 1])
+			CArt.flatbed(ci, _side_pos(park, x0, y0, w), 0.0 if park % 2 == 1 else PI * 0.5, at, 0 if p < 0.5 else 1)
 		# progress bar above the site
 		var bar := Rect2(x0 + 2, y0 - 12.0, w - 4, 6.0)
 		S.fill(ci, bar, Color(0, 0, 0, 0.55))
@@ -1525,22 +1529,61 @@ func _draw_rock_site(ci: CanvasItem, st: Dictionary, at: float, x0: float, y0: f
 	S.fill(ci, bar, Color(1, 1, 1, 0.8), false, 1.0)
 
 
+## The sides of a 2x2 site where a machine can stand (0 right, 1 below, 2 left, 3 above): not in water, not on a building.
+func _site_sides(st: Dictionary) -> Array:
+	if st.has("sides"):
+		return st["sides"]
+	var x: int = int(st["x"])
+	var y: int = int(st["y"])
+	var out: Array = []
+	for k in 4:
+		var cells: Array = [[Vector2i(x + 2, y), Vector2i(x + 2, y + 1)], [Vector2i(x, y + 2), Vector2i(x + 1, y + 2)],
+			[Vector2i(x - 1, y), Vector2i(x - 1, y + 1)], [Vector2i(x, y - 1), Vector2i(x + 1, y - 1)]][k]
+		var ok := true
+		for c in cells:
+			if c.x < 0 or c.y < 0 or c.x >= COLS or c.y >= ROWS or site_cells.has(key_of(c.x, c.y)):
+				ok = false
+				break
+			var i: int = c.y * COLS + c.x
+			if sim.bld[i] >= 0 or sim.terrain[i] != 0 and sim.road[i] == 0:
+				ok = false
+		if ok:
+			out.append(k)
+	st["sides"] = out
+	return out
+
+
+func _side_pos(side: int, x0: float, y0: float, w: float) -> Vector2:
+	return Vector2(x0, y0) + Vector2(w * 0.5, w * 0.5) + Vector2.from_angle(PI * 0.5 * side) * (w * 0.5 + 20.0)
+
+
 ## A garage being torn down: the walls come down behind the fence, a breaker and a dump truck work, rubble is left and carted away.
-func _draw_demo_site(ci: CanvasItem, at: float, font: Font, x0: float, y0: float, w: float, p: float, type: int) -> void:
+func _draw_demo_site(ci: CanvasItem, st: Dictionary, at: float, font: Font, x0: float, y0: float, w: float, p: float, type: int) -> void:
+	var spots: Array = _site_sides(st)
+	var stand: int = 0 if spots.has(0) or not spots.has(2) else 2
 	var r := Rect2(x0 + 1, y0 + 1, w - 4, w - 4)
 	S.fill(ci, r, Color(0.47, 0.36, 0.24))
-	var slab_left: float = 1.0 - clampf((p - 0.6) / 0.4, 0.0, 1.0)
+	var slab_left: float = 1.0 - clampf((p - 0.68) / 0.32, 0.0, 1.0)
 	S.fill(ci, Rect2(r.position + Vector2(4, 4), (r.size - Vector2(8, 8)) * Vector2(slab_left, 1.0)), Color(0.55, 0.56, 0.6))
-	var down: float = clampf(p / 0.65, 0.0, 1.0)
+	var down: float = clampf(p / 0.66, 0.0, 1.0)
+	var roof: Color = D.TYPES[type]["color"]
+	for k in 34:        # rubble gathers where the walls came down, and is carted away with the slab
+		var hx: float = Art.hash2(int(x0), int(y0), 700 + k)
+		var from_side: float = 1.0 - hx if stand == 0 else hx
+		if down < 0.12 + from_side * 0.7 or slab_left < float(k) / 34.0:
+			continue
+		var rx: float = x0 + 5.0 + hx * (w - 18.0)
+		var ry: float = y0 + 12.0 + Art.hash2(int(x0), int(y0), 740 + k) * (w - 24.0)
+		var sz := Vector2(4.0 + float(k % 4) * 1.8, 3.0 + float(k % 3) * 1.6)
+		var rc: Color = [Color(0.6, 0.6, 0.62), Color(0.5, 0.5, 0.53), Color(0.62, 0.38, 0.28), roof.darkened(0.15)][k % 4]
+		S.fill(ci, Rect2(Vector2(rx + 1.2, ry + 1.6), sz), Color(0, 0, 0, 0.25))
+		S.fill(ci, Rect2(Vector2(rx, ry), sz), rc)
 	if down < 1.0:
-		var hgt: float = lerpf(1.0, 0.12, down)
-		Pics.garage(ci, Vector2(x0, y0 + w), type, font, hgt)
-		S.fill(ci, Rect2(x0 + 1, y0 + w - 4 - (w - 8) * hgt, w - 4, (w - 8) * hgt + 2), Color(0.8, 0.7, 0.6, 0.18 * down))
-	for k in 16:        # rubble pile grows as the walls come down
-		var rx: float = x0 + 6.0 + Art.hash2(int(x0), int(y0), 700 + k) * (w - 14.0)
-		var ry: float = y0 + 10.0 + Art.hash2(int(x0), int(y0), 720 + k) * (w - 18.0)
-		if float(k) / 16.0 < down * slab_left + 0.05:
-			S.fill(ci, Rect2(rx, ry, 5.0 + float(k % 3) * 2.0, 4.0 + float(k % 2) * 2.0), Color(0.55, 0.55, 0.57) if k % 3 != 0 else Color(0.62, 0.38, 0.28))
+		Pics.garage_ruin(ci, Vector2(x0, y0 + w), type, font, down, 1.0 if stand == 0 else -1.0)
+		var dust: float = x0 + w * (1.0 - down if stand == 0 else down)
+		for k in 5:
+			var ph: float = fposmod(at * 0.9 + k * 0.2, 1.0)
+			S.dot(ci, Vector2(dust + sin(k * 2.4) * 12.0, y0 + w * (0.25 + 0.16 * k) - ph * 12.0), 5.0 + ph * 9.0, Color(0.78, 0.72, 0.64, 0.38 * (1.0 - ph) * minf(1.0, p * 12.0)))
 	var fc := Color(1.0, 0.25, 0.15, 0.95)
 	S.dashes(ci, Vector2(x0 - 2, y0 - 2), Vector2(x0 + w + 1, y0 - 2), fc, 2.0, 7.0)
 	S.dashes(ci, Vector2(x0 - 2, y0 + w + 1), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
@@ -1549,9 +1592,15 @@ func _draw_demo_site(ci: CanvasItem, at: float, font: Font, x0: float, y0: float
 	for cp in [Vector2(x0 - 4, y0 - 4), Vector2(x0 + w + 3, y0 - 4), Vector2(x0 - 4, y0 + w + 3), Vector2(x0 + w + 3, y0 + w + 3)]:
 		CArt.cone(ci, cp)
 	if p < 0.9:
-		CArt.breaker(ci, Vector2(x0 + w + 20.0, y0 + w * 0.45), PI, at, p < 0.65)
-	if p > 0.55:
-		CArt.flatbed(ci, Vector2(x0 + CELL, y0 + w + 20.0), 0.0, at, 2)
+		var bp := _side_pos(stand, x0, y0, w)
+		if not spots.has(stand):              # no room beside it: the machine works its way in from the edge
+			bp.x -= 42.0 * down + 10.0
+		if spots.has(stand) or down > 0.35:
+			CArt.breaker(ci, bp, PI if stand == 0 else 0.0, at, p < 0.65)
+	for park in [1, 3, 2, 0]:
+		if p > 0.5 and park != stand and spots.has(park):
+			CArt.flatbed(ci, _side_pos(park, x0, y0, w), 0.0 if park % 2 == 1 else PI * 0.5, at, 2)
+			break
 	var bar := Rect2(x0 + 2, y0 - 12.0, w - 4, 6.0)
 	S.fill(ci, bar, Color(0, 0, 0, 0.55))
 	S.fill(ci, Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * p, bar.size.y - 2.0)), Color(0.95, 0.45, 0.3))

@@ -337,7 +337,10 @@ func _modal(title: String, body: String, buttons: Array, extra: Control = null, 
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(v)
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_child(v)
+	scroll.add_child(pad)
 	var head := HBoxContainer.new()
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
 	head.layout_direction = _dir()
@@ -408,7 +411,9 @@ func _fit_scroll(scroll: ScrollContainer, content: Control, max_h: float) -> voi
 	if not is_instance_valid(scroll) or not is_instance_valid(content):
 		return
 	var h: float = content.get_combined_minimum_size().y
-	scroll.custom_minimum_size = Vector2(maxf(content.get_combined_minimum_size().x, 632.0), minf(h, max_h))
+	var bar: int = 20 if h > max_h else 0             # keeps the content clear of the scroll bar
+	content.get_parent().add_theme_constant_override("margin_right", bar)
+	scroll.custom_minimum_size = Vector2(maxf(content.get_combined_minimum_size().x, 632.0) + bar, minf(h, max_h))
 
 
 func _close_modal() -> void:
@@ -1450,7 +1455,7 @@ func _confirm_pending() -> void:
 		if gr == "":
 			release_tool()
 			Snd.sfx("place")
-			_toast(Tr.t("plan.site"), 2.6)
+			_toast(Tr.t("plan.site"), 2.6, "work")
 		else:
 			_report(gr)
 		return
@@ -1460,7 +1465,7 @@ func _confirm_pending() -> void:
 	if (t == "bay" or t == "turbo") and not build.site_at(c.x, c.y).is_empty():
 		r = build.upgrade_site(t, c.x, c.y)      # still being built: the extra is finished together with it
 		if r == "":
-			_toast(Tr.t("plan.site_extra"), 2.4)
+			_toast(Tr.t("plan.site_extra"), 2.4, "work")
 	else:
 		r = sim.build(t, c.x, c.y)
 	if r == "":
@@ -1501,7 +1506,7 @@ func confirm_plan() -> void:
 		planner.reset()
 		release_tool()      # the crew takes over: the pointer is free again
 		Snd.sfx("place")
-		_toast(Tr.t(("plan.demo_wait" if waits else "plan.demo") if demo else ("plan.dig" if digs else ("plan.bridge" if bridge else "plan.crew"))), 2.4)
+		_toast(Tr.t(("plan.demo_wait" if waits else "plan.demo") if demo else ("plan.dig" if digs else ("plan.bridge" if bridge else "plan.crew"))), 2.4, "work")
 	else:
 		_report(r)
 

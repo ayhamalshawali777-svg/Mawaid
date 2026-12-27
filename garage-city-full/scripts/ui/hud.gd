@@ -506,7 +506,7 @@ func set_speed(i: int) -> void:
 ## A short message under the top bar. `kind`: "info", "good" or "error".
 func toast(text: String, secs: float = 2.6, kind: String = "info") -> void:
 	toast_pill.lbl.text = Tr.t(text)
-	var look: Array = {"info": ["flag", Color(0.5, 0.75, 1.0)], "good": ["check", Ui.C_GOOD], "error": ["warn", Color(1.0, 0.5, 0.42)]}[kind]
+	var look: Array = {"info": ["flag", Color(0.5, 0.75, 1.0)], "good": ["check", Ui.C_GOOD], "work": ["gear", Color(1.0, 0.78, 0.3)], "error": ["warn", Color(1.0, 0.5, 0.42)]}[kind]
 	toast_pill.set_look(look[0], look[1])
 	toast_pill.visible = true
 	toast_t = secs
