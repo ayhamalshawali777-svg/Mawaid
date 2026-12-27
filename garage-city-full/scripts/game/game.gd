@@ -40,7 +40,7 @@ var zoom_close := 1.5                        # double-tap close-up
 var area_px := Rect2(0, 0, 1216, 608)        # the playable area in map pixels
 const CELL := D.CELL
 const DRAG_TOOLS := ["road", "avenue", "erase", "bridge", "oneway"]
-const STROKE_TOOLS := ["road", "avenue", "bridge"]      # drawn by the planner
+const STROKE_TOOLS := ["road", "avenue", "bridge", "rail"]      # drawn by the planner
 const EDGE_PAN := 54.0      # px from the edge of the map window where dragging a plan starts to move the map
 const DEFAULT_ZOOM := 1.5
 const FINGER_LIFT := 30.0   # logical px the build point is moved above a fingertip
@@ -80,8 +80,9 @@ var build: Construction
 var _plan_shown := false
 ## Buildings and upgrades are PLANNED like roads: a tap only marks the spot (a preview with the price); the tick in
 ## the top bar builds it, the cross drops it. `pending_cell` is the garage's top-left cell, or the tapped cell.
-const PLACE_TOOLS := ["signal", "round", "bay", "turbo"]
-const CANCEL_TOOLS := ["", "road", "avenue", "erase"]    # tools with which a plain tap on work in progress offers to cancel it
+const EXTRA_TOOLS := ["radar", "stop", "tram"]
+const PLACE_TOOLS := ["signal", "round", "bay", "turbo", "radar", "stop", "tram"]
+const CANCEL_TOOLS := ["", "road", "avenue", "rail", "erase"]    # tools with which a plain tap on work in progress offers to cancel it
 var _cancel_cell := Vector2i(-1, -1)
 var _pan_dist := 0.0
 var pending_tool := ""
@@ -527,6 +528,10 @@ func _mechanic_chips() -> Control:
 		list.append(["garage", "chip.landmark"])
 	if bool(stage["perks"]):
 		list.append(["star", "chip.perks"])
+	if stage["tools"].has("tram"):
+		list.append(["tram", "chip.tram"])
+	elif stage["tools"].has("radar"):
+		list.append(["radar", "chip.radar"])
 	if list.is_empty():
 		return null
 	var cc := CenterContainer.new()
@@ -1391,6 +1396,8 @@ func pending_cost() -> int:
 			return 0 if sim.free_uses("signal") > 0 else int(D.TOOL_INFO["signal"]["cost"])
 		"round":
 			return 0 if sim.free_uses("round") > 0 else int(D.TOOL_INFO["round"]["cost"])
+		"radar", "stop", "tram":
+			return int(D.TOOL_INFO[pending_tool]["cost"])
 		"bay", "turbo":
 			return maxi(0, build.upgrade_cost(pending_tool, c.x, c.y))
 	if pending_tool.begins_with("g"):
@@ -1422,6 +1429,8 @@ func _pending_problem() -> String:
 				return "err.not_bridge"
 			if sim.nbr_count(i) < 3:
 				return "err.junction_3"
+		"radar", "stop", "tram":
+			return build.extra_problem(pending_tool, c.x, c.y)
 		"bay", "turbo":
 			if sim.garage_at_cell(c.x, c.y) == null and build.site_at(c.x, c.y).is_empty():
 				return "err.tap_garage"
@@ -1455,6 +1464,14 @@ func _confirm_pending() -> void:
 				Snd.sfx("place")
 		else:
 			_report(fr)
+		return
+	if EXTRA_TOOLS.has(pending_tool):
+		var er := build.start_extra(pending_tool, pending_cell.x, pending_cell.y)
+		if er == "":
+			release_tool()
+			Snd.sfx("place")
+		else:
+			_report(er)
 		return
 	if pending_tool.begins_with("g"):
 		# a garage is built by builders on a site, slower than a road or a bridge
@@ -1508,12 +1525,13 @@ func confirm_plan() -> void:
 	var bridge: bool = not build.plan.is_empty()
 	for e in build.plan:
 		bridge = bridge and bool(e.get("bridge", false))
+	var rail: bool = not build.plan.is_empty() and bool(build.plan[0].get("rail", false))
 	var r := build.confirm()
 	if r == "":
 		planner.reset()
 		release_tool()      # the crew takes over: the pointer is free again
 		Snd.sfx("place")
-		_toast(Tr.t(("plan.demo_wait" if waits else "plan.demo") if demo else ("plan.dig" if digs else ("plan.bridge" if bridge else "plan.crew"))), 2.4, "work")
+		_toast(Tr.t(("plan.demo_wait" if waits else "plan.demo") if demo else ("plan.dig" if digs else ("plan.bridge" if bridge else ("plan.rail" if rail else "plan.crew")))), 2.4, "work")
 	else:
 		_report(r)
 

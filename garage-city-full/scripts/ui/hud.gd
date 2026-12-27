@@ -405,6 +405,9 @@ static func tool_info(tid: String) -> Dictionary:
 			return {"icon": "bay", "label": Tr.t("tool.bay"), "cost": "$%d+" % D.BAY_COST[0], "color": Color(0.55, 0.6, 1.0), "tip": Tr.t("tip.bay")}
 		"turbo":
 			return {"icon": "turbo", "label": Tr.t("tool.turbo"), "cost": "$%d+" % D.TURBO_COST[0], "color": Color(1.0, 0.6, 0.2), "tip": Tr.t("tip.turbo")}
+		"radar", "rail", "stop", "tram":
+			var col: Color = {"radar": Color(1.0, 0.8, 0.3), "rail": Color(0.75, 0.8, 0.88), "stop": Color(0.4, 0.78, 0.95), "tram": Color(1.0, 0.42, 0.36)}[tid]
+			return {"icon": tid, "label": Tr.t("tool." + tid), "cost": "$%d" % D.TOOL_INFO[tid]["cost"], "color": col, "tip": Tr.t("tip." + tid)}
 	if tid.begins_with("g"):
 		var ti := int(tid.substr(1))
 		var t: Dictionary = D.TYPES[ti]

@@ -11,7 +11,7 @@ const D = preload("res://scripts/core/data.gd")
 const Art = preload("res://scripts/game/art.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 
-const SIZE := Vector2i(1024, 1024)
+const SIZE := Vector2i(1024, 1280)
 const T := 64                      # one shape tile, pixels
 const R_IN := 28.0                 # radius of the shapes inside a tile (the rest is a transparent border)
 const ARC_STEPS := 24
@@ -21,6 +21,22 @@ const CAR_TILE := Vector2i(128, 88)
 const CAR_Y := 256
 const ICON_Y := 620
 const ICON_PX := 80
+## The parts of a tram: 12 slices of an end section, 12 of the middle one, three roofs, a shadow and a slice of the bellows.
+const TRAM_Y := 784
+const TRAM_TILE := Vector2i(124, 62)      # 31 x 15.5 map units
+const TRAM_ROOF := 24
+const TRAM_SHADOW := 27
+const TRAM_BELLOWS := 28
+## Things on a pole, standing at the point (12, 33) of their 24 x 36 units: masts (tracks across / down), camera looking right
+## / left, crossing light off / left lamp / right lamp.
+const POLE_Y := 1036
+const POLE_TILE := Vector2i(96, 144)
+const MAST := 0
+const CAMERA := 2
+const LIGHT := 4
+const PEOPLE_Y := 1184
+const PEOPLE_TILE := Vector2i(32, 56)      # feet at (4, 12) of 8 x 14 units
+const PEOPLE := 12
 ## Icons used on the map: [name, id, colour]
 const ICON_LIST := [
 	["t0", "t0", Color.WHITE], ["t1", "t1", Color.WHITE], ["t2", "t2", Color.WHITE], ["t3", "t3", Color.WHITE],
@@ -28,6 +44,7 @@ const ICON_LIST := [
 	["turbo", "turbo", Color.WHITE], ["lock", "lock", Color.WHITE], ["car", "car", Color.WHITE], ["road", "road", Color.WHITE],
 	["avenue", "avenue", Color.WHITE], ["signal", "signal", Color.WHITE], ["bolt", "bolt", Color.WHITE], ["round", "round", Color.WHITE],
 	["erase", "erase", Color.WHITE], ["bay", "bay", Color.WHITE], ["bridge", "bridge", Color.WHITE], ["check", "check", Color.WHITE],
+	["radar", "radar", Color.WHITE], ["stop", "stop", Color.WHITE], ["tram", "tram", Color.WHITE], ["tram_blue", "tram", Color(0.1, 0.42, 0.8)],
 ]
 
 const PICTURE := "res://assets/pics/sprites.res"
@@ -119,6 +136,13 @@ static func line(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, w: float = 
 		ci.draw_line(a, b, col, w)
 
 
+## A line at any angle (goes into the same batch as everything else here).
+static func seg(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, w: float) -> void:
+	ci.draw_set_transform(a, (b - a).angle(), Vector2.ONE)
+	box(ci, Rect2(0, -w * 0.5, a.distance_to(b), w), col)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 ## Dashed line across or down.
 static func dashes(ci: CanvasItem, a: Vector2, b: Vector2, col: Color, w: float, dash: float) -> void:
 	var len := a.distance_to(b)
@@ -153,6 +177,23 @@ static func car(ci: CanvasItem, pos: Vector2, angle: float, em: bool, t: float, 
 		box(ci, Rect2(-3.5, -4.4, 3.0, 4.2), Color(1, 0.1, 0.1) if fl else Color(0.2, 0.3, 1.0))
 		box(ci, Rect2(-3.5, 0.2, 3.0, 4.2), Color(0.2, 0.3, 1.0) if fl else Color(1, 0.1, 0.1))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## One part of a tram (see TRAM_Y), centred at `pos`.
+static func tram_part(ci: CanvasItem, n: int, pos: Vector2, angle: float, tint: Color = Color.WHITE) -> void:
+	var sz := Vector2(TRAM_TILE) / CAR_PX
+	ci.draw_set_transform(pos, angle, Vector2.ONE)
+	ci.draw_texture_rect_region(tex, Rect2(-sz * 0.5, sz), Rect2(Vector2(n % 8 * TRAM_TILE.x, TRAM_Y + n / 8 * TRAM_TILE.y), TRAM_TILE), tint, false, false)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## A mast, camera or crossing light whose foot is at `foot`.
+static func pole(ci: CanvasItem, n: int, foot: Vector2, tint: Color = Color.WHITE) -> void:
+	ci.draw_texture_rect_region(tex, Rect2(foot - Vector2(12, 33), Vector2(POLE_TILE) / CAR_PX), Rect2(Vector2(n * POLE_TILE.x, POLE_Y), POLE_TILE), tint, false, false)
+
+
+static func person(ci: CanvasItem, n: int, foot: Vector2) -> void:
+	ci.draw_texture_rect_region(tex, Rect2(foot - Vector2(4, 12), Vector2(PEOPLE_TILE) / CAR_PX), Rect2(Vector2(n % PEOPLE * PEOPLE_TILE.x, PEOPLE_Y), PEOPLE_TILE), Color.WHITE, false, false)
 
 
 ## One of ICON_LIST, centred at `c`, half size `r`. Other icons are drawn as vectors.

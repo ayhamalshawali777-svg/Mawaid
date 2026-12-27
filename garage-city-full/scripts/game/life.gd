@@ -93,18 +93,18 @@ func _rebuild_segments() -> void:
 	for y in ROWS:
 		for x in COLS:
 			var i: int = y * COLS + x
-			if sim.road[i] == 0 or sim.ctrl[i] != 0 or sim.terrain[i] != 0:
+			if sim.road[i] == 0 or sim.ctrl[i] != 0 or sim.terrain[i] != 0 or sim.rail[i] != 0:
 				continue
 			# horizontal sidewalk runs on the north / south edge, vertical runs on the east / west edge
 			if x + 1 < COLS and sim.road[i + 1] != 0 and sim.ctrl[i + 1] == 0 and sim.terrain[i + 1] == 0:
-				if y > 0 and sim.road[i - COLS] == 0 and sim.terrain[i - COLS] == 0:
+				if y > 0 and sim.road[i - COLS] == 0 and sim.terrain[i - COLS] == 0 and sim.rail[i - COLS] == 0:
 					segs["h%d_%d_n" % [x, y]] = [Vector2(x * CELL + 4, y * CELL + 1.8), Vector2((x + 1) * CELL - 4, y * CELL + 1.8)]
-				if y + 1 < ROWS and sim.road[i + COLS] == 0 and sim.terrain[i + COLS] == 0:
+				if y + 1 < ROWS and sim.road[i + COLS] == 0 and sim.terrain[i + COLS] == 0 and sim.rail[i + COLS] == 0:
 					segs["h%d_%d_s" % [x, y]] = [Vector2(x * CELL + 4, (y + 1) * CELL - 1.8), Vector2((x + 1) * CELL - 4, (y + 1) * CELL - 1.8)]
 			if y + 1 < ROWS and sim.road[i + COLS] != 0 and sim.ctrl[i + COLS] == 0 and sim.terrain[i + COLS] == 0:
-				if x + 1 < COLS and sim.road[i + 1] == 0 and sim.terrain[i + 1] == 0:
+				if x + 1 < COLS and sim.road[i + 1] == 0 and sim.terrain[i + 1] == 0 and sim.rail[i + 1] == 0:
 					segs["v%d_%d_e" % [x, y]] = [Vector2((x + 1) * CELL - 1.8, y * CELL + 4), Vector2((x + 1) * CELL - 1.8, (y + 1) * CELL - 4)]
-				if x > 0 and sim.road[i - 1] == 0 and sim.terrain[i - 1] == 0:
+				if x > 0 and sim.road[i - 1] == 0 and sim.terrain[i - 1] == 0 and sim.rail[i - 1] == 0:
 					segs["v%d_%d_w" % [x, y]] = [Vector2(x * CELL + 1.8, y * CELL + 4), Vector2(x * CELL + 1.8, (y + 1) * CELL - 4)]
 	# drop walkers whose pavement disappeared, add new ones up to a budget that grows with the network
 	for k in walkers.keys():

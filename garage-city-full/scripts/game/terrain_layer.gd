@@ -5,6 +5,7 @@ extends Node2D
 signal changed                      # the asphalt texture (made in the background) is ready
 
 const D = preload("res://scripts/core/data.gd")
+const TramArt = preload("res://scripts/game/tram_art.gd")
 const Art = preload("res://scripts/game/art.gd")
 const BridgeArt = preload("res://scripts/game/bridge_art.gd")
 const CELL := D.CELL
@@ -51,8 +52,40 @@ func _on_texture() -> void:
 func _draw() -> void:
 	if sim == null:
 		return
+	for y in range(part.position.y, part.end.y):
+		for x in range(part.position.x, part.end.x):
+			if sim.stop[y * COLS + x] > 0:
+				TramArt.station_ground(self, sim, Vector2i(x, y), TramArt.SIDE[sim.stop[y * COLS + x] - 1])
 	_draw_roads()
 	_draw_static_controls()
+	_draw_tracks()
+
+
+func _draw_tracks() -> void:
+	var any := false
+	for y in range(part.position.y, part.end.y):
+		for x in range(part.position.x, part.end.x):
+			var p := Vector2i(x, y)
+			var i: int = y * COLS + x
+			if sim.rail[i] > 0:
+				any = true
+				TramArt.track(self, sim, p, str(sim.st.get("theme", "meadow")))
+			elif sim.road[i] > 0:
+				for d in 4:                 # the line where cars wait at a level crossing
+					var n: int = sim.step_cell(i, d)
+					if n >= 0 and sim.rail[n] > 0 and sim.road[n] > 0:
+						TramArt.stopline(self, p, TramArt.SIDE[d])
+	if not any:
+		return
+	for y in range(part.position.y, part.end.y):       # yellow edge of the platforms, over the kerb of the track
+		for x in range(part.position.x, part.end.x):
+			if sim.stop[y * COLS + x] > 0:
+				TramArt.strip(self, Vector2i(x, y), TramArt.SIDE[sim.stop[y * COLS + x] - 1], -1.6, 3.8, Color(0.95, 0.95, 0.94))
+	var box := Rect2(Vector2(part.position) * CELL, Vector2(part.size) * CELL)
+	for l in sim.tram.lines:
+		for pl in l.switches:
+			if box.intersects(Rect2(pl[0], Vector2.ZERO).expand(pl[pl.size() - 1]).expand(pl[pl.size() / 2]).grow(8.0)):
+				TramArt.switch_rails(self, pl)
 
 
 func c_of(x: int, y: int) -> Vector2:
@@ -65,6 +98,14 @@ func _is_water(x: int, y: int) -> bool:
 
 func _road_at(x: int, y: int) -> bool:
 	return x >= 0 and x < COLS and y >= 0 and y < ROWS and sim.road[y * COLS + x] > 0
+
+
+func _rail_at(x: int, y: int) -> bool:
+	return x >= 0 and x < COLS and y >= 0 and y < ROWS and sim.rail[y * COLS + x] > 0
+
+
+func _tram_at(x: int, y: int) -> bool:
+	return _rail_at(x, y) or (x >= 0 and x < COLS and y >= 0 and y < ROWS and sim.stop[y * COLS + x] > 0)
 
 
 func _edge(base: Vector2, d: int, width: float, col: Color) -> void:
@@ -124,7 +165,7 @@ func _draw_roads() -> void:
 			for d in 4:
 				var nx: int = x + [0, 1, 0, -1][d]
 				var ny: int = y + [-1, 0, 1, 0][d]
-				if _road_at(nx, ny) or _is_water(nx, ny):
+				if _road_at(nx, ny) or _is_water(nx, ny) or _tram_at(nx, ny):
 					continue
 				match d:
 					0:
@@ -152,7 +193,10 @@ func _draw_roads() -> void:
 					var nx: int = x + [0, 1, 0, -1][d]
 					var ny: int = y + [-1, 0, 1, 0][d]
 					if not _road_at(nx, ny):
-						_curb(base, d, x, y)
+						if _rail_at(nx, ny):
+							TramArt.joint(self, Vector2i(x, y), d)
+						else:
+							_curb(base, d, x, y)
 				# asphalt grain, tyre-worn lanes, cracks, patches
 				draw_texture_rect_region(_asph, r, Rect2((x % 32) * 19, (y % 16) * 19, 19, 19), Color(1, 1, 1, 1))
 				var wear := Color(0, 0, 0, 0.09)
@@ -188,7 +232,7 @@ func _draw_roads() -> void:
 					draw_polyline(PackedVector2Array([base + Vector2(2.0, sy), base + Vector2(13.0, sy + 1.4), base + Vector2(25.0, sy - 0.8), base + Vector2(36.0, sy + 1.0)]), Color(0.03, 0.03, 0.04, 0.4), 1.2)
 				elif ho > 0.62 and ho < 0.68:     # storm drain at the kerb
 					for d in 4:
-						if not _road_at(x + [0, 1, 0, -1][d], y + [-1, 0, 1, 0][d]):
+						if not _road_at(x + [0, 1, 0, -1][d], y + [-1, 0, 1, 0][d]) and not _rail_at(x + [0, 1, 0, -1][d], y + [-1, 0, 1, 0][d]):
 							var gc := base + Vector2(CELL * 0.5, CELL * 0.5) + Vector2([0.0, 1.0, 0.0, -1.0][d], [-1.0, 0.0, 1.0, 0.0][d]) * 13.0
 							var along2 := Vector2([1.0, 0.0, 1.0, 0.0][d], [0.0, 1.0, 0.0, 1.0][d])
 							var gsz := Vector2(10.0, 3.2) if along2.x > 0.5 else Vector2(3.2, 10.0)

@@ -4,6 +4,7 @@ extends Node2D
 const D = preload("res://scripts/core/data.gd")
 const Art = preload("res://scripts/game/art.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
+const TramArt = preload("res://scripts/game/tram_art.gd")
 const Bank = preload("res://scripts/game/sprites.gd")
 const SIZE := Bank.SIZE
 const T := Bank.T
@@ -30,6 +31,40 @@ func _draw() -> void:
 	for k in ICON_LIST.size():
 		var c := Vector2(k % 12, k / 12) * ICON_PX + Vector2(ICON_PX, ICON_PX) * 0.5 + Vector2(0, ICON_Y - CAR_Y)
 		Icons.draw(self, ICON_LIST[k][1], c, ICON_PX * 0.4, ICON_LIST[k][2])
+	var one := Vector2(S, S)
+	for k in 29:
+		draw_set_transform((Vector2(k % 8, k / 8) + Vector2(0.5, 0.5)) * Vector2(Bank.TRAM_TILE) + Vector2(0, Bank.TRAM_Y - CAR_Y), 0.0, one)
+		if k < Bank.TRAM_ROOF:
+			TramArt.slice(self, k >= 12, k % 12)
+		elif k < Bank.TRAM_SHADOW:
+			TramArt.roof(self, k - Bank.TRAM_ROOF)
+		elif k == Bank.TRAM_SHADOW:
+			Icons.rrp(self, Rect2(-14.4, -7.2, 28.8, 14.4), Color.BLACK, 3.4)
+		else:
+			Icons.rrp(self, Rect2(-2.5, -5.5, 5.0, 11.0), Color.WHITE, 0.6)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	for k in 7:          # drawn four times as large, so everything (lines too) stays sharp
+		var n := Node2D.new()
+		n.position = Vector2(k * Bank.POLE_TILE.x, Bank.POLE_Y - CAR_Y) + Vector2(12, 33) * S
+		n.scale = one
+		n.draw.connect(_pole.bind(n, k))
+		add_child(n)
+	for k in Bank.PEOPLE:
+		var n := Node2D.new()
+		n.position = Vector2(k * Bank.PEOPLE_TILE.x, Bank.PEOPLE_Y - CAR_Y) + Vector2(4, 12) * S
+		n.scale = one
+		n.draw.connect(func() -> void: TramArt.person(n, Vector2.ZERO, k))
+		add_child(n)
+
+
+func _pole(n: Node2D, k: int) -> void:
+	match k:
+		0, 1:
+			TramArt.mast(n, Vector2.ZERO, k == 1)
+		2, 3:
+			TramArt.camera(n, Vector2.ZERO, 1.0 if k == 2 else -1.0)
+		_:
+			TramArt.crossing_light(n, Vector2.ZERO, k - 4)
 
 
 static func shapes() -> Image:

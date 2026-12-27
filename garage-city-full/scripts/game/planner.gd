@@ -73,6 +73,8 @@ func begin(t: String, c: Vector2i) -> void:
 	_tapped = _planned_same(c)
 	if open_cell(c):
 		_push(c)
+	elif tool == "rail":
+		error = build.rail_problem(c.x, c.y)
 
 
 ## `p` is the pointer in map pixels.
@@ -111,10 +113,14 @@ func move(p: Vector2) -> void:
 		if way.is_empty() and sim.terrain[sim.idx(c.x, c.y)] == 1:
 			error = "err.water" if not bridges and tool != "bridge" else ""
 	else:
-		if sim.bld[sim.idx(c.x, c.y)] >= 0:     # pulled onto a building: lead the road to its door
+		if tool != "rail" and sim.bld[sim.idx(c.x, c.y)] >= 0:     # pulled onto a building: lead the road to its door
 			way = _to_building(last, c)
-		elif sim.terrain[sim.idx(c.x, c.y)] == 1:
+		elif tool != "rail" and sim.terrain[sim.idx(c.x, c.y)] == 1:
 			error = "err.water"
+	if way.is_empty() and tool == "rail" and error == "":
+		error = build.rail_problem(c.x, c.y)
+		if error == "":
+			error = "err.rail_way"
 	for q in way:
 		_push(q)
 
@@ -200,6 +206,8 @@ func _planned_same(c: Vector2i) -> bool:
 	if not sim.inb(c.x, c.y) or not build.plan_has(c.x, c.y) or build.plan_is_demo(c.x, c.y):
 		return false
 	var e: Dictionary = build.plan[build.plan_idx[build.key_of(c.x, c.y)]]
+	if bool(e.get("rail", false)) != (tool == "rail"):
+		return false
 	match tool:
 		"bridge":
 			return bool(e.get("bridge", false))
@@ -220,6 +228,8 @@ func _plan(c: Vector2i) -> String:
 	var i: int = sim.idx(c.x, c.y)
 	if build.plan_is_demo(c.x, c.y):
 		return "skip"
+	if tool == "rail":
+		return build.plan_add_rail(c.x, c.y)
 	if tool == "bridge":
 		if sim.terrain[i] != 1 and sim.road[i] == 0:
 			return "skip"                       # on the way to the water: nothing to bridge here
@@ -248,15 +258,25 @@ func open_cell(c: Vector2i) -> bool:
 	if not sim.inb(c.x, c.y):
 		return false
 	var i: int = sim.idx(c.x, c.y)
+	if tool == "rail":
+		var err: String = build.rail_problem(c.x, c.y)
+		return err == "" or err == "skip" and sim.terrain[i] != 3
 	if sim.bld[i] >= 0 or sim.terrain[i] == 3 or build.site_cells.has(i):
+		return false
+	if sim.road[i] == 0 and sim.stop[i] > 0:
 		return false
 	if sim.terrain[i] == 1 and sim.ctrl[i] != 3:
 		return bridges or tool == "bridge"
 	return true
 
 
+## Cells that are crossed straight: water and bridges; for a tram track the roads.
 func _wet(c: Vector2i) -> bool:
 	var i: int = sim.idx(c.x, c.y)
+	if tool == "rail":
+		return sim.road[i] > 0
+	if sim.rail[i] > 0 and sim.road[i] == 0:
+		return true                              # (and a road crosses a tram track straight)
 	return sim.terrain[i] == 1 or sim.ctrl[i] == 3
 
 
@@ -276,10 +296,22 @@ func _straight(a: Vector2i, b: Vector2i) -> Array:
 	var q := a
 	while q != b:
 		q += d
-		if not open_cell(q):
+		if not open_cell(q) or not _straight_over(q, d):
 			return []
 		out.append(q)
 	return out
+
+
+## A road crosses a tram track (and a track a road) at a right angle only.
+func _straight_over(q: Vector2i, d: Vector2i) -> bool:
+	var i: int = sim.idx(q.x, q.y)
+	var ax := -1
+	if tool == "rail":
+		if sim.road[i] > 0 and sim.rail[i] == 0:
+			ax = sim._axis(sim._arms(i, false, build))
+	elif sim.rail[i] > 0 and sim.road[i] == 0:
+		ax = sim.rail_axis(i, build)
+	return ax != (0 if d.x != 0 else 1)
 
 
 ## The shortest sensible way from a (the end of the stroke) to any of `goals`, without a: few turns, around buildings, straight
@@ -329,7 +361,7 @@ func route(a: Vector2i, goals: Array) -> Array:
 				if not step_cost.has(ni):
 					step_cost[ni] = _cost(n) if open_cell(n) else -1
 				var sc: int = step_cost[ni]
-				if sc < 0:
+				if sc < 0 or not _straight_over(n, dirs[d]):
 					continue
 				var nc: int = cost + sc + (TURN if cd < 4 and d != cd else 0)
 				var ns: int = ni * 5 + d
@@ -355,8 +387,13 @@ func route(a: Vector2i, goals: Array) -> Array:
 
 func _cost(c: Vector2i) -> int:
 	var i: int = sim.idx(c.x, c.y)
-	if sim.road[i] > 0 or build.plan_has(c.x, c.y):
+	if tool == "rail":
+		if sim.road[i] > 0:
+			return STEP * 2
+	elif sim.road[i] > 0 or build.plan_has(c.x, c.y):
 		return STEP - 2
+	if sim.rail[i] > 0 and tool != "rail":
+		return STEP * 2
 	if sim.terrain[i] == 1:
 		return STEP * 4
 	match build.obstacle(c.x, c.y):
@@ -396,7 +433,7 @@ static func around(x: int, y: int, w: int, h: int) -> Array:
 func joins() -> Array:
 	var out: Array = []
 	for e in build.plan:
-		if bool(e.get("demo", false)) or bool(e.get("bridge", false)):
+		if bool(e.get("demo", false)) or bool(e.get("bridge", false)) or bool(e.get("rail", false)):
 			continue
 		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var q: Vector2i = Vector2i(int(e["x"]), int(e["y"])) + d

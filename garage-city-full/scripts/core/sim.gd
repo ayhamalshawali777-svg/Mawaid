@@ -5,6 +5,7 @@ extends RefCounted
 const Venues = preload("res://scripts/core/venues.gd")
 const D = preload("res://scripts/core/data.gd")
 const Sk = preload("res://scripts/core/skills.gd")
+const Tram = preload("res://scripts/core/tram.gd")
 const COLS := D.COLS
 const ROWS := D.ROWS
 const CELL := D.CELL
@@ -15,6 +16,8 @@ const DI := [1, -1, COLS, -COLS]   # the same steps as cell index offsets
 const LANE := 6.0
 const BIG := 1 << 28
 const REFUND := 0.75        # demolition is free and gives back three quarters of what was paid
+const FINE := 10             # $ a speeding driver pays when a camera catches them
+const SPEEDERS := 1.0 / 12.0 # share of the drivers who speed
 const ROCK_FEE := 10        # $ to break up and haul away one rock
 const COST_PER_SEC := 25.0  # pathfinding cost units a car covers in one second on a street (10 per tile)
 
@@ -66,6 +69,12 @@ class Building:
 	var flash := 0.0
 	var closing := false      # the player ordered its demolition: no new cars, the crew comes when it is empty
 	var paid := 0             # what the player spent on it (demolition gives most of it back)
+	# a house that asks for a tram station (see tram.gd)
+	var ask_t := 0.0          # seconds left to serve the request (0 = none)
+	var ask_max := 1.0
+	var ask_ok := 0.0         # the request was served: a tick shows until this time
+	var ask_cool := 0.0       # may ask again from this time on
+	var asked := false
 	func used() -> int:
 		return active.size() + parked.size()
 	func cap() -> int:
@@ -102,6 +111,7 @@ class Car:
 	var ang_from := 0.0
 	var ang_to := 0.0
 	var cd := 0.0
+	var speeder := false     # drives too fast; a speed camera fines it once
 	var v := 0.0             # current speed (cells/s): cars accelerate, brake for a blocked road and slow in turns
 
 
@@ -117,6 +127,14 @@ var oneway := PackedByteArray()    # 0 none, 1+dir = cars may only travel in dir
 var fixed := PackedByteArray()     # 1 = pre-built by the level, the road itself cannot be erased
 var base_ctrl := PackedByteArray() # junction/bridge the level itself built on a fixed road (0 = none); anything else on it is the player's and can be removed
 var base_ow := PackedByteArray()   # one-way arrows the level itself painted (the player cannot change them)
+var rail := PackedByteArray()      # 1 = tram track (on a road cell: a level crossing)
+var stop := PackedByteArray()      # tram station: 1 + direction of its track, 0 none
+var radar := PackedByteArray()     # 1 = speed camera
+var radar_flash := {}              # camera cell -> time of its last flash
+var radar_count := 0
+var fines := 0
+var tram := Tram.new()
+var _drng := RandomNumberGenerator.new()      # who speeds (its own dice, so cameras do not change the rest of the stage)
 var slot_car: Array = []
 var buildings: Array = []
 var garages: Array = []            # the standing garages (also in `buildings`)
@@ -243,6 +261,9 @@ func setup(stage: Dictionary, seed_val: int = 7) -> void:
 	base_ctrl.fill(0)
 	base_ow.resize(NCELLS)
 	base_ow.fill(0)
+	for a in [rail, stop, radar]:
+		a.resize(NCELLS)
+		a.fill(0)
 	slot_car.resize(NCELLS * 4)
 	slot_car.fill(null)
 	_nb.resize(NCELLS)
@@ -283,6 +304,8 @@ func setup(stage: Dictionary, seed_val: int = 7) -> void:
 		fixed[r[1] * COLS + r[0]] = 1
 	money = st["money"]
 	tools = st["tools"]
+	_drng.seed = seed_val * 31 + 3
+	tram.setup(self, seed_val)
 	types = st["types"]
 	weather = st["weather"]
 	match weather:
@@ -539,7 +562,7 @@ func _landmark_spots(n: int) -> Array:
 					break
 				for xx in range(x - 1, x + 3):
 					var i := idx(xx, yy)
-					if bld[i] >= 0 or road[i] != 0 or is_claimed(i):
+					if bld[i] >= 0 or road[i] != 0 or rail[i] != 0 or stop[i] != 0 or is_claimed(i):
 						ok = false
 						break
 					var inside: bool = xx >= x and xx < x + 2 and yy >= y and yy < y + 2
@@ -747,7 +770,8 @@ func green(i: int, axis: int) -> bool:
 
 
 func avg_wait() -> float:
-	return wait_sum / float(served) if served > 0 else 0.0
+	var by_car: int = served - tram.riders
+	return wait_sum / float(by_car) if by_car > 0 else 0.0
 
 
 func stars() -> int:
@@ -795,6 +819,8 @@ func build(tool: String, x: int, y: int) -> String:
 			return _upgrade(x, y, true)
 		"turbo":
 			return _upgrade(x, y, false)
+		"radar", "rail", "stop", "tram":
+			return _build_extra(tool, x, y)
 	if tool.begins_with("g"):
 		return _place_garage(int(tool.substr(1)), x, y)
 	return "skip"
@@ -812,6 +838,9 @@ func _place_road(x: int, y: int, k: int) -> String:
 		return "skip"
 	if road[i] > 0 and k < road[i]:
 		return "skip"
+	var on_rail := road_problem(i)
+	if on_rail != "":
+		return on_rail
 	var cost: int = D.TOOL_INFO["avenue"]["cost"] - 2 if road[i] > 0 else D.TOOL_INFO["road"]["cost"] if k == 1 else D.TOOL_INFO["avenue"]["cost"]
 	if money < cost:
 		return "err.money"
@@ -822,7 +851,7 @@ func _place_road(x: int, y: int, k: int) -> String:
 
 
 ## Dry run of a road placement for the planning mode: returns [error_or_skip_or_empty, cost].
-func plan_cell(x: int, y: int, k: int) -> Array:
+func plan_cell(x: int, y: int, k: int, look = null) -> Array:
 	if over or not inb(x, y):
 		return ["skip", 0]
 	var i := idx(x, y)
@@ -835,6 +864,9 @@ func plan_cell(x: int, y: int, k: int) -> Array:
 		return ["skip", 0]
 	if road[i] > 0 and k < road[i]:
 		return ["skip", 0]
+	var on_rail := road_problem(i, look)
+	if on_rail != "":
+		return [on_rail, 0]
 	var cost: int = D.TOOL_INFO["avenue"]["cost"] - 2 if road[i] > 0 else D.TOOL_INFO["road"]["cost"] if k == 1 else D.TOOL_INFO["avenue"]["cost"]
 	return ["", cost]
 
@@ -856,6 +888,8 @@ func place_road_prepaid(x: int, y: int, k: int, bump: bool = true) -> bool:
 		return false
 	if road[i] >= k:
 		return true
+	if road_problem(i) != "":
+		return false
 	road[i] = k
 	if bump:
 		net_ver += 1
@@ -924,6 +958,8 @@ func bridge_problem(x: int, y: int) -> String:
 		return "err.bridge_where"
 	if ctrl[i] == 3:
 		return "skip"
+	if rail[i] > 0 or stop[i] > 0:
+		return "err.bridge_rail"
 	if road[i] > 0:
 		var n := nbr_count(i)
 		var hz := 0
@@ -983,6 +1019,280 @@ func place_bridge_prepaid(x: int, y: int) -> bool:
 	return true
 
 
+# ---------------------------------------------------------------- tram tracks, stations and speed cameras
+## `look` (Construction) knows what is planned or being built and not on the map yet; null = only what stands.
+
+## The neighbouring cell in direction d, or -1 at the edge of the world.
+func step_cell(i: int, d: int) -> int:
+	var x := i % COLS
+	if (d == 0 and x == COLS - 1) or (d == 1 and x == 0):
+		return -1
+	var n: int = i + DI[d]
+	return n if n >= 0 and n < NCELLS else -1
+
+
+func rail_at(i: int, look = null) -> bool:
+	return i >= 0 and (rail[i] > 0 or (look != null and look.p_rail.has(i)))
+
+
+func road_at(i: int, look = null) -> bool:
+	return i >= 0 and (road[i] > 0 or (look != null and look.p_road.has(i)))
+
+
+## Directions in which a cell has rails (or roads).
+func _arms(i: int, rails: bool, look) -> Array:
+	var out: Array = []
+	for d in 4:
+		var n := step_cell(i, d)
+		if (rail_at(n, look) if rails else road_at(n, look)):
+			out.append(d)
+	return out
+
+
+## The direction things run through a cell: 0 east-west, 1 north-south, -1 nothing there, 2 a bend or a junction.
+static func _axis(arms: Array) -> int:
+	var ax := -1
+	for d in arms:
+		if ax >= 0 and ax != d >> 1:
+			return 2
+		ax = d >> 1
+	return ax
+
+
+## The direction of the rails on a cell; on a crossing without neighbours the road tells.
+func rail_axis(i: int, look = null) -> int:
+	var ax := _axis(_arms(i, true, look))
+	if ax < 0 and road_at(i, look):
+		ax = _axis(_arms(i, false, look))
+		return 1 - ax if ax == 0 or ax == 1 else -1
+	return ax
+
+
+## Is there a building right beside this cell (corners count too)?
+func beside_building(x: int, y: int) -> bool:
+	for yy in range(maxi(0, y - 1), mini(ROWS, y + 2)):
+		for xx in range(maxi(0, x - 1), mini(COLS, x + 2)):
+			if bld[yy * COLS + xx] >= 0:
+				return true
+	return false
+
+
+## Is there a tram track right beside this w x h spot?
+func beside_rail(x: int, y: int, w: int, h: int) -> bool:
+	for yy in range(maxi(0, y - 1), mini(ROWS, y + h + 1)):
+		for xx in range(maxi(0, x - 1), mini(COLS, x + w + 1)):
+			if rail[yy * COLS + xx] > 0:
+				return true
+	return false
+
+
+## What a new road on cell i would do to the tram tracks ("" = nothing): it may only cross them straight.
+func road_problem(i: int, look = null) -> String:
+	if road[i] > 0:
+		return ""
+	if stop[i] > 0:
+		return "err.road_stop"
+	if rail_at(i, look):
+		var ax := rail_axis(i, look)
+		if ax != 0 and ax != 1:
+			return "err.road_curve"
+		for d in _arms(i, false, look):
+			if d >> 1 == ax:
+				return "err.road_along"
+		for d in 4:
+			var n := step_cell(i, d)
+			if n >= 0 and stop[n] == 1 + (d ^ 1):
+				return "err.road_stop"
+	for d in 4:
+		var n := step_cell(i, d)
+		if rail_at(n, look) and road_at(n, look) and rail_axis(n, look) == d >> 1:
+			return "err.road_along"
+	return ""
+
+
+## Why no track can go here ("" = it can, "skip" = there is one already). Rocks and trees are cleared by the crew.
+func rail_problem(x: int, y: int, look = null) -> String:
+	if not inb(x, y):
+		return "skip"
+	var i := idx(x, y)
+	if terrain[i] == 3 or rail[i] > 0:
+		return "skip"
+	if bld[i] >= 0 or beside_building(x, y):
+		return "err.rail_near"
+	if ctrl[i] == 3:
+		return "err.rail_bridge"
+	if terrain[i] == 1:
+		return "err.rail_water"
+	if stop[i] > 0:
+		return "err.rail_stop"
+	var arms := _arms(i, true, look)
+	if arms.size() > 2:
+		return "err.rail_branch"
+	for d in arms:                      # (a station left over from an earlier track)
+		for e in [d, d ^ 1]:
+			var m := step_cell(i, e)
+			if m >= 0 and stop[m] == 1 + (e ^ 1):
+				return "err.rail_stop"
+	if road_at(i, look):
+		var ra := _axis(_arms(i, false, look))
+		if ctrl[i] != 0 or radar[i] > 0 or (ra != 0 and ra != 1):
+			return "err.rail_cross"
+		for d in arms:
+			if d >> 1 == ra:
+				return "err.rail_along"
+	for d in arms:
+		var q := step_cell(i, d)
+		var on := _arms(q, true, look)
+		on.erase(d ^ 1)
+		if on.size() > 1:
+			return "err.rail_branch"
+		if road_at(q, look):
+			var qa := rail_axis(q, look)
+			if qa >= 0 and qa != d >> 1:
+				return "err.rail_along"
+		for e in 4:
+			var n := step_cell(q, e)
+			if n >= 0 and n != i and stop[n] == 1 + (e ^ 1) and e >> 1 == d >> 1:
+				return "err.rail_stop"
+	return ""
+
+
+## The side on which a station on this cell would have its (straight) track, or -1.
+func stop_side(i: int) -> int:
+	for d in 4:
+		var q := step_cell(i, d)
+		if q >= 0 and rail[q] > 0 and road[q] == 0:
+			var ax := _axis(_arms(q, true, null))
+			if (ax == 0 or ax == 1) and ax != d >> 1:
+				return d
+	return -1
+
+
+func stop_problem(x: int, y: int) -> String:
+	if not inb(x, y):
+		return "skip"
+	var i := idx(x, y)
+	if stop[i] > 0:
+		return "skip"
+	if rail[i] > 0:
+		return "err.stop_on"
+	if bld[i] >= 0 or road[i] > 0 or terrain[i] == 1 or terrain[i] == 3:
+		return "err.stop_free"
+	if stop_side(i) < 0:
+		return "err.stop_rail"
+	return "err.rock" if terrain[i] == 2 else ""
+
+
+func radar_problem(x: int, y: int) -> String:
+	if not inb(x, y):
+		return "skip"
+	var i := idx(x, y)
+	if road[i] == 0:
+		return "err.radar_road"
+	if radar[i] > 0:
+		return "err.radar_there"
+	return "err.radar_rail" if rail[i] > 0 else ""
+
+
+func extra_problem(tool: String, x: int, y: int) -> String:
+	match tool:
+		"rail":
+			return rail_problem(x, y)
+		"stop":
+			return stop_problem(x, y)
+		"radar":
+			return radar_problem(x, y)
+	return tram.problem(self, idx(x, y)) if inb(x, y) else "skip"
+
+
+## Puts up a track, station, camera or tram that is already paid for. False = the place no longer takes it.
+func place_extra_prepaid(tool: String, x: int, y: int, bump: bool = true) -> bool:
+	if extra_problem(tool, x, y) != "" or (tool == "rail" and terrain[idx(x, y)] != 0):
+		return false
+	var i := idx(x, y)
+	match tool:
+		"rail":
+			rail[i] = 1
+		"stop":
+			stop[i] = 1 + stop_side(i)
+		"radar":
+			radar[i] = 1
+			radar_count += 1
+		"tram":
+			if not tram.add(self, i):
+				return false
+	if bump:
+		net_ver += 1
+	return true
+
+
+func _build_extra(tool: String, x: int, y: int) -> String:
+	var err := extra_problem(tool, x, y)
+	if err != "":
+		return err
+	if tool == "rail" and terrain[idx(x, y)] == 2:
+		return "err.rock"
+	var cost: int = D.TOOL_INFO[tool]["cost"]
+	if money < cost:
+		return "err.money"
+	if not place_extra_prepaid(tool, x, y):
+		return "err.tram_full"
+	money -= cost
+	sfx.emit("place")
+	return ""
+
+
+func extra_refund(tool: String) -> int:
+	return int(float(D.TOOL_INFO[tool]["cost"]) * REFUND)
+
+
+## What the player built on (or instead of) the road here, the first thing demolition takes away: "stop", "radar",
+## "rail" or "" when there is only a road.
+func extra_on(i: int) -> String:
+	if stop[i] > 0:
+		return "stop"
+	if radar[i] > 0:
+		return "radar"
+	if rail[i] > 0:
+		return "rail"
+	return ""
+
+
+func _erase_extra(i: int) -> void:
+	var what := extra_on(i)
+	match what:
+		"stop":
+			stop[i] = 0
+		"radar":
+			radar[i] = 0
+			radar_count -= 1
+		"rail":
+			rail[i] = 0
+	money += extra_refund(what)
+	net_ver += 1
+	sfx.emit("place")
+
+
+## Is a car on this cell, or not quite off it yet?
+func car_on(i: int) -> bool:
+	for d in 4:
+		if slot_car[i * 4 + d] != null:
+			return true
+	return false
+
+
+## A car passes a speed camera.
+func _check_speed(c: Car) -> void:
+	if not c.speeder or radar[c.cur] == 0:
+		return
+	c.speeder = false
+	money += FINE
+	fines += 1
+	radar_flash[c.cur] = time
+	popup.emit(center(c.cur) + Vector2(0, -22), "+$%d" % FINE, Color(1.0, 0.85, 0.35))
+	sfx.emit("cash")
+
+
 ## What demolition pays back for a signal (1), roundabout (2) or bridge (3).
 func ctrl_refund(c: int) -> int:
 	var tool_id: String = ["", "signal", "round", "bridge"][c]
@@ -999,8 +1309,8 @@ func garage_refund(b: Building) -> int:
 
 ## Dry run of the erase tool for the demolition planner: {err, refund, garage, gx, gy}. err "" = can be demolished now,
 ## "skip" = nothing there, otherwise an error key. "busy" = a garage that must empty first (see close_garage).
-## Mirrors _erase() without changing anything.
-func erase_info(x: int, y: int) -> Dictionary:
+## Mirrors _erase() without changing anything. With `tap` a tram standing on the cell is meant ("tram" in the answer).
+func erase_info(x: int, y: int, tap: bool = false) -> Dictionary:
 	if not inb(x, y):
 		return {"err": "skip"}
 	var i := idx(x, y)
@@ -1010,6 +1320,12 @@ func erase_info(x: int, y: int) -> Dictionary:
 		if b.kind != "garage":
 			return {"err": "err.house"}
 		return {"err": "", "refund": garage_refund(b), "garage": true, "gx": b.x, "gy": b.y, "gtype": b.type, "busy": garage_busy(b)}
+	if tap and rail[i] > 0:
+		var tr = tram.tram_on(i)
+		if tr != null:
+			return {"err": "", "refund": Tram.tram_refund(), "garage": false, "tram": tr}
+	if extra_on(i) != "":
+		return {"err": "", "refund": extra_refund(extra_on(i)), "garage": false}
 	if road[i] == 0:
 		return {"err": "skip"}
 	if ctrl[i] != base_ctrl[i] and not (ctrl[i] == 3 and terrain[i] == 1):
@@ -1069,6 +1385,9 @@ func _erase(x: int, y: int) -> String:
 				bld[yy * COLS + xx] = -1
 		net_ver += 1
 		sfx.emit("place")
+		return ""
+	if extra_on(i) != "":
+		_erase_extra(i)
 		return ""
 	if road[i] == 0:
 		return "skip"
@@ -1227,7 +1546,9 @@ func can_place_garage(x: int, y: int) -> bool:
 			var i := idx(xx, yy)
 			if (terrain[i] != 0 and terrain[i] != 2) or road[i] != 0 or bld[i] >= 0:
 				return false          # (a rock is no wall: it is broken up first)
-	return true
+			if stop[i] > 0:
+				return false
+	return not beside_rail(x, y, 2, 2)
 
 
 ## The rocks on a 2x2 garage spot: every one must be broken up first (ROCK_FEE each).
@@ -1416,6 +1737,8 @@ func _refresh_net() -> void:
 		var c: int = 10 if road[i] == 1 else 6
 		if oneway[i] > 0:
 			c -= 2
+		if rail[i] > 0:
+			c += 4
 		match ctrl[i]:
 			1:
 				c += 9
@@ -1541,6 +1864,7 @@ func update(dt: float) -> void:
 	_update_landmarks(dt)
 	_update_venue(dt)
 	_update_houses(dt)
+	tram.update(self, dt)
 	_update_cars(dt)
 	_update_busy(dt)
 	_update_crashes()
@@ -1576,7 +1900,7 @@ func _update_events(dt: float) -> void:
 		return
 	var cands: Array = []
 	for i in NCELLS:
-		if road[i] > 0 and ctrl[i] == 0 and nbr_count(i) == 2:
+		if road[i] > 0 and ctrl[i] == 0 and rail[i] == 0 and nbr_count(i) == 2:
 			cands.append(i)
 	if cands.is_empty():
 		return
@@ -1770,7 +2094,7 @@ func _update_growth(dt: float) -> void:
 ## A free cell with room around it: no building within two cells, nothing being planned / built right beside it.
 func _house_fits(x: int, y: int) -> bool:
 	var i := idx(x, y)
-	if terrain[i] != 0 or road[i] != 0 or bld[i] >= 0 or is_claimed(i):
+	if terrain[i] != 0 or road[i] != 0 or bld[i] >= 0 or stop[i] > 0 or is_claimed(i) or beside_rail(x, y, 1, 1):
 		return false
 	for yy in range(maxi(0, y - 2), mini(ROWS, y + 3)):
 		for xx in range(maxi(0, x - 2), mini(COLS, x + 3)):
@@ -1814,8 +2138,9 @@ func _update_houses(dt: float) -> void:
 				lmk = float(vd["gap"])
 				burst = int(vd["burst"])
 			b.spawn_t = float(st["spawn"]) * lmk * perk_calm * rng.randf_range(0.8, 1.25) / (rp * rm * fm)
-			for _k in burst:
-				_spawn_req(b)
+			if b.kind != "house" or not tram.take(b):       # (some residents near a station take the tram)
+				for _k in burst:
+					_spawn_req(b)
 		var i := 0
 		while i < b.pending.size():
 			var r: Req = b.pending[i]
@@ -1926,6 +2251,7 @@ func _launch(c: Car, trip: Dictionary, targets: Dictionary) -> void:
 	var door: int = trip["door"]
 	var fd: int = trip["dir"]
 	c.id = _next_id
+	c.speeder = radar_count > 0 and not c.em and not c.stage2 and _drng.randf() < SPEEDERS
 	_next_id += 1
 	c.cur = door
 	c.dir = fd
@@ -2022,6 +2348,8 @@ func _update_car(c: Car, dt: float) -> bool:
 			spd *= 1.25
 		if c.vip:
 			spd *= 1.1
+		if c.speeder:
+			spd *= 1.35
 		var target: float = spd
 		if c.ndir != c.dir:
 			target *= 0.7                                   # slow through the turn
@@ -2051,6 +2379,7 @@ func _update_car(c: Car, dt: float) -> bool:
 			c.released = false
 			c.off_from = c.off_to
 			c.ang_from = c.ang_to
+			_check_speed(c)
 		_update_car_pos(c)
 		if c.nxt >= 0:
 			return false
@@ -2118,6 +2447,14 @@ func _can_enter(c: Car, ni: int, nd: int) -> bool:
 		return false
 	if blocked[ni] > time:
 		return false
+	if rail[ni] > 0:                    # a level crossing: not while a tram comes, and only when there is room behind it
+		if tram.closed.has(ni):
+			return false
+		if c.path.size() >= 2 and c.path[0] == ni:
+			var on: int = c.path[1]
+			var od := dir_between(ni, on)
+			if od >= 0 and road[on] > 0 and rail[on] == 0 and not _can_enter(c, on, od):
+				return false
 	var ct := ctrl[ni]
 	var axis := nd >> 1
 	if ct == 1 and time >= blackout_until:

@@ -63,9 +63,11 @@ var _sheet: Texture2D
 ## The plant that grows in cell (x, y), or an empty dictionary. Shared with the scenery layer so props avoid trees.
 static func spot(sim_ref, theme_name: String, build, x: int, y: int) -> Dictionary:
 	var i: int = y * COLS + x
-	if sim_ref.terrain[i] != 0 or sim_ref.road[i] != 0 or sim_ref.bld[i] >= 0:
+	if sim_ref.terrain[i] != 0 or sim_ref.road[i] != 0 or sim_ref.bld[i] >= 0 or sim_ref.rail[i] != 0 or sim_ref.stop[i] != 0:
 		return {}
 	if y <= sim_ref.area.position.y:       # crowns would poke out over the edge of the town
+		return {}
+	if y > 0 and (sim_ref.rail[i - COLS] != 0 or sim_ref.stop[i - COLS] != 0):       # the crown would hang over the track
 		return {}
 	if build != null and build.is_cleared(x, y):
 		return {}

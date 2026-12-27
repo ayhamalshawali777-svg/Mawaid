@@ -155,7 +155,7 @@ static func _campaign(id: int) -> Dictionary:
 	s["name_ar"] = row[1]
 	s["layout"] = layout
 	s["theme"] = theme_of(id)
-	s["tools"] = _with_garage_tools(tools_for(id, layout, extra), types)
+	s["tools"] = _with_garage_tools(id, tools_for(id, layout, extra), types)
 	s["duration"] = 240 + id * 8
 	s["goal"] = int(Goals.G.get(id, 20 + id * 7))
 	# harder than v1 everywhere: much faster early on, a gentler step in the stages that were already tough
@@ -189,10 +189,19 @@ static func _campaign(id: int) -> Dictionary:
 	return s
 
 
-static func _with_garage_tools(tools: Array, types: Array) -> Array:
+const RADAR_FROM := 10             # first stage with speed cameras
+const TRAM_FROM := 19              # first stage with trams
+
+
+## The garages of the stage behind the other tools, then the speed camera and the tram.
+static func _with_garage_tools(id: int, tools: Array, types: Array) -> Array:
 	var out := tools.duplicate()
 	for t in types:
 		out.append("g%d" % int(t))
+	if id >= RADAR_FROM or id <= 0:
+		out.append("radar")
+	if id >= TRAM_FROM or id <= 0:
+		out.append_array(["rail", "stop", "tram"])
 	return out
 
 
@@ -237,7 +246,7 @@ static func _endless(seed_override: int) -> Dictionary:
 	var weathers := ["clear", "clear", "rain", "fog", "night", "snow", "sand"]
 	var s := _base(0, types, weathers[rng.randi() % weathers.size()], extra, map)
 	s["theme"] = ["meadow", "autumn", "oldtown", "desert", "snow"][rng.randi() % 5]
-	s["tools"] = _with_garage_tools(tools_for(0, layout, extra), types)
+	s["tools"] = _with_garage_tools(0, tools_for(0, layout, extra), types)
 	s["duration"] = 0
 	s["goal"] = 0
 	s["targets"] = [30, 80, 160]

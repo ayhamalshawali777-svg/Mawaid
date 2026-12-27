@@ -28,6 +28,8 @@ run "save hardening"        "fails: 0"  "$G" --headless --path . -s tools/tests/
 run "backup code"           "fails: 0"  "$G" --headless --path . -s tools/tests/backup_test.gd
 run "mechanics"             "fails: 0"  "$G" --headless --path . -s tools/tests/mech_test.gd
 run "construction crews"    "fails: 0"  "$G" --headless --path . -s tools/tests/dig_test.gd
+run "tram + speed camera"   "fails: 0"  "$G" --headless --path . -s tools/tests/tram_test.gd -- rules
+run "tram soak"             "fails: 0"  "$G" --headless --path . -s tools/tests/tram_test.gd -- 3
 run "road planner"          "fails: 0"  "$G" --headless --path . -s tools/tests/plan_test.gd
 run "input (headless)"      "garage placed: true" "$G" --headless --path . -s tools/tests/input_test.gd
 if command -v xvfb-run >/dev/null; then
@@ -36,6 +38,7 @@ if command -v xvfb-run >/dev/null; then
 	run "city sound + cash"     "fails: 0"  "${X[@]}" -s tools/tests/audio_test.gd
 	run "backup dialog"         "fails: 0"  "${X[@]}" -s tools/tests/backup_ui_test.gd
 	run "planned buildings"     "fails: 0"  "${X[@]}" -s tools/tests/place_test.gd
+	run "tram on the screen"    "fails: 0"  "${X[@]}" -s tools/tests/tram_ui_test.gd
 	run "coins + skill tree"    "fails: 0"  "${X[@]}" -s tools/tests/skills_test.gd
 	run "trees sway"           "fails: 0"  "${X[@]}" -s tools/tests/sway_test.gd
 	run "real touch + mouse"    "garage placed: true tool released: true" "${X[@]}" -s tools/tests/real_input_test.gd

@@ -3,6 +3,7 @@ extends Node2D
 ## Part of the static map: static_map.gd decides when it has to be drawn again.
 
 const D = preload("res://scripts/core/data.gd")
+const TramArt = preload("res://scripts/game/tram_art.gd")
 const Art = preload("res://scripts/game/art.gd")
 const LandmarkArt = preload("res://scripts/game/landmark_art.gd")
 const VenueArt = preload("res://scripts/game/venue_art.gd")
@@ -52,6 +53,14 @@ func _draw() -> void:
 	_draw_nature()
 	for lp in lamp_bases:
 		Art.lamp(self, lp)
+	for y in range(part.position.y, part.end.y):
+		for x in range(part.position.x, part.end.x):
+			var i: int = y * COLS + x
+			if sim.stop[i] > 0:
+				var side: int = TramArt.SIDE[sim.stop[i] - 1]
+				# platforms side by side share one sign, at the last of them
+				var nxt: int = sim.step_cell(i, 0 if side % 2 == 0 else 2)
+				TramArt.shelter(self, Vector2i(x, y), side, nxt < 0 or sim.stop[nxt] != sim.stop[i])
 
 
 ## The empty working bays and the turbo signs of a garage (cars in them are drawn by the world view).
@@ -108,7 +117,7 @@ func collect_lamps() -> void:
 			if Art.hash2(x, y, 410) < 0.9:
 				continue
 			var below: int = i + COLS
-			if sim.road[below] != 0 or sim.terrain[below] != 0 or sim.bld[below] >= 0:
+			if sim.road[below] != 0 or sim.terrain[below] != 0 or sim.bld[below] >= 0 or sim.rail[below] != 0 or sim.rail[i] != 0 or sim.stop[below] != 0:
 				continue
 			if x > 0 and sim.road[i - 1] == 0 and x < COLS - 1 and sim.road[i + 1] == 0:
 				continue
@@ -121,7 +130,7 @@ func _draw_nature() -> void:
 	for y in range(part.position.y, part.end.y):
 		for x in range(part.position.x, part.end.x):
 			var i: int = y * COLS + x
-			if sim.terrain[i] != 0 or sim.road[i] != 0 or sim.bld[i] >= 0:
+			if sim.terrain[i] != 0 or sim.road[i] != 0 or sim.bld[i] >= 0 or sim.rail[i] != 0 or sim.stop[i] != 0:
 				continue
 			if build_ref != null and build_ref.is_cleared(x, y):
 				continue

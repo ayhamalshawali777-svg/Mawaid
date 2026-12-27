@@ -8,6 +8,8 @@ const CArt = preload("res://scripts/game/construction_art.gd")
 const Art = preload("res://scripts/game/art.gd")
 const S = preload("res://scripts/game/sprites.gd")
 const BridgeArt = preload("res://scripts/game/bridge_art.gd")
+const TramArt = preload("res://scripts/game/tram_art.gd")
+const Tram = preload("res://scripts/core/tram.gd")
 const Pics = preload("res://scripts/game/pics.gd")
 const Planner = preload("res://scripts/game/planner.gd")
 const Life = preload("res://scripts/game/life.gd")
@@ -31,10 +33,15 @@ var _signals: Array = []
 var _blocked: Array = []         # cells closed by roadworks (looked up twice a second)
 var _scan_t := 0.0
 var _symbols := false
+var _posts: Array = []           # masts, cameras and crossing lights: [foot, picture, crossing (-1 none), camera (-1 none)]
+var _stands: Array = []          # stations: [cell, side of the track]
 var _over := {}                 # overpass cell -> direction of its deck (another road runs underneath)
 var _fx_on := true
 var _joins: Array = []          # buildings without a road that the current plan would connect
 var _joins_key := ""
+var _spots: Array = []          # free cells a station could stand on
+var _spot_t := -1.0
+var _spot_ver := -1
 var life: Life
 
 
@@ -62,6 +69,7 @@ func _process(delta: float) -> void:
 				_doors[b] = not sim.doors_of(b).is_empty()
 		_signals.clear()
 		_over.clear()
+		_find_posts()
 		for i in sim.NCELLS:
 			if sim.road[i] == 0:
 				continue
@@ -79,6 +87,134 @@ func _process(delta: float) -> void:
 			if sim.blocked[i] > sim.time:
 				_blocked.append(i)
 	queue_redraw()
+
+
+## What stands on poles along the tram tracks and roads (their places only change with the network).
+func _find_posts() -> void:
+	_posts.clear()
+	_stands.clear()
+	for i in sim.NCELLS:
+		var c: Vector2 = sim.center(i)
+		if sim.stop[i] > 0:
+			_stands.append([i, TramArt.SIDE[sim.stop[i] - 1]])
+		if sim.rail[i] > 0:
+			var ax: int = sim.rail_axis(i)
+			if sim.road[i] == 0:
+				if (i % COLS + i / COLS) % 3 == 0 and (ax == 0 or ax == 1):
+					_posts.append([c, S.MAST + ax, -1, -1])
+				continue
+			for d in 4:                       # a light on the right-hand side of every road that comes to the crossing
+				var n: int = sim.step_cell(i, d)
+				if n >= 0 and sim.road[n] > 0:
+					var at: Vector2 = [Vector2(-12, -17), Vector2(12, 17), Vector2(17, -12), Vector2(-17, 12)][d]
+					_posts.append([sim.center(n) + at, S.LIGHT, i, -1])
+		if sim.radar[i] > 0:
+			var up: int = sim.step_cell(i, 3)
+			var down: int = sim.step_cell(i, 2)
+			var ns: bool = (up >= 0 and sim.road[up] > 0) or (down >= 0 and sim.road[down] > 0)
+			var foot := Vector2(-15, 13.5)
+			var look := 0
+			if ns:
+				foot = Vector2(15, 13.5)
+				look = 1
+			elif down >= 0 and sim.rail[down] > 0:
+				foot = Vector2(12, -14.5)
+				look = 1
+			_posts.append([c + foot, S.CAMERA + look, -1, i])
+	_posts.sort_custom(func(a, b): return a[0].y < b[0].y)
+
+
+## Trams, the people waiting for them and everything on poles, from back to front.
+func _draw_trams() -> void:
+	var list: Array = []
+	for t in sim.tram.trams:
+		list.append([t.middle().y + 6.0, t])
+	for st in _stands:
+		var i: int = st[0]
+		for l in sim.tram.lines:
+			for s in l.stations:
+				if s["cells"].has(i):
+					var cells: int = s["cells"].size()
+					var n: int = mini(int(sim.tram.waiting.get(s["key"], 0)), 5 * cells)
+					var mine: int = (n + cells - 1 - s["cells"].find(i)) / cells
+					var v: Vector2 = TramArt.DV[st[1]]
+					for k in mine:
+						var foot: Vector2 = sim.center(i) + v * (9.0 if st[1] == 2 else 11.0) + v.orthogonal() * (-13.0 + k * 6.0) + Vector2(0, 3.0)
+						list.append([foot.y, i * 7 + k * 5, foot])
+	for p in _posts:
+		list.append([p[0].y, p])
+	list.sort_custom(func(a, b): return a[0] < b[0])
+	for e in list:
+		if e[1] is int:
+			S.person(self, e[1], e[2])
+		elif e[1] is Array:
+			var p: Array = e[1]
+			var pic: int = p[1]
+			if p[2] >= 0 and sim.tram.closed.has(p[2]):
+				pic += 1 + int(anim_t * 2.6) % 2
+				S.pole(self, pic, p[0])
+				S.glow(self, p[0] + Vector2(-1.9 if pic == S.LIGHT + 1 else 1.9, -15.1), 7.0, Color(1, 0.2, 0.12, 0.7))
+				continue
+			S.pole(self, pic, p[0])
+			if p[3] >= 0 and sim.time - float(sim.radar_flash.get(p[3], -9.0)) < 0.35:
+				var lens: Vector2 = p[0] + Vector2(3.0 if pic == S.CAMERA else -3.0, -24.0)
+				S.glow(self, lens, 40.0, Color(1, 1, 1, 0.9))
+				S.dot(self, lens, 3.4, Color.WHITE)
+		else:
+			TramArt.tram(self, e[1].at)
+
+
+## The cells a station serves.
+func _draw_coverage(cell: int, a: float) -> void:
+	var r := int(Tram.RANGE)
+	var cx: int = cell % COLS
+	var cy: int = cell / COLS
+	for y in range(maxi(0, cy - r), mini(ROWS, cy + r + 1)):
+		var half := 0
+		while Tram.covers(cell, cx + half + 1, y):
+			half += 1
+		var x0: int = maxi(0, cx - half)
+		var x1: int = mini(COLS, cx + half + 1)
+		S.fill(self, Rect2(x0 * CELL, y * CELL, (x1 - x0) * CELL, CELL), Color(0.35, 0.78, 1.0, 0.26 * a))
+		if a < 1.0:
+			continue                    # (outlines only around the one that is being placed)
+		for x in range(x0, x1):
+			for d in 4:
+				var q := Vector2i(x + sim.DX[d], y + sim.DY[d])
+				if not Tram.covers(cell, q.x, q.y):
+					var o := Vector2(x, y) * CELL
+					var edge: Rect2 = [Rect2(o.x + CELL - 1.0, o.y, 2, CELL), Rect2(o.x - 1.0, o.y, 2, CELL), Rect2(o.x, o.y + CELL - 1.0, CELL, 2), Rect2(o.x, o.y - 1.0, CELL, 2)][d]
+					S.fill(self, edge, Color(0.75, 0.95, 1.0, 0.95 * a))
+
+
+## While a station, tram or camera is in the hand: where it can go, and what is served already.
+func _draw_extra_spots(t: String, at: Vector2i) -> void:
+	var pulse := 0.55 + 0.25 * sin(anim_t * 4.0)
+	if t == "stop":
+		for st in _stands:
+			_draw_coverage(st[0], 0.55)
+		if sim.inb(at.x, at.y) and game.build.extra_problem("stop", at.x, at.y) == "":
+			_draw_coverage(sim.idx(at.x, at.y), 1.0)
+			for b in sim.buildings:
+				if b.kind == "house" and not b.removed and Tram.covers(sim.idx(at.x, at.y), b.x, b.y):
+					S.fill(self, Rect2(b.x * CELL + 1, b.y * CELL + 1, CELL - 2, CELL - 2), Color(1, 1, 1, 0.95), false, 2.0)
+		if anim_t - _spot_t > 0.3 or _spot_ver != sim.net_ver:
+			_spot_t = anim_t
+			_spot_ver = sim.net_ver
+			_spots.clear()
+			for l in sim.tram.lines:
+				for c in l.cells:
+					for d in 4:
+						var q: int = sim.step_cell(c, d)
+						if q >= 0 and not _spots.has(q) and game.build.extra_problem("stop", q % COLS, q / COLS) == "":
+							_spots.append(q)
+		for q in _spots:
+			S.rr(self, Rect2((q % COLS) * CELL + 5, (q / COLS) * CELL + 5, CELL - 10, CELL - 10), Color(0.4, 0.95, 0.6, pulse * 0.6), 5)
+	elif t == "tram":
+		for l in sim.tram.lines:
+			var ok: bool = game.build.extra_problem("tram", l.cells[0] % COLS, l.cells[0] / COLS) == ""
+			for c in l.cells:
+				S.fill(self, Rect2((c % COLS) * CELL + 2, (c / COLS) * CELL + 2, CELL - 4, CELL - 4), Color(0.4, 0.95, 0.6, pulse * 0.6) if ok else Color(1.0, 0.4, 0.3, pulse * 0.35))
 
 
 ## Text on the map. The letters are made larger and drawn smaller, so they stay sharp when the map is zoomed in.
@@ -100,6 +236,7 @@ func _draw() -> void:
 	if _fx_on:
 		life.draw_ground_life(self, game.night, game.rain)
 	_draw_cars()
+	_draw_trams()
 	game.build.draw_vehicles(self, anim_t)
 	game.build.draw_sites(self, anim_t, _font)
 	game.build.draw_fixtures(self, anim_t)
@@ -169,6 +306,13 @@ func _draw_night_lights() -> void:
 		if sim.is_blackout():
 			continue
 		S.glow(self, c, 30.0, Color(0.4, 0.9, 0.5, 0.28) if st == 0 else Color(0.95, 0.3, 0.25, 0.28))
+	for st in _stands:
+		S.glow(self, sim.center(st[0]), 40.0, Color(0.75, 0.9, 1.0, 0.4))
+	for t in sim.tram.trams:
+		var nose: Vector2 = t.at(0.0)
+		S.glow(self, nose + (nose - t.at(6.0)).normalized() * 16.0, 34.0, Color(1.0, 0.95, 0.7, 0.45))
+		for k in 5:
+			S.glow(self, t.at(8.0 + k * 15.75) + Vector2(0, -2), 17.0, Color(1.0, 0.86, 0.5, 0.42))
 	for c in sim.cars:
 		if c.crash_until >= 0.0:
 			continue
@@ -284,6 +428,9 @@ func _draw_house(b) -> void:
 		_draw_house_site(b, x0, y0)
 		return
 	_draw_pending(b, x0 + CELL * 0.5, y0 - 9)
+	if b.ask_t > 0.0 or b.ask_ok > sim.time:
+		var bob: float = sin(anim_t * 2.4 + b.x) * 1.2
+		TramArt.bubble(self, Vector2(x0 + CELL * 0.5, y0 - (8.0 if b.pending.is_empty() else 34.0) - (6.0 if not _joined(b) else 0.0) + bob), b.ask_t / b.ask_max, b.ask_t < Tram.ASK_RED, b.ask_ok > sim.time)
 	if not _joined(b):
 		var a := 0.6 + 0.4 * sin(anim_t * 5.0)
 		var c2 := Vector2(x0 + CELL - 4, y0 + 4)
@@ -708,7 +855,7 @@ func _draw_place_preview() -> void:
 		return
 	if t.begins_with("g"):
 		_draw_garage_plan(int(t.substr(1)), c, true)
-	elif t != "bay" and t != "turbo":              # signal or roundabout
+	elif t != "bay" and t != "turbo":              # signal, roundabout, camera, station or tram
 		var ok: bool = game.pending_valid()
 		var rich: bool = sim.money >= game.pending_cost()
 		var hr := Rect2(c.x * CELL, c.y * CELL, CELL, CELL)
@@ -738,6 +885,8 @@ func _draw_ghost() -> void:
 		_draw_upgrade_tags(t)
 	elif (t == "signal" or t == "round") and game.tool == t:
 		_draw_junction_spots()
+	elif t == "stop" or t == "tram":
+		_draw_extra_spots(t, game.pending_cell if game.pending_tool != "" else game.hover)
 	if game.pending_tool != "" and not game.dragging:
 		_draw_place_preview()
 		return

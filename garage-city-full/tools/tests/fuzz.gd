@@ -4,7 +4,7 @@ extends SceneTree
 const Sim = preload("res://scripts/core/sim.gd")
 const D = preload("res://scripts/core/data.gd")
 func _init() -> void:
-	var tools := ["road", "road", "road", "avenue", "signal", "round", "bridge", "oneway", "erase", "bay", "turbo", "g0", "g1", "g2", "g3", "g4", "g5"]
+	var tools := ["road", "road", "road", "avenue", "signal", "round", "bridge", "oneway", "erase", "bay", "turbo", "radar", "rail", "rail", "stop", "stop", "tram", "g0", "g1", "g2", "g3", "g4", "g5"]
 	var ids := [1, 5, 8, 13, 16, 19, 21, 24, 27, 30, 0, -1]
 	if not OS.get_cmdline_user_args().is_empty():
 		ids = Array(OS.get_cmdline_user_args()).map(func(a): return int(a))
@@ -32,7 +32,7 @@ func _init() -> void:
 					# bias roads into lines so networks actually form
 					var x := rng.randi_range(0, D.COLS - 1)
 					var y := rng.randi_range(0, D.ROWS - 1)
-					if tl == "road" or tl == "avenue":
+					if tl == "road" or tl == "avenue" or tl == "rail":
 						var n := rng.randi_range(2, 8)
 						var horiz := rng.randf() < 0.5
 						for q in n:

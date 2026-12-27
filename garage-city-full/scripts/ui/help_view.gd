@@ -9,10 +9,12 @@ const Icons = preload("res://scripts/ui/icons.gd")
 const Art = preload("res://scripts/game/art.gd")
 const W = preload("res://scripts/ui/widgets.gd")
 const Pics = preload("res://scripts/game/pics.gd")
+const TramArt = preload("res://scripts/game/tram_art.gd")
+const S = preload("res://scripts/game/sprites.gd")
 
 signal closed
 
-const PAGES := 9
+const PAGES := 11
 const ART_W := 540.0
 const ART_H := 260.0
 const SCALE := 1.18
@@ -74,7 +76,7 @@ func _ready() -> void:
 	btn_prev.pressed.connect(func(): _go(-1))
 	nav.add_child(btn_prev)
 	dots = W.Painter.new(_paint_dots)
-	dots.custom_minimum_size = Vector2(150, 48)
+	dots.custom_minimum_size = Vector2(170, 48)
 	dots.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	nav.add_child(dots)
 	btn_next = Ui.button(Tr.t("help.next"), Vector2(150, 48), Ui.C_GOOD)
@@ -85,10 +87,10 @@ func _ready() -> void:
 
 
 func _paint_dots(ci: Control) -> void:
-	var w := float(PAGES) * 18.0
-	var x0: float = ci.size.x * 0.5 - w * 0.5 + 9.0
+	var w := float(PAGES) * 15.0
+	var x0: float = ci.size.x * 0.5 - w * 0.5 + 7.5
 	for i in PAGES:
-		var c := Vector2(x0 + float(i) * 18.0, ci.size.y * 0.5)
+		var c := Vector2(x0 + float(i) * 15.0, ci.size.y * 0.5)
 		ci.draw_circle(c, 5.0 if i == page else 3.5, Ui.C_ACCENT if i == page else Color(0.4, 0.46, 0.6))
 
 
@@ -549,3 +551,79 @@ class HelpArt extends Control:
 			for j in 3:
 				draw_line(r.position + Vector2(8, 66 + j * 14), r.position + Vector2(38, 66 + j * 14), Color(1, 1, 1, 0.25), 3.0)
 		Icons.draw(self, "star", Vector2(446, 206), 20.0, Color(1.0, 0.82, 0.25))
+
+
+	## Speed camera: a slow car passes, a fast one is caught.
+	func _p10() -> void:
+		_panel(8, 524)
+		draw_rect(Rect2(8, 112, 524, 60), Color(0.27, 0.29, 0.34))
+		for e in [112.0, 169.0]:
+			draw_rect(Rect2(8, e, 524, 3), Color(0.72, 0.72, 0.74))
+		for k in 14:
+			draw_rect(Rect2(18 + k * 38, 140.5, 20, 3), Color(0.95, 0.95, 0.95, 0.75))
+		var slow: float = 26.0 + fmod(t * 60.0, 488.0)
+		Art.car(self, Vector2(540.0 - slow, 126.0), PI, D.TYPES[2]["color"], false, t)
+		var u: float = fmod(t, 4.0)
+		var x: float = 24.0 + u * 190.0
+		if x < 516.0:
+			for k in 3:
+				draw_line(Vector2(x - 18.0 - k * 5.0, 151.0 + k * 5.0), Vector2(maxf(10.0, x - 44.0 - k * 5.0), 151.0 + k * 5.0), Color(1, 1, 1, 0.45), 1.6)
+			Art.car(self, Vector2(x, 156.0), 0.0, D.TYPES[3]["color"], false, t)
+		draw_set_transform(Vector2(290, 110), 0.0, Vector2(2.0, 2.0))
+		S.pole(self, S.CAMERA + 1, Vector2.ZERO)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var since: float = u - 1.3
+		if since > 0.0 and since < 0.3:
+			S.glow(self, Vector2(284, 62), 70.0, Color(1, 1, 1, 0.9))
+		if since > 0.0 and since < 1.4:
+			draw_string(Tr.font(), Vector2(330, 96.0 - since * 26.0), "+$10", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1.0, 0.85, 0.35, clampf(2.8 - since * 2.0, 0.0, 1.0)))
+		Icons.draw(self, "radar", Vector2(56, 60), 24.0)
+
+
+	## The tram: track beside a road, a station, a tram that stops there, and a house that asked for it.
+	func _p11() -> void:
+		_panel(8, 524)
+		S.fill(self, Rect2(150, 12, 262, 236), Color(0.35, 0.78, 1.0, 0.2))
+		S.fill(self, Rect2(150, 12, 262, 236), Color(0.75, 0.95, 1.0, 0.8), false, 2.0)
+		draw_rect(Rect2(8, 84, 524, 38), Color(0.27, 0.29, 0.34))
+		draw_rect(Rect2(8, 84, 524, 3), Color(0.72, 0.72, 0.74))
+		for k in 14:
+			draw_rect(Rect2(18 + k * 38, 102, 18, 2), Color(0.95, 0.95, 0.95, 0.75))
+		draw_rect(Rect2(8, 122, 524, 38), TramArt.STONE)
+		for g in [[125.0, 4.0], [129.7, 5.4], [138.0, 6.6], [147.0, 5.4], [154.0, 3.6]]:
+			draw_rect(Rect2(8, g[0], 524, g[1]), TramArt.LAWN["meadow"])
+		for o in [-8.6, 8.6]:
+			for e in [-3.7, 3.7]:
+				draw_rect(Rect2(8, 141.0 + o + e - 1.1, 524, 2.2), Color(0.17, 0.16, 0.17))
+				draw_rect(Rect2(8, 141.0 + o + e - 0.6, 524, 1.0), Color(0.86, 0.88, 0.92))
+		draw_rect(Rect2(262, 160, 38, 38), Color(0.8, 0.77, 0.72))
+		draw_rect(Rect2(262, 160, 38, 3), Color(0.95, 0.95, 0.94))
+		draw_rect(Rect2(262, 164, 38, 3), Color(1.0, 0.8, 0.18))
+		var u: float = fmod(t, 9.0)                # comes in, stops for three seconds, leaves
+		var nose: float
+		if u < 3.0:
+			nose = 320.0 - 340.0 * pow(1.0 - u / 3.0, 2.0)
+		elif u < 6.0:
+			nose = 320.0
+		else:
+			nose = 320.0 + 330.0 * pow((u - 6.0) / 3.0, 2.0)
+		if u < 4.5:
+			for k in 4:
+				S.person(self, k, Vector2(266.0 + k * 7.0, 172.0))
+		_shelter_at(Vector2(262, 160))
+		if nose < 610.0:
+			TramArt.tram(self, func(back: float) -> Vector2: return Vector2(nose - back, 149.6))
+		Art.car(self, Vector2(26.0 + fmod(t * 55.0, 488.0), 111.0), 0.0, D.TYPES[1]["color"], false, t)
+		Art.house(self, 190, 34, 38, 7, false, "meadow")
+		Art.house(self, 340, 34, 38, 3, false, "meadow")
+		TramArt.bubble(self, Vector2(209, 26), 0.7, false, u > 3.2)
+		Icons.draw(self, "rail", Vector2(52, 206), 18.0)
+		Icons.draw(self, "stop", Vector2(96, 206), 18.0)
+		Icons.draw(self, "tram", Vector2(476, 206), 22.0)
+
+
+	func _shelter_at(o: Vector2) -> void:
+		draw_set_transform(o, 0.0, Vector2.ONE)
+		TramArt.shelter(self, Vector2i.ZERO, 0, false)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		TramArt.sign_t(self, o + Vector2(35, 13))

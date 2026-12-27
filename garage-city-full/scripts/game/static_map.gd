@@ -113,12 +113,20 @@ func _hash_part(cells: Rect2i) -> int:
 	for y in range(r.position.y, r.end.y):
 		var a: int = y * D.COLS + r.position.x
 		var b: int = a + r.size.x
-		h = hash([h, sim.road.slice(a, b), sim.ctrl.slice(a, b), sim.oneway.slice(a, b), sim.terrain.slice(a, b), sim.bld.slice(a, b), build_ref.cleared_row(a, b)])
+		h = hash([h, sim.road.slice(a, b), sim.ctrl.slice(a, b), sim.oneway.slice(a, b), sim.terrain.slice(a, b), sim.bld.slice(a, b), sim.rail.slice(a, b), sim.stop.slice(a, b), build_ref.cleared_row(a, b)])
 	return h
 
 
 func _refresh_parts() -> void:
 	var per := {}
+	sim.tram.refresh(sim)
+	for l in sim.tram.lines:              # the crossovers at the ends of a tram line depend on the whole line
+		for pl in l.switches:
+			var box := Rect2(pl[0], Vector2.ZERO).expand(pl[pl.size() - 1]).expand(pl[pl.size() / 2]).grow(8.0)
+			for k in _parts.size():
+				var pc: Rect2i = _parts[k]["cells"]
+				if Rect2(Vector2(pc.position) * D.CELL, Vector2(pc.size) * D.CELL).intersects(box):
+					per[k] = hash([per.get(k, 0), pl])
 	for b in sim.buildings:
 		if not b.removed:
 			for k in _parts.size():

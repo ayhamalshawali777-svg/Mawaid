@@ -18,6 +18,7 @@ const S = preload("res://scripts/game/sprites.gd")
 const Pics = preload("res://scripts/game/pics.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const BridgeArt = preload("res://scripts/game/bridge_art.gd")
+const TramArt = preload("res://scripts/game/tram_art.gd")
 const TREE_FEE := 5            # $ to fell and remove one tree / bush
 const ROCK_FEE := 10           # $ to break up and haul away one rock
 const TREE_TIME := 1.2         # seconds the excavator needs for a tree
@@ -41,7 +42,14 @@ var clear_ver := 0
 var parts: Array = []
 var sites: Array = []          # garages under construction: {type, x, y, t, dur, fx}
 var site_cells: Dictionary = {} # cell key -> true while builders occupy it
-var fixtures: Array = []       # signals / roundabouts being fitted: {x, y, c, t, dur, cost, free, fx}
+var fixtures: Array = []       # signals, roundabouts, cameras, stations and trams being fitted: {x, y, c, t, dur, cost, free, fx}
+const FIT := {"signal": 1, "round": 2, "radar": 4, "stop": 5, "tram": 6}      # tool -> kind (c) of a fixture
+const FIT_TOOL := {1: "signal", 2: "round", 4: "radar", 5: "stop", 6: "tram"}
+const FIT_TIME := {1: 2.4, 2: 3.6, 4: 2.4, 5: 4.2, 6: 3.2}
+var p_rail: Dictionary = {}    # cells with a tram track that is planned or under construction (sim.rail_problem asks)
+var p_road: Dictionary = {}    # the same for roads
+var _job_rail: Dictionary = {} # the part of them the crews are working on
+var _job_road: Dictionary = {}
 var fixture_cells: Dictionary = {}
 var closing: Array = []        # garages that are to be demolished as soon as their last car has left: {x, y, gtype, refund}
 var rng := RandomNumberGenerator.new()
@@ -96,6 +104,18 @@ func plan_priced() -> Dictionary:
 			var fee: int = int(c.get("fee", 0))
 			var bridge: bool = bool(c.get("bridge", false))
 			var base: int = int(c["cost"]) - fee
+			if bool(c.get("rail", false)):                # tracks have one price; only the clearing can be cheaper
+				if fee > 0 and int(left["clear"]) > 0:
+					left["clear"] = int(left["clear"]) - 1
+					used["clear"] = int(used["clear"]) + 1
+					fee = 0
+				fee = _scaled(fee, float(sim.price_k["clear"]), carry, "clear")
+				saved += int(e["cost"]) - (base + fee)
+				c["cost"] = base + fee
+				c["fee"] = fee
+				fee_total += fee
+				entries.append(c)
+				continue
 			var key := "bridge" if bridge else ("road" if int(c["k"]) == 1 else "avenue")
 			if fee > 0 and int(left["clear"]) > 0:
 				left["clear"] = int(left["clear"]) - 1
@@ -173,7 +193,11 @@ func plan_add(x: int, y: int, k: int) -> String:
 	var key := key_of(x, y)
 	if reserved.has(key) or site_cells.has(key):
 		return "skip"
-	var r: Array = sim.plan_cell(x, y, k)
+	if plan_idx.has(key) and bool(plan[plan_idx[key]].get("rail", false)):
+		return "err.plan_first"
+	if fixture_cells.has(key) and sim.road[key] == 0:
+		return "err.working"
+	var r: Array = sim.plan_cell(x, y, k, self)
 	var fee := 0
 	if str(r[0]) == "":
 		fee = clear_fee(x, y)
@@ -193,8 +217,46 @@ func plan_add(x: int, y: int, k: int) -> String:
 		return str(r[0])
 	plan.append({"x": x, "y": y, "k": k, "cost": int(r[1]), "fee": fee})
 	plan_idx[key] = plan.size() - 1
+	p_road[key] = true
 	plan_ver += 1
 	return ""
+
+
+## Why no tram track can be planned here ("" = it can, "skip" = there is or will be one).
+func rail_problem(x: int, y: int) -> String:
+	if not sim.inb(x, y):
+		return "skip"
+	var key := key_of(x, y)
+	if p_rail.has(key):
+		return "skip"
+	if plan_idx.has(key):
+		return "err.plan_first"               # a road that is only planned: it has to be built before the track crosses it
+	if reserved.has(key) or fixture_cells.has(key):
+		return "err.working"
+	for yy in range(y - 1, y + 2):
+		for xx in range(x - 1, x + 2):
+			if xx >= 0 and xx < COLS and site_cells.has(key_of(xx, yy)):
+				return "err.rail_near"
+	return sim.rail_problem(x, y, self)
+
+
+## Adds a piece of tram track to the plan. Same return values as plan_add.
+func plan_add_rail(x: int, y: int) -> String:
+	var err := rail_problem(x, y)
+	if err != "":
+		return err
+	var fee := clear_fee(x, y)
+	var key := key_of(x, y)
+	plan.append({"x": x, "y": y, "k": 0, "cost": int(D.TOOL_INFO["rail"]["cost"]) + fee, "fee": fee, "rail": true})
+	plan_idx[key] = plan.size() - 1
+	p_rail[key] = true
+	plan_ver += 1
+	return ""
+
+
+func plan_is_rail(x: int, y: int) -> bool:
+	var key := key_of(x, y)
+	return plan_idx.has(key) and bool(plan[plan_idx[key]].get("rail", false))
 
 
 ## Adds a bridge tile to the plan (the bridge crew builds it). Same return values as plan_add.
@@ -212,6 +274,8 @@ func plan_add_bridge(x: int, y: int) -> String:
 		var e: Dictionary = plan[plan_idx[key]]
 		if bool(e.get("bridge", false)):
 			return "skip"
+		if bool(e.get("rail", false)):
+			return "err.plan_first"
 		e["bridge"] = true
 		e["cost"] = cost
 		e["fee"] = 0
@@ -219,6 +283,7 @@ func plan_add_bridge(x: int, y: int) -> String:
 		return ""
 	plan.append({"x": x, "y": y, "k": 1, "cost": cost, "fee": 0, "bridge": true})
 	plan_idx[key] = plan.size() - 1
+	p_road[key] = true
 	plan_ver += 1
 	return ""
 
@@ -229,9 +294,20 @@ func site_free(x: int, y: int) -> bool:
 	for yy in range(y, y + 2):
 		for xx in range(x, x + 2):
 			var k := key_of(xx, yy)
-			if site_cells.has(k) or reserved.has(k) or plan_idx.has(k):
+			if site_cells.has(k) or reserved.has(k) or plan_idx.has(k) or fixture_cells.has(k):
 				return false
-	return true
+	return not beside_planned_rail(x, y, 2, 2)
+
+
+## Will there be a tram track right beside this spot?
+func beside_planned_rail(x: int, y: int, w: int, h: int) -> bool:
+	if p_rail.is_empty():
+		return false
+	for yy in range(y - 1, y + h + 1):
+		for xx in range(maxi(0, x - 1), mini(COLS, x + w + 1)):
+			if p_rail.has(key_of(xx, yy)):
+				return true
+	return false
 
 
 func site_time(type: int) -> float:
@@ -433,7 +509,7 @@ func _closing_at(x: int, y: int) -> int:
 ## ------------------------------------------------------------------ cancelling work that is under way
 ## What is being built or demolished on this tile right now? {} when nothing. Otherwise
 ## {kind: "job" | "site" | "fixture", what: "road" | "avenue" | "bridge" | "demo" | "garage" | "signal" | "round" | "garage_demo",
-##  type: garage type, back: money the player gets back (negative = must pay to restore), x, y, w: the tile / 2x2 spot that is worked on}.
+##  (also "rail", "radar", "stop", "tram"), type: garage type, back: money the player gets back (negative = must pay to restore), x, y, w: the tile / 2x2 spot that is worked on}.
 func work_at(x: int, y: int) -> Dictionary:
 	if not sim.inb(x, y):
 		return {}
@@ -443,7 +519,7 @@ func work_at(x: int, y: int) -> Dictionary:
 			var c: Dictionary = cells[k]
 			if int(c["x"]) != x or int(c["y"]) != y or int(c["stage"]) >= 3 or bool(c.get("cancel", false)):
 				continue
-			var what := "demo" if bool(c["demo"]) else ("bridge" if bool(c["br"]) else ("road" if int(c["k"]) == 1 else "avenue"))
+			var what := "demo" if bool(c["demo"]) else "rail" if bool(c["rail"]) else ("bridge" if bool(c["br"]) else ("road" if int(c["k"]) == 1 else "avenue"))
 			var back: int = 0 if bool(c["demo"]) else int(c["cost"])
 			if not bool(c["demo"]) and _dig_stays(job, k):
 				back -= int(c.get("fee", 0))      # the excavator has done (or is doing) its part
@@ -459,7 +535,7 @@ func work_at(x: int, y: int) -> Dictionary:
 		return {"kind": "closing", "what": "garage_closing", "type": int(ce["gtype"]), "back": 0, "x": int(ce["x"]), "y": int(ce["y"]), "w": 2}
 	for f in fixtures:
 		if int(f["x"]) == x and int(f["y"]) == y:
-			return {"kind": "fixture", "what": "signal" if int(f["c"]) == 1 else "round", "type": 0, "back": int(f["cost"]), "x": x, "y": y, "w": 1}
+			return {"kind": "fixture", "what": FIT_TOOL[int(f["c"])], "type": 0, "back": int(f["cost"]), "x": x, "y": y, "w": 1}
 	return {}
 
 
@@ -491,7 +567,7 @@ func cancel_work(x: int, y: int) -> String:
 					if int(c["x"]) == x and int(c["y"]) == y and int(c["stage"]) < 3 and not bool(c.get("cancel", false)):
 						c["cancel"] = true
 						c["shown"] = true
-						reserved.erase(key_of(x, y))
+						_free_cell(key_of(x, y))
 						var dig: Array = job["dig"]
 						for pos in range(dig.size() - 1, -1, -1):        # a tree / rock nobody has started on is left alone
 							if int(dig[pos]["k"]) == k and pos > int(job["dig_i"]):
@@ -502,7 +578,7 @@ func cancel_work(x: int, y: int) -> String:
 				if left == 0:
 					for c2 in cells:
 						if not bool(c2.get("cancel", false)):
-							reserved.erase(key_of(int(c2["x"]), int(c2["y"])))
+							_free_cell(key_of(int(c2["x"]), int(c2["y"])))
 					jobs.remove_at(j)             # nothing left to do: the crew packs up
 				clear_ver += 1
 				sim.net_ver += 1
@@ -540,7 +616,7 @@ func cancel_work(x: int, y: int) -> String:
 					continue
 				sim.money += back
 				if bool(f["free"]):
-					var ft := "signal" if int(f["c"]) == 1 else "round"
+					var ft: String = FIT_TOOL[int(f["c"])]
 					sim.free[ft] = sim.free_uses(ft) + 1
 				fixture_cells.erase(key_of(x, y))
 				fixtures.remove_at(i)
@@ -585,6 +661,42 @@ func start_fixture(c: int, x: int, y: int) -> String:
 	return ""
 
 
+## Pays for a speed camera, a station or a tram and sends the fitters. Returns "" or an error key.
+func start_extra(tool_id: String, x: int, y: int) -> String:
+	var err := extra_problem(tool_id, x, y)
+	if err != "":
+		return err
+	var cost: int = int(D.TOOL_INFO[tool_id]["cost"])
+	if sim.money < cost:
+		return "err.money"
+	sim.money -= cost
+	var c: int = FIT[tool_id]
+	fixtures.append({"x": x, "y": y, "c": c, "t": 0.0, "dur": FIT_TIME[c], "cost": cost, "free": false, "fx": 0.0})
+	fixture_cells[key_of(x, y)] = true
+	if tool_id == "stop":
+		cleared[key_of(x, y)] = true
+		clear_ver += 1
+	sim.sfx.emit("place")
+	return ""
+
+
+func extra_problem(tool_id: String, x: int, y: int) -> String:
+	if not sim.inb(x, y):
+		return "err.space"
+	var key := key_of(x, y)
+	if tool_id == "tram":
+		var l = sim.tram.line_at.get(key)
+		var ordered := 0
+		for f in fixtures:
+			if int(f["c"]) == 6 and l != null and sim.tram.line_at.get(key_of(int(f["x"]), int(f["y"]))) == l:
+				ordered += 1
+		return sim.tram.problem(sim, key, ordered)
+	if fixture_cells.has(key) or reserved.has(key) or site_cells.has(key) or plan_idx.has(key):
+		return "err.working"
+	var err: String = sim.extra_problem(tool_id, x, y)
+	return "err.stop_there" if err == "skip" else err
+
+
 func _step_fixtures(delta: float) -> void:
 	var i := 0
 	while i < fixtures.size():
@@ -602,10 +714,18 @@ func _step_fixtures(delta: float) -> void:
 				"age": 0.0, "life": rng.randf_range(0.3, 0.6), "r": rng.randf_range(1.2, 2.2), "col": Color(1.0, 0.85, 0.4, 0.9)})
 		if float(f["t"]) >= float(f["dur"]):
 			fixture_cells.erase(key_of(int(f["x"]), int(f["y"])))
-			if not sim.place_ctrl_prepaid(int(f["x"]), int(f["y"]), int(f["c"])):
-				sim.money += int(f["cost"])            # the junction is gone: refund
+			var what: String = FIT_TOOL[int(f["c"])]
+			var fitted: bool
+			if int(f["c"]) <= 2:
+				fitted = sim.place_ctrl_prepaid(int(f["x"]), int(f["y"]), int(f["c"]))
+			else:
+				fitted = sim.place_extra_prepaid(what, int(f["x"]), int(f["y"]))
+				if fitted:
+					sim.sfx.emit("done")
+			if not fitted:
+				sim.money += int(f["cost"])            # the junction (or the track) is gone: refund
 				if bool(f["free"]):
-					sim.free[("signal" if int(f["c"]) == 1 else "round")] = sim.free_uses("signal" if int(f["c"]) == 1 else "round") + 1
+					sim.free[what] = sim.free_uses(what) + 1
 			fixtures.remove_at(i)
 		else:
 			i += 1
@@ -638,7 +758,7 @@ func plan_refund() -> int:
 func plan_add_demo(x: int, y: int, first: bool) -> String:
 	if not sim.inb(x, y):
 		return "skip"
-	var info: Dictionary = sim.erase_info(x, y)
+	var info: Dictionary = sim.erase_info(x, y, first)
 	var key := key_of(x, y)
 	if bool(info.get("garage", false)):
 		key = key_of(int(info["gx"]), int(info["gy"]))
@@ -659,6 +779,8 @@ func plan_add_demo(x: int, y: int, first: bool) -> String:
 	var gy: int = int(info.get("gy", y))
 	plan.append({"x": gx if info["garage"] else x, "y": gy if info["garage"] else y, "k": 1, "cost": 0, "fee": 0, "demo": true,
 		"garage": bool(info["garage"]), "busy": bool(info.get("busy", false)), "refund": int(info["refund"]), "gtype": int(info.get("gtype", 0))})
+	if info.has("tram"):
+		plan[plan.size() - 1]["tram_ref"] = weakref(info["tram"])
 	plan_idx[key] = plan.size() - 1
 	plan_ver += 1
 	return ""
@@ -704,14 +826,28 @@ func plan_clear() -> void:
 	if plan.is_empty():
 		return
 	plan.clear()
-	plan_idx.clear()
+	_reindex()
 	plan_ver += 1
 
 
 func _reindex() -> void:
 	plan_idx.clear()
+	p_rail = _job_rail.duplicate()
+	p_road = _job_road.duplicate()
 	for i in plan.size():
-		plan_idx[key_of(int(plan[i]["x"]), int(plan[i]["y"]))] = i
+		var key := key_of(int(plan[i]["x"]), int(plan[i]["y"]))
+		plan_idx[key] = i
+		if bool(plan[i].get("rail", false)):
+			p_rail[key] = true
+		elif not bool(plan[i].get("demo", false)):
+			p_road[key] = true
+
+
+## A crew is done with this tile (or it was cancelled).
+func _free_cell(key: int) -> void:
+	reserved.erase(key)
+	if _job_rail.erase(key) or _job_road.erase(key):
+		_reindex()
 
 
 ## Approves the plan: pays for it and sends the crew. Returns "" or an error key.
@@ -731,15 +867,24 @@ func confirm() -> String:
 	for e in pr["entries"]:
 		if bool(e.get("garage", false)):
 			start_demo_site(e)
+		elif e.has("tram_ref"):
+			var tr = (e["tram_ref"] as WeakRef).get_ref()
+			if tr != null:
+				sim.tram.sell(sim, tr)
 		else:
 			entries.append(e)
 	if not entries.is_empty():
 		var job := _make_job(entries)
 		jobs.append(job)
 		for c in job["cells"]:
-			reserved[key_of(int(c["x"]), int(c["y"]))] = true
+			var ck := key_of(int(c["x"]), int(c["y"]))
+			reserved[ck] = true
+			if bool(c["rail"]):
+				_job_rail[ck] = true
+			elif not bool(c["demo"]):
+				_job_road[ck] = true
 	plan.clear()
-	plan_idx.clear()
+	_reindex()
 	plan_ver += 1
 	sim.sfx.emit("place")
 	return ""
@@ -855,7 +1000,7 @@ func _make_job(entries: Array) -> Dictionary:
 	var cells: Array = []
 	var ok := {}
 	for e in entries:
-		cells.append({"x": int(e["x"]), "y": int(e["y"]), "k": int(e["k"]), "cost": int(e["cost"]), "fee": int(e.get("fee", 0)), "stage": 0, "shown": false, "ok": true, "ri": 0, "br": bool(e.get("bridge", false)), "demo": bool(e.get("demo", false))})
+		cells.append({"x": int(e["x"]), "y": int(e["y"]), "k": int(e["k"]), "cost": int(e["cost"]), "fee": int(e.get("fee", 0)), "stage": 0, "shown": false, "ok": true, "ri": 0, "br": bool(e.get("bridge", false)), "rail": bool(e.get("rail", false)), "demo": bool(e.get("demo", false))})
 		ok[int(e["y"]) * COLS + int(e["x"])] = true
 	# the crew's drive: in from the map edge on the cheapest way (roads first, never through buildings),
 	# along the planned tiles (detours between separate pieces), and out again
@@ -888,7 +1033,10 @@ func _make_job(entries: Array) -> Dictionary:
 		cum.append(d)
 	var all_br := true
 	var all_demo := true
+	var all_rail := true
 	for c in cells:
+		if not bool(c["rail"]):
+			all_rail = false
 		if not bool(c["br"]):
 			all_br = false
 		if not bool(c["demo"]):
@@ -907,7 +1055,7 @@ func _make_job(entries: Array) -> Dictionary:
 	var exitp := _edge_point(pts[pts.size() - 1])
 	var la: float = entry.distance_to(pts[0])
 	var lx: float = (pts[pts.size() - 1] as Vector2).distance_to(exitp)
-	return {"bridge": all_br, "demo": all_demo, "cells": cells, "pts": pts, "cum": cum, "ltot": d, "entry": entry, "exit": exitp, "la": la, "lx": lx, "t": 0.0,
+	return {"bridge": all_br, "demo": all_demo, "rail": all_rail, "cells": cells, "pts": pts, "cum": cum, "ltot": d, "entry": entry, "exit": exitp, "la": la, "lx": lx, "t": 0.0,
 		"lead": -la, "hist": [Vector2(0.0, -la)], "wa": wa, "wb": wb, "ca": _centre(first), "cb": _centre(lastc), "ok": ok,
 		"u": [-9999.0, -9999.0, -9999.0], "bump": 0.0, "pend_road": false, "pend_clear": false,
 		"dig": dig, "dig_i": 0, "dstate": 1 if not dig.is_empty() else 3, "dpos": Vector2.ZERO, "dang": 0.0, "dwork": 0.0, "dfx": 0.0,
@@ -925,7 +1073,7 @@ func update(delta_real: float) -> void:
 		if _step_job(jobs[i], delta):
 			for c in jobs[i]["cells"]:
 				if not bool(c.get("cancel", false)):        # (a cancelled tile may already belong to a new job)
-					reserved.erase(key_of(int(c["x"]), int(c["y"])))
+					_free_cell(key_of(int(c["x"]), int(c["y"])))
 			if not bool(jobs[i]["demo"]):
 				sim.sfx.emit("done")
 			jobs.remove_at(i)
@@ -1123,6 +1271,8 @@ func _step_job(job: Dictionary, delta: float) -> bool:
 				sim.sfx.emit("w_brake")                          # the crew waits behind the excavator
 			elif working and bool(job.get("demo", false)):
 				sim.sfx.emit("w_breaker")
+			elif working and bool(job.get("rail", false)):
+				sim.sfx.emit("w_hammer")
 			elif working and bool(job.get("bridge", false)):
 				sim.sfx.emit("w_pile" if rng.randf() < 0.5 else "w_hammer")
 			sim.sfx.emit("w_truck")
@@ -1153,6 +1303,8 @@ func _step_job(job: Dictionary, delta: float) -> bool:
 				laid = sim.build("erase", int(c["x"]), int(c["y"])) == ""      # the crew has broken it up: now it is gone
 			elif bool(c["br"]):
 				laid = sim.place_bridge_prepaid(int(c["x"]), int(c["y"]))
+			elif bool(c["rail"]):
+				laid = sim.place_extra_prepaid("rail", int(c["x"]), int(c["y"]), false)
 			else:
 				laid = sim.place_road_prepaid(int(c["x"]), int(c["y"]), int(c["k"]), false)
 			if laid:
@@ -1235,7 +1387,8 @@ func _path_ang(job: Dictionary, u: float) -> float:
 func _live(x: int, y: int) -> bool:
 	if not sim.inb(x, y):
 		return false
-	return sim.road[sim.idx(x, y)] > 0 or plan_idx.has(key_of(x, y)) or reserved.has(key_of(x, y))
+	var key := key_of(x, y)
+	return sim.road[key] > 0 or ((plan_idx.has(key) or reserved.has(key)) and not p_rail.has(key))
 
 
 func _horizontal(x: int, y: int) -> bool:
@@ -1268,6 +1421,13 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 			var stage: int = int(c["stage"])
 			if bool(c["demo"]):
 				_demo_cell(ci, o, x, y, stage, at)
+			elif bool(c["rail"]):
+				if stage == 0 or sim.road[sim.idx(x, y)] > 0:
+					TramArt.blueprint(ci, sim, self, x, y, 0.42, false)
+				else:
+					_dirt(ci, o, x, y)
+					if stage >= 2:
+						TramArt.works(ci, sim, self, x, y)
 			elif bool(c["br"]):
 				var ax := bridge_dir(x, y)
 				if stage == 0:
@@ -1290,10 +1450,19 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 		var px: int = int(e["x"])
 		var py: int = int(e["y"])
 		var o2 := Vector2(px * CELL, py * CELL)
+		if e.has("tram_ref"):
+			var tr = (e["tram_ref"] as WeakRef).get_ref()
+			if tr != null:
+				var mp: Vector2 = tr.middle()
+				S.ring(ci, mp, 34.0 + 2.0 * sin(at * 5.0), 3.0, Color(1.0, 0.3, 0.2, 0.95))
+				S.glow(ci, mp, 52.0, Color(1.0, 0.2, 0.15, 0.4))
+			continue
 		if bool(e.get("demo", false)):
 			_demo_cell(ci, o2, px, py, -1, at)
 			continue
-		if bool(e.get("bridge", false)):
+		if bool(e.get("rail", false)):
+			TramArt.blueprint(ci, sim, self, px, py, live, short)
+		elif bool(e.get("bridge", false)):
 			_ghost_bridge(ci, px, py, bridge_dir(px, py), Color(1.0, 0.35, 0.28) if short else Color(0.2, 0.75, 0.8))
 		else:
 			_blueprint(ci, px, py, int(e["k"]), live, short)
@@ -1414,7 +1583,9 @@ func draw_fixtures(ci: CanvasItem, at: float) -> void:
 		var pulse: float = 0.5 + 0.5 * sin(at * 8.0)
 		S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.7, 0.2, 0.16 + 0.1 * pulse))
 		S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.7, 0.2, 0.9), false, 2.0)
-		if int(f["c"]) == 2:
+		if int(f["c"]) >= 4:
+			TramArt.fitting(ci, sim, f, p, at)
+		elif int(f["c"]) == 2:
 			ci.draw_arc(cp, 12.0, -PI * 0.5, -PI * 0.5 + TAU * p, 28, Color(0.95, 0.95, 1.0, 0.95), 3.0)
 			S.dot(ci, cp, 5.0 * p, Color(0.3, 0.6, 0.3, 0.9))
 		else:
@@ -1642,6 +1813,15 @@ func draw_vehicles(ci: CanvasItem, at: float) -> void:
 						CArt.dozer(ci, pos, ang, at)
 					_:
 						CArt.flatbed(ci, pos, ang, at, 2)       # carts the rubble away
+				continue
+			if bool(job.get("rail", false)):
+				match q:
+					0:
+						CArt.dozer(ci, pos, ang, at)
+					1:
+						CArt.flatbed(ci, pos, ang, at, 1)       # the rails
+					_:
+						CArt.crane(ci, pos, ang, at)
 				continue
 			if bool(job.get("bridge", false)):
 				match q:

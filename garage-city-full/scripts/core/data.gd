@@ -38,6 +38,10 @@ const TOOL_INFO := {
 	"oneway": {"name": "One-way", "cost": 1},
 	"bay": {"name": "+Bay", "cost": 70},
 	"turbo": {"name": "Turbo", "cost": 80},
+	"radar": {"name": "Speed camera", "cost": 30},
+	"rail": {"name": "Tram track", "cost": 5},
+	"stop": {"name": "Tram station", "cost": 10},
+	"tram": {"name": "Tram", "cost": 80},
 }
 
 const BAY_COST := [70, 110, 160]

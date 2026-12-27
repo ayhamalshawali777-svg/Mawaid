@@ -1,7 +1,7 @@
 extends SceneTree
 ## Makes the finished pictures the game shows (res://assets/pics). Run it again, windowed, after changing the art
 ## (art.gd, icons.gd), the stages (levels.gd) or the letters on the garages, and commit the result:
-##   godot --path . -s tools/art/make_pics.gd
+##   godot --path . -s tools/art/make_pics.gd            (-- sprites: only the cars, trams, signs and icons)
 
 const D = preload("res://scripts/core/data.gd")
 const Art = preload("res://scripts/game/art.gd")
@@ -25,6 +25,10 @@ func _init() -> void:
 
 
 func _run() -> void:
+	if OS.get_cmdline_user_args().has("sprites"):          # only the sprite bank
+		await _sprites()
+		quit()
+		return
 	var before: String = Save.get_setting("lang")
 	await _sprites()
 	for r in Lv.REGIONS:
@@ -44,7 +48,7 @@ func _run() -> void:
 func _sprites() -> void:
 	var img: Image = SpriteSheet.shapes()
 	S.tex = ImageTexture.create_from_image(img)          # the art itself may use the simple shapes
-	var got: Image = await Render.render(root, SpriteSheet.new(), Vector2i(S.SIZE.x, S.ICON_Y - S.CAR_Y + S.ICON_PX * 2))
+	var got: Image = await Render.render(root, SpriteSheet.new(), Vector2i(S.SIZE.x, S.SIZE.y - S.CAR_Y))
 	img.blit_rect(got, Rect2i(Vector2i.ZERO, got.get_size()), Vector2i(0, S.CAR_Y))
 	Render.save(img, S.PICTURE, true, true)
 

@@ -49,6 +49,33 @@ static func star_points(c: Vector2, r: float) -> PackedVector2Array:
 ## Draws icon `id` centred at `c`, fitting a square of side 2*r.
 static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color = Color.WHITE) -> void:
 	match id:
+		"radar":
+			ci.draw_line(c + Vector2(-r * 0.1, 0), c + Vector2(-r * 0.1, r), Color(0.75, 0.78, 0.84), r * 0.2)
+			rr(ci, Rect2(c.x - r * 0.95, c.y - r * 0.8, r * 1.5, r * 0.95), Color(0.96, 0.97, 0.99), r * 0.2)
+			ci.draw_rect(Rect2(c.x - r * 0.95, c.y - r * 0.12, r * 1.5, r * 0.16), Color(1.0, 0.72, 0.1))
+			ci.draw_circle(c + Vector2(r * 0.12, -r * 0.42), r * 0.27, Color(0.08, 0.1, 0.15))
+			ci.draw_circle(c + Vector2(r * 0.12, -r * 0.42), r * 0.17, Color(0.25, 0.5, 0.85))
+			for k in 3:
+				var a := -0.6 + k * 0.6
+				ci.draw_line(c + Vector2(r * 0.62, -r * 0.35) + Vector2(cos(a), sin(a)) * r * 0.12, c + Vector2(r * 0.62, -r * 0.35) + Vector2(cos(a), sin(a)) * r * 0.46, Color(1, 0.92, 0.5), r * 0.12)
+		"rail":
+			for k in 4:
+				ci.draw_rect(Rect2(c.x - r + k * r * 0.54, c.y - r * 0.68, r * 0.26, r * 1.36), Color(0.62, 0.45, 0.3))
+			for s in [-0.36, 0.36]:
+				ci.draw_line(c + Vector2(-r * 1.08, r * s), c + Vector2(r * 1.02, r * s), Color(0.35, 0.37, 0.42), r * 0.26)
+				ci.draw_line(c + Vector2(-r * 1.08, r * s - r * 0.04), c + Vector2(r * 1.02, r * s - r * 0.04), Color(0.88, 0.9, 0.94), r * 0.13)
+		"stop":
+			ci.draw_rect(Rect2(c.x - r, c.y + r * 0.72, r * 2.0, r * 0.24), Color(0.8, 0.78, 0.74))
+			ci.draw_rect(Rect2(c.x - r * 0.85, c.y - r * 0.4, r * 1.2, r * 1.12), Color(0.6, 0.82, 0.92, 0.5))
+			for x in [-0.85, 0.35]:
+				ci.draw_line(c + Vector2(r * x, -r * 0.4), c + Vector2(r * x, r * 0.72), Color(0.85, 0.88, 0.92), r * 0.12)
+			rr(ci, Rect2(c.x - r, c.y - r * 0.68, r * 1.5, r * 0.32), Color(0.3, 0.68, 0.86), r * 0.1)
+			ci.draw_rect(Rect2(c.x - r * 0.62, c.y + r * 0.22, r * 0.76, r * 0.16), Color(0.75, 0.52, 0.3))
+			ci.draw_line(c + Vector2(r * 0.8, -r * 0.5), c + Vector2(r * 0.8, r * 0.72), Color(0.85, 0.88, 0.92), r * 0.12)
+			ci.draw_circle(c + Vector2(r * 0.8, -r * 0.62), r * 0.32, Color(0.15, 0.5, 0.9))
+			ci.draw_circle(c + Vector2(r * 0.8, -r * 0.62), r * 0.13, Color.WHITE)
+		"tram":
+			_mini_tram(ci, c + Vector2(0, -r * 0.02), r * 1.02, Color(0.93, 0.25, 0.22) if col == Color.WHITE else col, Color(0.88, 0.95, 1.0) if col == Color.WHITE else Color.WHITE)
 		"undo":
 			ci.draw_arc(c + Vector2(r * 0.05, r * 0.12), r * 0.62, -PI * 0.75, PI * 0.62, 24, col, r * 0.24, true)
 			_poly(ci, [Vector2(-0.95, -0.42), Vector2(-0.12, -0.95), Vector2(-0.1, 0.12)], c, r, col)
@@ -286,3 +313,13 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color = 
 			ci.draw_line(c + Vector2(-0.25, 0.25) * r, c + Vector2(0.25, -0.25) * r, Color(1, 1, 1, 0.6), r * 0.1)
 		_:
 			ci.draw_circle(c, r * 0.5, col)
+
+
+static func _mini_tram(ci: CanvasItem, c: Vector2, r: float, col: Color, win := Color(0.1, 0.42, 0.8)) -> void:
+	ci.draw_line(c + Vector2(-r * 0.45, -r * 1.02), c + Vector2(r * 0.45, -r * 1.02), col, r * 0.16)
+	ci.draw_line(c + Vector2(0, -r), c + Vector2(0, -r * 0.7), col, r * 0.16)
+	rrp(ci, Rect2(c.x - r * 0.62, c.y - r * 0.76, r * 1.24, r * 1.4), col, r * 0.26)
+	ci.draw_rect(Rect2(c.x - r * 0.42, c.y - r * 0.5, r * 0.84, r * 0.56), win)
+	for s in [-1.0, 1.0]:
+		ci.draw_circle(c + Vector2(s * r * 0.34, r * 0.34), r * 0.12, win)
+		ci.draw_line(c + Vector2(s * r * 0.36, r * 0.62), c + Vector2(s * r * 0.66, r * 1.0), col, r * 0.17)
