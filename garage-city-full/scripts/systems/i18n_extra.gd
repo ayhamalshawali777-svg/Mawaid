@@ -2,6 +2,8 @@ extends RefCounted
 ## Texts added for the main version: perks, one-way streets, VIP, combos, events, regions, daily challenge.
 
 const EN := {
+	"hud.secs": "%ds", "res.goal": "Cars to serve", "res.time": "Time", "res.max_crash": "Crash limit", "res.max_angry": "Angry limit",
+	"res.max_cars": "Traffic limit", "res.wait": "Average wait", "res.vip": "VIP guests", "res.combo": "Combos", "res.secs": "%.1fs",
 	"help.p1.t": "Cars need garages",
 	"help.p1.b": "Houses send out cars. Every car wants a garage of the SAME colour.\nConnect each house to the right garage with roads. Cars share themselves out over all garages of their colour.",
 	"help.p2.t": "Plan, then build",
@@ -45,7 +47,6 @@ const EN := {
 	"backup.restore_title": "Restore on this device", "backup.paste_hint": "Paste your code here", "backup.paste": "Paste", "backup.restore": "Restore",
 	"backup.restored": "Restored! +%d stars.", "backup.nothing_new": "Nothing new: this device already has that progress.",
 	"backup.err_format": "That is not a valid progress code.", "backup.err_check": "The code has a typo. Check it and try again.", "backup.err_version": "This code is from a newer version of the game.",
-
 	"lm.road": "PLAIN ROAD ONLY", "lm.served": "OPENS AFTER %d CARS",
 	"toast.venue_new": "A new building has opened in town!", "toast.venue_open": "It is open - connect it with a road!",
 	"pop.newvenue": "New building", "intro.venue": "New building: %s - %s",
@@ -70,7 +71,6 @@ const EN := {
 	"region.2.name": "Old Town", "region.2.desc": "One-way streets, VIP guests and power cuts.",
 	"region.3.name": "Sunset Highway", "region.3.desc": "Combo jobs, festivals and a fast highway.",
 	"region.4.name": "Frost Metro", "region.4.desc": "Ice, storms and everything at once.",
-
 	"err.fixed": "This road is built into the city and cannot be removed. Only things you built on it can.",
 	"toast.blackout": "POWER CUT! Signals are dark - junctions can crash!",
 	"toast.festival": "FESTIVAL! Twice the traffic for a while.",
@@ -144,7 +144,6 @@ const EN := {
 	"menu.world": "Choose a region", "menu.daily": "Daily Challenge", "menu.endless2": "Endless City",
 	"menu.region_locked": "Finish the previous region",
 	"menu.endless_locked": "Finish all %d stages to unlock", "menu.endless_need": "You must finish all the stages first. Stages finished so far: %d / %d.", "notice.ok": "OK",
-
 	"daily.mod.rush": "Rush Day: cars come faster",
 	"daily.mod.vip": "VIP Day: many VIP guests",
 	"daily.mod.storm": "Stormy Day: slippery roads and crashes",
@@ -162,17 +161,14 @@ const EN := {
 	"mech.festival": "Festivals double the traffic for a short time.",
 	"mech.perks": "Every now and then pick a perk card to boost your city.",
 	"mech.title": "New in this level",
-	"stat.vip": "VIP served: %d", "stat.combo": "Combos done: %d",
 	"hud.blackout": "POWER CUT", "hud.festival": "FESTIVAL",
 	"region.0.tip": "Connect each house to a garage of the same colour. Keep junctions simple!",
 	"region.1.tip": "Rivers cut the map. Bridges cross water and cross other roads safely. Use perk cards wisely.",
 	"region.2.tip": "Streets here are built in: use the one-way arrows to your advantage and watch for VIP guests.",
 	"region.3.tip": "Combo cars need two garages in a row. The fast highway is yours - guard your junctions.",
 	"region.4.tip": "Ice and storms make roads dangerous. Expect everything: VIPs, combos, power cuts, festivals.",
-
 	"stage.3.tip": "Green Charge garages are slow but pay well. Give them an extra bay!",
 	"stage.4.tip": "ROUNDABOUTS never crash and keep traffic flowing. Roadworks may block a street - plan a second route!",
-
 	"stage.7.tip": "A river splits the city! From now on you pick a PERK CARD every so often - choose what your city needs.",
 	"stage.13.tip": "Old Town streets are already built, some are ONE-WAY. Use the new One-way tool to make your own fast streets.",
 	"stage.14.tip": "VIP guests (gold crown) pay 3x but lose patience quickly - and missing one costs 2 strikes.",
@@ -187,6 +183,8 @@ const EN := {
 }
 
 const AR := {
+	"hud.secs": "%d ث", "res.goal": "سيارات مطلوبة", "res.time": "الوقت", "res.max_crash": "حد الحوادث", "res.max_angry": "حد الغاضبين",
+	"res.max_cars": "حد الازدحام", "res.wait": "متوسط الانتظار", "res.vip": "ضيوف مهمون", "res.combo": "مهام مزدوجة", "res.secs": "%.1f",
 	"help.p1.t": "السيارات تحتاج كراجات",
 	"help.p1.b": "البيوت ترسل سيارات، وكل سيارة تريد كراجاً بنفس لونها.\nصِل كل بيت بالكراج المناسب بالطرق. والسيارات تتوزع وحدها على كل الكراجات التي بلونها.",
 	"help.p2.t": "خطّط ثم ابنِ",
@@ -230,7 +228,6 @@ const AR := {
 	"backup.restore_title": "الاستعادة على هذا الجهاز", "backup.paste_hint": "الصق رمزك هنا", "backup.paste": "لصق", "backup.restore": "استعادة",
 	"backup.restored": "تمت الاستعادة! +%d نجمة.", "backup.nothing_new": "لا جديد: هذا الجهاز يحوي هذا التقدم أصلاً.",
 	"backup.err_format": "هذا ليس رمز تقدم صالحاً.", "backup.err_check": "في الرمز خطأ إملائي. راجعه وحاول مرة أخرى.", "backup.err_version": "هذا الرمز من نسخة أحدث من اللعبة.",
-
 	"lm.road": "طريق عادي فقط", "lm.served": "يفتح بعد %d سيارة",
 	"toast.venue_new": "افتُتح مبنى جديد في المدينة!", "toast.venue_open": "فُتح المبنى، صِله بطريق!",
 	"pop.newvenue": "مبنى جديد", "intro.venue": "مبنى جديد: %s - %s",
@@ -255,7 +252,6 @@ const AR := {
 	"region.2.name": "المدينة القديمة", "region.2.desc": "شوارع باتجاه واحد وضيوف مهمون وانقطاع كهرباء.",
 	"region.3.name": "طريق الغروب", "region.3.desc": "مهام مزدوجة ومهرجانات وطريق سريع.",
 	"region.4.name": "مترو الصقيع", "region.4.desc": "جليد وعواصف وكل شيء معاً.",
-
 	"err.fixed": "هذا الطريق جزء من المدينة ولا يمكن إزالته. يمكنك إزالة ما بنيته عليه فقط.",
 	"toast.blackout": "انقطاع الكهرباء! الإشارات مطفأة والتقاطعات خطرة!",
 	"toast.festival": "مهرجان! ضعف الزحام لفترة.",
@@ -329,7 +325,6 @@ const AR := {
 	"menu.world": "اختر منطقة", "menu.daily": "تحدي اليوم", "menu.endless2": "مدينة بلا نهاية",
 	"menu.region_locked": "أنهِ المنطقة السابقة",
 	"menu.endless_locked": "أنهِ كل المراحل (%d) لفتحه", "menu.endless_need": "يجب عليك إنهاء جميع المراحل أولاً. المراحل المنتهية حتى الآن: %d / %d.", "notice.ok": "حسناً",
-
 	"daily.mod.rush": "يوم الذروة: السيارات تأتي أسرع",
 	"daily.mod.vip": "يوم الضيوف: ضيوف مهمون كثيرون",
 	"daily.mod.storm": "يوم عاصف: طرق زلقة وحوادث أكثر",
@@ -347,17 +342,14 @@ const AR := {
 	"mech.festival": "المهرجان يضاعف الزحام لفترة قصيرة.",
 	"mech.perks": "من وقت لآخر تختار بطاقة ميزة لتقوية مدينتك.",
 	"mech.title": "الجديد في هذه المرحلة",
-	"stat.vip": "ضيوف مهمون: %d", "stat.combo": "مهام مزدوجة: %d",
 	"hud.blackout": "انقطاع كهرباء", "hud.festival": "مهرجان",
 	"region.0.tip": "اربط كل بيت بكراج من نفس لونه. وأبقِ التقاطعات بسيطة!",
 	"region.1.tip": "الأنهار تقطع الخريطة. الجسور تعبر الماء وتعبر الطرق الأخرى بأمان. استخدم بطاقات المزايا بحكمة.",
 	"region.2.tip": "الشوارع هنا مبنية مسبقاً: استفد من أسهم الاتجاه الواحد وانتبه للضيوف المهمين.",
 	"region.3.tip": "السيارات المزدوجة تحتاج كراجين متتاليين. الطريق السريع لك، فاحمِ تقاطعاتك.",
 	"region.4.tip": "الجليد والعواصف تجعل الطرق خطرة. توقّع كل شيء: ضيوف مهمون ومهام مزدوجة وانقطاع كهرباء ومهرجانات.",
-
 	"stage.3.tip": "كراجات الشحن الخضراء بطيئة لكنها تدفع جيداً. أعطِها مكاناً إضافياً!",
 	"stage.4.tip": "الدوّارات لا تسبب حوادث وتبقي السير منتظماً. قد تغلق أعمال الطرق شارعاً، فجهّز طريقاً بديلاً!",
-
 	"stage.7.tip": "نهر يقسم المدينة! من الآن ستختار بطاقة ميزة من وقت لآخر، اختر ما تحتاجه مدينتك.",
 	"stage.13.tip": "شوارع المدينة القديمة مبنية مسبقاً وبعضها باتجاه واحد. استخدم أداة الاتجاه الواحد لتصنع شوارعك السريعة.",
 	"stage.14.tip": "الضيوف المهمون (تاج ذهبي) يدفعون 3 أضعاف لكن يفقدون صبرهم بسرعة، وإفشال أحدهم يكلف ضربتين.",

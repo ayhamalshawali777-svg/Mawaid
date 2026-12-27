@@ -509,10 +509,13 @@ func _node(ci: Control, id: String, lv: Dictionary, coins: int, font: Font) -> v
 		ci.draw_colored_polygon(Ui.star_points(p + Vector2(r * 0.7, -r * 0.7), r * 0.3), Color(1.0, 0.85, 0.3))
 	if zoom < 0.55:
 		return
-	var fs: int = int(clampf(14.0 * zoom, 10.0, 22.0))
+	var fs: int = int(clampf(19.0 * zoom, 13.0, 26.0))
 	var y: float = p.y + r + fs + 4.0 * zoom
 	var nm: String = Tr.t("sk.%s.n" % id)
 	var nw: float = font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	while fs > 10 and nw > 1.06 * SX * zoom:          # never into the neighbour
+		fs -= 1
+		nw = font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	ci.draw_string(font, Vector2(p.x - nw * 0.5, y), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.95, 0.97, 1.0) if open else Color(0.55, 0.6, 0.7))
 	var line := "%d/%d" % [cur, mx]
 	var lw: float = font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x

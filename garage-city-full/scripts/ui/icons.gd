@@ -233,6 +233,16 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color = 
 				if (outer[outer.size() - 1] as Vector2).distance_to(inner[0]) > (outer[outer.size() - 1] as Vector2).distance_to(inner[inner.size() - 1]):
 					inner.reverse()
 				ci.draw_colored_polygon(PackedVector2Array(outer + inner), col)
+		"note":
+			ci.draw_line(c + Vector2(-0.3, 0.55) * r, c + Vector2(-0.3, -0.75) * r, col, r * 0.16)
+			ci.draw_line(c + Vector2(0.62, 0.35) * r, c + Vector2(0.62, -0.95) * r, col, r * 0.16)
+			ci.draw_line(c + Vector2(-0.38, -0.68) * r, c + Vector2(0.7, -0.88) * r, col, r * 0.3)
+			ci.draw_circle(c + Vector2(-0.54, 0.58) * r, r * 0.32, col)
+			ci.draw_circle(c + Vector2(0.38, 0.4) * r, r * 0.32, col)
+		"speaker":                    # a loudspeaker
+			ci.draw_colored_polygon(PackedVector2Array([c + Vector2(-0.95, -0.32) * r, c + Vector2(-0.5, -0.32) * r, c + Vector2(0.05, -0.8) * r, c + Vector2(0.05, 0.8) * r, c + Vector2(-0.5, 0.32) * r, c + Vector2(-0.95, 0.32) * r]), col)
+			ci.draw_arc(c + Vector2(0.1, 0) * r, r * 0.42, -0.9, 0.9, 10, col, r * 0.16, true)
+			ci.draw_arc(c + Vector2(0.1, 0) * r, r * 0.8, -0.9, 0.9, 14, col, r * 0.16, true)
 		"cloud":
 			ci.draw_circle(c + Vector2(-0.4, 0.1) * r, r * 0.42, col)
 			ci.draw_circle(c + Vector2(0.05, -0.2) * r, r * 0.55, col)

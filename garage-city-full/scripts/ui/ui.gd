@@ -203,6 +203,7 @@ static func label(text: String, size: int = 18, color: Color = C_TEXT, align: in
 	var l := Label.new()
 	l.text = text
 	l.text_direction = Tr.text_dir() as Control.TextDirection
+	l.layout_direction = Control.LAYOUT_DIRECTION_LTR         # "right" stays right, also inside a mirrored row
 	if Tr.is_ar():
 		l.language = "ar"
 		l.add_theme_constant_override("line_spacing", -7)     # the Arabic font has very tall lines
@@ -227,11 +228,20 @@ class StarRow extends Control:
 	var count := 0
 	var total := 3
 	var size_r := 14.0
-	func _init(n: int = 0, r: float = 14.0) -> void:
+	var _t := 9.0
+	## With `pop` the earned stars jump in one after the other.
+	func _init(n: int = 0, r: float = 14.0, pop: bool = false) -> void:
 		count = n
 		size_r = r
+		_t = 0.0 if pop else 9.0
+		set_process(pop)
 		custom_minimum_size = Vector2(total * (r * 2.3), r * 2.2)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _process(delta: float) -> void:
+		_t += delta
+		queue_redraw()
+		if _t > 2.4:
+			set_process(false)
 	func _star(c: Vector2, r: float) -> PackedVector2Array:
 		var pts := PackedVector2Array()
 		for k in 10:
@@ -242,8 +252,10 @@ class StarRow extends Control:
 	func _draw() -> void:
 		for i in total:
 			var c := Vector2(size_r * 1.15 + i * size_r * 2.3, size_r * 1.1)
-			var pts := _star(c, size_r)
-			if i < count:
-				draw_colored_polygon(pts, Color(1.0, 0.82, 0.25))
-			else:
-				draw_colored_polygon(pts, Color(0.415, 0.498, 0.608))
+			var k: float = clampf((_t - 0.25 - 0.35 * i) / 0.3, 0.0, 1.0)
+			if i >= count or k < 1.0:
+				draw_colored_polygon(_star(c, size_r), Color(0.33, 0.4, 0.5))
+			if i < count and k > 0.0:
+				var r: float = size_r * (k + 0.45 * sin(k * PI))
+				draw_colored_polygon(_star(c, r), Color(0.86, 0.6, 0.08))
+				draw_colored_polygon(_star(c - Vector2(0, r * 0.05), r * 0.86), Color(1.0, 0.84, 0.28))

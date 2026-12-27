@@ -277,8 +277,8 @@ func _on_crash(pos: Vector2) -> void:
 		_toast("toast.crash_tip")
 
 
-func _toast(text: String, secs: float = 2.6) -> void:
-	hud.toast(text, secs)
+func _toast(text: String, secs: float = 2.6, kind: String = "info") -> void:
+	hud.toast(text, secs, kind)
 
 
 func _select_tool(tid: String) -> void:
@@ -307,7 +307,7 @@ func _set_speed(i: int) -> void:
 
 
 # ------------------------------------------------------------------ modals
-func _modal(title: String, body: String, buttons: Array, extra: Control = null, icon: String = "") -> void:
+func _modal(title: String, body: String, buttons: Array, extra: Control = null, icon: String = "", tint: Color = Ui.C_ACCENT) -> void:
 	_close_modal()
 	var dim := ColorRect.new()
 	dim.color = Color(0.07, 0.1, 0.17, 0.6)
@@ -317,7 +317,10 @@ func _modal(title: String, body: String, buttons: Array, extra: Control = null, 
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(680, 0)
+	panel.custom_minimum_size = Vector2(700, 0)
+	var ps := Ui.panel_box(24, 0.98, 26)
+	ps.border_color = Color(tint, 0.55)
+	panel.add_theme_stylebox_override("panel", ps)
 	center.add_child(panel)
 	var m := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -337,10 +340,14 @@ func _modal(title: String, body: String, buttons: Array, extra: Control = null, 
 	scroll.add_child(v)
 	var head := HBoxContainer.new()
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
-	head.add_theme_constant_override("separation", 12)
+	head.layout_direction = _dir()
+	head.add_theme_constant_override("separation", 14)
 	if icon != "":
-		head.add_child(W.IconView.new(icon, 40, Ui.C_ACCENT))
-	head.add_child(Ui.label(title, 34, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
+		var iv := W.IconView.new(icon, 50, tint, Color(tint, 0.18))
+		iv.pad = 0.6
+		iv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		head.add_child(iv)
+	head.add_child(Ui.label(title, 34, tint, HORIZONTAL_ALIGNMENT_CENTER))
 	v.add_child(head)
 	if body != "":
 		var l := Ui.label(body, 19, Ui.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
@@ -349,23 +356,51 @@ func _modal(title: String, body: String, buttons: Array, extra: Control = null, 
 		v.add_child(l)
 	if extra != null:
 		v.add_child(extra)
-	var cc := CenterContainer.new()
-	cc.visible = not buttons.is_empty()
-	var grid := GridContainer.new()
-	grid.columns = maxi(1, mini(buttons.size(), 3))
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 10)
+	# the main button stands out; with many buttons it gets a row of its own
+	var foot := VBoxContainer.new()
+	foot.visible = not buttons.is_empty()
+	foot.add_theme_constant_override("separation", 10)
+	var many: bool = buttons.size() > 3
+	var row: HBoxContainer = null
 	for i in buttons.size():
+		if row == null or many and i % 2 == 1:
+			row = HBoxContainer.new()
+			row.alignment = BoxContainer.ALIGNMENT_CENTER
+			row.layout_direction = _dir()
+			row.add_theme_constant_override("separation", 12)
+			foot.add_child(row)
 		var bd: Array = buttons[i]
-		var b := Ui.button(bd[0], Vector2(190, 54), Ui.C_GOOD if i == 0 else Color(0, 0, 0, 0))
+		var b: Button
+		if i == 0:
+			b = Ui.fill_button(bd[0], Vector2(452 if many else 220, 58), Color(0.18, 0.62, 0.36))
+		else:
+			b = Ui.button(bd[0], Vector2(220 if many else 190, 54))
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		b.pressed.connect(bd[1])
-		grid.add_child(b)
-	cc.add_child(grid)
-	outer.add_child(cc)
+		row.add_child(b)
+	outer.add_child(foot)
 	ui_root.add_child(dim)
 	modal = dim
-	var btn_h: float = (54.0 + 10.0) * ceilf(float(buttons.size()) / 3.0) + 12.0 if not buttons.is_empty() else 0.0
+	dim.modulate.a = 0.0
+	dim.create_tween().tween_property(dim, "modulate:a", 1.0, 0.16)
+	var rows: int = foot.get_child_count()
+	var btn_h: float = 68.0 * float(rows) + 12.0 if rows > 0 else 0.0
 	_fit_scroll.call_deferred(scroll, v, 720.0 - 48.0 - 24.0 - btn_h)
+
+
+func _dir() -> int:
+	return Control.LAYOUT_DIRECTION_RTL if Tr.is_ar() else Control.LAYOUT_DIRECTION_LTR
+
+
+## A centred row of number tiles: [icon, value, caption, colour].
+func _tiles(list: Array) -> Control:
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.layout_direction = _dir()
+	h.add_theme_constant_override("separation", 10)
+	for it in list:
+		h.add_child(W.Tile.new(it[0], it[1], it[2], it[3], minf(136.0, 640.0 / list.size() - 10.0)))
+	return h
 
 
 ## Gives the scroll area the height of its content, but never more than `max_h` so the buttons stay on screen.
@@ -392,6 +427,7 @@ func _stage_title() -> String:
 
 func _row_icon(icon: String, text: String, col: Color = Ui.C_TEXT) -> Control:
 	var h := HBoxContainer.new()
+	h.layout_direction = _dir()
 	h.add_theme_constant_override("separation", 12)
 	h.add_child(W.IconView.new(icon, 30, col))
 	var l := Ui.label(text, 18, col)
@@ -403,7 +439,7 @@ func _row_icon(icon: String, text: String, col: Color = Ui.C_TEXT) -> Control:
 
 func _intro_extra(full: bool = true) -> Control:
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", 10)
 	var tip := PanelContainer.new()
 	tip.add_theme_stylebox_override("panel", Ui.box(Color(0.311, 0.384, 0.480, 0.9), 12, Color(1, 1, 1, 0.1), 1))
 	var tl := Ui.label(Tr.t("stage.%d.tip" % stage["id"]), 17, Ui.C_TEXT)
@@ -412,20 +448,24 @@ func _intro_extra(full: bool = true) -> Control:
 	tip.add_child(tl)
 	if full:
 		v.add_child(tip)
-	# goal and lose conditions with icons
+	# the goal and what ends the stage, as numbers
+	var d: int = int(stage["duration"])
+	var lim: Array = []
+	if int(stage["goal"]) > 0 and not stage.get("score_mode", false):
+		lim.append(["flag", str(int(stage["goal"])), Tr.t("res.goal"), Ui.C_GOOD])
+	if d > 0:
+		lim.append(["clock", "%d:%02d" % [d / 60, d % 60], Tr.t("res.time"), Color(0.6, 0.85, 1.0)])
+	lim.append(["crash", str(int(stage["max_acc"])), Tr.t("res.max_crash"), Color(1.0, 0.62, 0.3)])
+	lim.append(["angry", str(int(stage["max_angry"])), Tr.t("res.max_angry"), Color(1.0, 0.45, 0.42)])
+	lim.append(["car", str(int(stage["max_cars"])), Tr.t("res.max_cars"), Color(0.8, 0.86, 0.95)])
+	v.add_child(_tiles(lim))
 	if stage.get("score_mode", false):
-		var dd: int = stage["duration"]
-		v.add_child(_row_icon("flag", Tr.t("daily.goal", [dd / 60, dd % 60]), Ui.C_GOOD))
+		v.add_child(_row_icon("flag", Tr.t("daily.goal", [d / 60, d % 60]), Ui.C_GOOD))
 		v.add_child(_row_icon("star", Tr.t("intro.targets", stage["targets"]), Color(1.0, 0.8, 0.3)))
 		v.add_child(_row_icon("bolt", Tr.t("daily.mod.%s" % str(stage.get("modifier", "rush"))), Color(1.0, 0.8, 0.3)))
-	elif int(stage["goal"]) > 0:
-		var d: int = stage["duration"]
-		v.add_child(_row_icon("flag", Tr.t("intro.goal", [int(stage["goal"]), d / 60, d % 60]), Ui.C_GOOD))
-	else:
+	elif int(stage["goal"]) <= 0:
 		v.add_child(_row_icon("flag", Tr.t("intro.goal_endless"), Ui.C_GOOD))
 		v.add_child(_row_icon("star", Tr.t("intro.targets", stage["targets"]), Color(1.0, 0.8, 0.3)))
-	v.add_child(_row_icon("crash", Tr.t("intro.crash", [int(stage["max_acc"])])))
-	v.add_child(_row_icon("angry", Tr.t("intro.angry", [int(stage["max_angry"])])))
 	var vid: int = int(stage.get("venue", 0))
 	if vid > 0 and full:
 		var vd: Dictionary = Venues.def(vid)
@@ -447,10 +487,10 @@ func _intro_extra(full: bool = true) -> Control:
 		else:
 			v.add_child(_row_icon("fit", Tr.t("intro.map_first", [ow, oh]), Color(0.6, 0.85, 1.0)))
 	if not full:
-		v.add_child(_row_icon("car", Tr.t("intro.gridlock", [int(stage["max_cars"])]), Ui.C_DIM))
 		return v
 	var gr := HBoxContainer.new()
 	gr.alignment = BoxContainer.ALIGNMENT_CENTER
+	gr.layout_direction = _dir()
 	gr.add_theme_constant_override("separation", 14)
 	for ti in stage["types"]:
 		var col := VBoxContainer.new()
@@ -488,9 +528,11 @@ func _mechanic_chips() -> Control:
 		return null
 	var cc := CenterContainer.new()
 	var hb := HBoxContainer.new()
+	hb.layout_direction = _dir()
 	hb.add_theme_constant_override("separation", 16)
 	for it in list:
 		var one := HBoxContainer.new()
+		one.layout_direction = _dir()
 		one.add_theme_constant_override("separation", 5)
 		one.add_child(W.IconView.new(it[0], 26, Color.WHITE))
 		one.add_child(Ui.label(Tr.t(it[1]), 15, Ui.C_TEXT))
@@ -700,7 +742,11 @@ func _pay_coins() -> Control:
 	var ic := W.IconView.new("coin", 34, Color.WHITE, Color(0.85, 0.62, 0.1))
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(ic)
-	row.add_child(Ui.label("+%d" % total, 30, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
+	var gain := Ui.label("+%d" % total, 30, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER)
+	gain.text_direction = Control.TEXT_DIRECTION_LTR
+	if total > 0:                              # the coins count up
+		gain.ready.connect(func(): gain.create_tween().tween_method(func(n: float): gain.text = "+%d" % int(n), 0.0, float(total), 1.1))
+	row.add_child(gain)
 	row.add_child(Ui.label(Tr.t("coins.have", [Save.coins()]), 16, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER))
 	box.add_child(row)
 	var det_text := ""
@@ -722,56 +768,53 @@ func _show_result() -> void:
 	hud.set_speed(0)
 	var win: bool = sim.win
 	Snd.sfx("win" if win else "lose")
-	var stats := Tr.t("modal.stats", [sim.served, sim.accidents, sim.angry, sim.avg_wait()])
-	var buttons: Array = []
-	var extra: Control = null
+	var buttons: Array = [[Tr.t("modal.retry"), _restart], [Tr.t("modal.menu"), _to_menu]]
 	var title := Tr.t("modal.complete")
-	var lines := stats
+	var lines := ""
+	var n: int = sim.stars() if win else 0
+	var good := win
 	if stage["id"] < 0:
 		title = Tr.t("daily.title")
-		Save.set_best_daily(Lv.daily_key() + ":" + str(int(stage["level"])), sim.served)
-		lines = "%s\n%s" % [Tr.t("daily.result", [sim.served, Save.best_daily(Lv.daily_key() + ":" + str(int(stage["level"])))]), stats]
-		if sim.vip_served > 0 or sim.combo_served > 0:
-			lines += "\n" + Tr.t("stat.vip", [sim.vip_served]) + "   " + Tr.t("stat.combo", [sim.combo_served])
-		buttons = [[Tr.t("modal.retry"), _restart], [Tr.t("modal.menu"), _to_menu]]
-		extra = CenterContainer.new()
-		extra.add_child(Ui.StarRow.new(Sk.result_stars(sim, stage), 24.0))
+		n = Sk.result_stars(sim, stage)
+		good = n > 0
+		var dk: String = Lv.daily_key() + ":" + str(int(stage["level"]))
+		Save.set_best_daily(dk, sim.served)
+		lines = Tr.t("daily.result", [sim.served, Save.best_daily(dk)])
 	elif stage["id"] == 0:
 		title = Tr.t("modal.gameover")
+		n = Sk.result_stars(sim, stage)
+		good = n > 0
 		Save.set_best_endless(sim.served)
-		lines = "%s\n%s\n%s" % [Tr.t(sim.lose_reason), Tr.t("modal.score", [sim.served, Save.best_endless()]), stats]
-		buttons = [[Tr.t("modal.retry"), _restart], [Tr.t("modal.menu"), _to_menu]]
-		extra = CenterContainer.new()
-		extra.add_child(Ui.StarRow.new(Sk.result_stars(sim, stage), 24.0))
+		lines = "%s\n%s" % [Tr.t(sim.lose_reason), Tr.t("modal.score", [sim.served, Save.best_endless()])]
 	elif win:
-		var n: int = sim.stars()
 		Save.set_stars(stage_id, n)
-		extra = CenterContainer.new()
-		extra.add_child(Ui.StarRow.new(n, 24.0))
 		if n == 1:
-			lines += "\n" + Tr.t("modal.star2")
+			lines = Tr.t("modal.star2")
 		elif n == 2:
-			lines += "\n" + Tr.t("modal.star3", [int(stage.get("star_angry", 1)), int(stage["star_wait"])])
-		if sim.vip_served > 0 or sim.combo_served > 0:
-			lines += "\n" + Tr.t("stat.vip", [sim.vip_served]) + "   " + Tr.t("stat.combo", [sim.combo_served])
-		buttons = [[Tr.t("modal.retry"), _restart]]
+			lines = Tr.t("modal.star3", [int(stage.get("star_angry", 1)), int(stage["star_wait"])])
 		if stage_id < Lv.LEVEL_COUNT:
-			buttons.append([Tr.t("modal.next"), _next])
-		buttons.append([Tr.t("modal.menu"), _to_menu])
+			buttons.push_front([Tr.t("modal.next"), _next])
+		else:
+			buttons.reverse()
 	else:
 		title = Tr.t("modal.failed")
-		lines = "%s\n\n%s" % [Tr.t(sim.lose_reason), stats]
-		buttons = [[Tr.t("modal.retry"), _restart], [Tr.t("modal.menu"), _to_menu]]
-	var coins_box: Control = _pay_coins()
-	if extra != null:
-		var both := VBoxContainer.new()
-		both.add_theme_constant_override("separation", 6)
-		both.add_child(extra)
-		both.add_child(coins_box)
-		extra = both
-	else:
-		extra = coins_box
-	_modal(title, lines, buttons, extra, "star" if win else "warn")
+		lines = Tr.t(sim.lose_reason)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	var cc := CenterContainer.new()
+	cc.add_child(Ui.StarRow.new(n, 32.0, true))
+	v.add_child(cc)
+	var list: Array = [["car", str(sim.served), Tr.t("hud.cap.served"), Ui.C_GOOD],
+		["crash", str(sim.accidents), Tr.t("hud.cap.crash"), Color(1.0, 0.62, 0.3)],
+		["angry", str(sim.angry), Tr.t("hud.cap.angry"), Color(1.0, 0.45, 0.42)],
+		["clock", Tr.t("res.secs", [sim.avg_wait()]), Tr.t("res.wait"), Color(0.6, 0.85, 1.0)]]
+	if sim.vip_served > 0:
+		list.append(["vip", str(sim.vip_served), Tr.t("res.vip"), Color(1.0, 0.8, 0.3)])
+	if sim.combo_served > 0:
+		list.append(["combo", str(sim.combo_served), Tr.t("res.combo"), Color(0.8, 0.86, 0.95)])
+	v.add_child(_tiles(list))
+	v.add_child(_pay_coins())
+	_modal(title, lines, buttons, v, "star" if good else "warn", Ui.C_ACCENT if good else Color(1.0, 0.5, 0.42))
 
 
 ## Android back button: pause / resume while playing.
@@ -1387,7 +1430,7 @@ func _confirm_pending() -> void:
 		var cr0: String = build.cancel_work(pending_cell.x, pending_cell.y)
 		if cr0 == "":
 			clear_pending()
-			_toast(Tr.t("cancel.done"), 2.0)
+			_toast(Tr.t("cancel.done"), 2.0, "good")
 		else:
 			_report(cr0)
 		return
@@ -1428,12 +1471,12 @@ func _confirm_pending() -> void:
 
 func _fix_power() -> void:
 	if phase == "play" and sim.is_blackout() and not sim.fix_power():
-		_toast("power.nomoney", 2.0)
+		_toast("power.nomoney", 2.0, "error")
 
 
 func _buy_generator() -> void:
 	if phase == "play" and not sim.has_generator and not sim.buy_generator():
-		_toast("power.nomoney", 2.0)
+		_toast("power.nomoney", 2.0, "error")
 
 
 func confirm_plan() -> void:
@@ -1489,7 +1532,7 @@ func _report(msg: String) -> void:
 	_last_msg = msg
 	_last_msg_t = now
 	Snd.sfx("error")
-	_toast(msg, 2.0)
+	_toast(msg, 2.0, "error")
 
 
 # ------------------------------------------------------------------ loop

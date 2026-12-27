@@ -5,6 +5,7 @@ const Ui = preload("res://scripts/ui/ui.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const Snd = preload("res://scripts/systems/snd.gd")
+const W = preload("res://scripts/ui/widgets.gd")
 const BackupView = preload("res://scripts/ui/backup_view.gd")
 
 signal closed
@@ -15,7 +16,7 @@ var _reset_armed := false
 
 func _ready() -> void:
 	theme = Ui.theme()
-	custom_minimum_size = Vector2(900, 0)
+	custom_minimum_size = Vector2(940, 0)
 	_build()
 
 
@@ -31,7 +32,12 @@ func _build() -> void:
 	v.add_theme_constant_override("separation", 6)
 	var scroll := ScrollContainer.new()      # rows scroll if too tall (big font / Arabic); buttons stay fixed
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.add_child(v)
+	var pad := MarginContainer.new()         # keeps the rows clear of the scroll bar
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("margin_right", 22)
+	pad.add_theme_constant_override("margin_left", 6)
+	pad.add_child(v)
+	scroll.add_child(pad)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
@@ -40,7 +46,7 @@ func _build() -> void:
 	v.add_child(Ui.label(Tr.t("set.title"), 34, Ui.C_ACCENT, HORIZONTAL_ALIGNMENT_CENTER))
 
 	# language
-	var row := _row(v, Tr.t("set.language"))
+	var row := _row(v, Tr.t("set.language"), "flag")
 	var cur: String = Save.get_setting("lang")
 	var b_en := _choice("English", cur == "en", Callable(self, "_set_lang").bind("en"))
 	var b_ar := _choice("العربية", cur == "ar", Callable(self, "_set_lang").bind("ar"))
@@ -49,18 +55,18 @@ func _build() -> void:
 	row.add_child(b_ar)
 
 	# sound effects
-	_toggle_with_slider(v, Tr.t("set.sfx"), "sfx_on", "sfx_vol", true)
+	_toggle_with_slider(v, Tr.t("set.sfx"), "speaker", "sfx_on", "sfx_vol", true)
 	# music
-	_toggle_with_slider(v, Tr.t("set.music"), "music_on", "music_vol", false)
-	_toggle_with_slider(v, Tr.t("set.city"), "city_on", "city_vol", false)
+	_toggle_with_slider(v, Tr.t("set.music"), "note", "music_on", "music_vol", false)
+	_toggle_with_slider(v, Tr.t("set.city"), "garage", "city_on", "city_vol", false)
 	# tune
-	var trow := _row(v, Tr.t("set.tune"))
+	var trow := _row(v, Tr.t("set.tune"), "note")
 	var track: int = int(Save.get_setting("music_track"))
 	for i in 3:
 		trow.add_child(_choice(Tr.t("set.tune.%d" % i), track == i, Callable(self, "_set_track").bind(i)))
 
 	# text size
-	var srow := _row(v, Tr.t("set.textsize"))
+	var srow := _row(v, Tr.t("set.textsize"), "zoom_in")
 	var tsz: int = int(Save.get_setting("text_size"))
 	for i in 3:
 		srow.add_child(_choice(Tr.t("set.text.%d" % i), tsz == i, Callable(self, "_set_text_size").bind(i)))
@@ -70,7 +76,7 @@ func _build() -> void:
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 6)
-	grid.layout_direction = Control.LAYOUT_DIRECTION_RTL if Tr.is_ar() else Control.LAYOUT_DIRECTION_LTR
+	grid.layout_direction = _dir()
 	v.add_child(grid)
 	_pair(grid, Tr.t("set.finger"), "finger_offset")
 	_pair(grid, Tr.t("set.fx"), "fx")
@@ -82,8 +88,8 @@ func _build() -> void:
 	hint.custom_minimum_size = Vector2(840, 0)
 	v.add_child(hint)
 
-	var brow := _row(v, Tr.t("backup.title"))
-	var bb := Ui.button("☁ " + Tr.t("backup.menu"), Vector2(260, 48))
+	var brow := _row(v, Tr.t("backup.title"), "cloud")
+	var bb := Ui.button(Tr.t("backup.menu"), Vector2(260, 48))
 	bb.pressed.connect(func(): Snd.sfx("click"); BackupView.open(self))
 	brow.add_child(bb)
 
@@ -100,9 +106,18 @@ func _build() -> void:
 	scroll.custom_minimum_size = Vector2(0, minf(v.get_combined_minimum_size().y, 560.0))
 
 
-func _row(parent: Control, title: String) -> HBoxContainer:
+func _dir() -> int:
+	return Control.LAYOUT_DIRECTION_RTL if Tr.is_ar() else Control.LAYOUT_DIRECTION_LTR
+
+
+func _row(parent: Control, title: String, icon: String) -> HBoxContainer:
 	var h := HBoxContainer.new()
+	h.layout_direction = _dir()
 	h.add_theme_constant_override("separation", 10)
+	var iv := W.IconView.new(icon, 34, Ui.C_ACCENT, Color(1.0, 0.8, 0.3, 0.13))
+	iv.pad = 0.6
+	iv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(iv)
 	var l := Ui.label(title, 20, Ui.C_TEXT)
 	l.custom_minimum_size = Vector2(260, 0)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -113,12 +128,12 @@ func _row(parent: Control, title: String) -> HBoxContainer:
 
 func _pair(grid: GridContainer, title: String, key: String) -> void:
 	var l := Ui.label(title, 17, Ui.C_TEXT)
-	l.custom_minimum_size = Vector2(200, 0)
+	l.custom_minimum_size = Vector2(290, 0)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	grid.add_child(l)
 	var b := _onoff(key)
-	b.custom_minimum_size = Vector2(120, 48)
+	b.custom_minimum_size = Vector2(100, 46)
 	grid.add_child(b)
 
 
@@ -131,25 +146,24 @@ func _choice(text: String, selected: bool, cb: Callable) -> Button:
 
 
 func _onoff(key: String) -> Button:
-	var on: bool = Save.get_setting(key)
-	var b := Ui.button(Tr.t("set.on") if on else Tr.t("set.off"), Vector2(150, 48), Ui.C_GOOD if on else Ui.C_BAD)
+	var b := W.Switch.new(bool(Save.get_setting(key)))
 	b.pressed.connect(func():
 		Save.set_setting(key, not bool(Save.get_setting(key)))
 		Snd.apply()
-		Snd.sfx("click")
-		_build())
+		Snd.sfx("click"))
 	return b
 
 
-func _toggle_with_slider(parent: Control, title: String, on_key: String, vol_key: String, is_sfx: bool) -> void:
-	var row := _row(parent, title)
+func _toggle_with_slider(parent: Control, title: String, icon: String, on_key: String, vol_key: String, is_sfx: bool) -> void:
+	var row := _row(parent, title, icon)
 	row.add_child(_onoff(on_key))
 	var sl := HSlider.new()
 	sl.min_value = 0.0
 	sl.max_value = 1.0
 	sl.step = 0.05
 	sl.value = float(Save.get_setting(vol_key))
-	sl.custom_minimum_size = Vector2(280, 40)
+	sl.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	sl.custom_minimum_size = Vector2(380, 40)
 	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sl.value_changed.connect(func(val: float):
 		Save.set_setting(vol_key, val)

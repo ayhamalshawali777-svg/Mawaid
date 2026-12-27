@@ -23,7 +23,7 @@ var stage: Dictionary = {}
 var tool_buttons := {}
 var tool_scroll: ScrollContainer
 var tool_arrows: Array = []
-var lbl_event: Label
+var event_pill
 ## Power (only on stages with power cuts): one small round button in the top bar; what it offers opens below it on demand.
 var btn_power: Button
 var power_box: PanelContainer
@@ -39,13 +39,16 @@ var chip_money
 var chip_crash
 var chip_angry
 var chip_cars
-var lbl_toast: Label
+var toast_pill
+var pills: VBoxContainer
+var _event := ""
 var lbl_fps: Label
 var lbl_hint: Label
 var hint_panel: PanelContainer
 var strip: Control
 var _prog := 0.0
 var _time_frac := 0.0
+const PILL_Y := 70.0
 var toast_t := 0.0
 var _hint_t := 0.0
 var plan_ok: Button
@@ -259,21 +262,18 @@ func _build_overlays() -> void:
 	cc.add_child(hint_panel)
 	add_child(cc)
 
-	lbl_toast = Ui.label("", Ui.hs(23), Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, false)
-	lbl_toast.position = Vector2(200, 70)
-	lbl_toast.size = Vector2(880, 34)
-	lbl_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl_toast.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	lbl_toast.add_theme_constant_override("outline_size", 7)
-	lbl_toast.modulate.a = 0.0
-	add_child(lbl_toast)
-	lbl_event = Ui.label("", Ui.hs(24), Color(1.0, 0.85, 0.3), HORIZONTAL_ALIGNMENT_CENTER, false)
-	lbl_event.position = Vector2(290, 106)
-	lbl_event.size = Vector2(700, 34)
-	lbl_event.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lbl_event.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	lbl_event.add_theme_constant_override("outline_size", 7)
-	add_child(lbl_event)
+	pills = VBoxContainer.new()
+	pills.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pills.position = Vector2(140, PILL_Y)
+	pills.size = Vector2(1000, 0)
+	pills.add_theme_constant_override("separation", 6)
+	add_child(pills)
+	event_pill = W.Pill.new(Ui.hs(20))
+	event_pill.visible = false
+	pills.add_child(event_pill)
+	toast_pill = W.Pill.new(Ui.hs(20))
+	toast_pill.visible = false
+	pills.add_child(toast_pill)
 	_build_power()
 	lbl_fps = Ui.label("", 16, Color(1, 1, 1, 0.8), -1, false)
 	lbl_fps.position = Vector2(40, 66)
@@ -503,9 +503,23 @@ func set_speed(i: int) -> void:
 		speed_buttons[k].set_pressed_no_signal(k + 1 == i)
 
 
-func toast(text: String, secs: float = 2.6) -> void:
-	lbl_toast.text = Tr.t(text)
+## A short message under the top bar. `kind`: "info", "good" or "error".
+func toast(text: String, secs: float = 2.6, kind: String = "info") -> void:
+	toast_pill.lbl.text = Tr.t(text)
+	var look: Array = {"info": ["flag", Color(0.5, 0.75, 1.0)], "good": ["check", Ui.C_GOOD], "error": ["warn", Color(1.0, 0.5, 0.42)]}[kind]
+	toast_pill.set_look(look[0], look[1])
+	toast_pill.visible = true
 	toast_t = secs
+
+
+func _show_event(id: String, icon: String, col: Color, until: float, now: float) -> void:
+	if _event != id:
+		_event = id
+		event_pill.visible = id != ""
+		if id != "":
+			event_pill.set_look(icon, col)
+	if id != "":
+		event_pill.lbl.text = "%s  %s" % [Tr.t(id), Tr.t("hud.secs", [int(ceil(until - now))])]
 
 
 func update_hud(sim, delta: float) -> void:
@@ -545,9 +559,9 @@ func update_hud(sim, delta: float) -> void:
 		tool_arrows[1].modulate.a = 1.0 if tool_scroll.scroll_horizontal < hb.max_value - hb.page - 2.0 else 0.35
 	if toast_t > 0.0:
 		toast_t -= delta
-		lbl_toast.modulate.a = clampf(toast_t * 2.0, 0.0, 1.0)
-	else:
-		lbl_toast.modulate.a = 0.0
+		toast_pill.modulate.a = clampf(toast_t * 3.0, 0.0, 1.0)
+		if toast_t <= 0.0:
+			toast_pill.visible = false
 	if plan_text != "":
 		lbl_hint.text = plan_text
 		hint_panel.modulate.a = 1.0
@@ -557,12 +571,12 @@ func update_hud(sim, delta: float) -> void:
 	else:
 		hint_panel.modulate.a = 0.0
 	_update_power(sim, delta)
-	if sim.is_blackout() and not (power_box != null and power_box.visible):
-		lbl_event.text = "%s  %ds" % [Tr.t("hud.blackout"), int(ceil(sim.blackout_until - sim.time))]
-		lbl_event.add_theme_color_override("font_color", Color(1.0, 0.8, 0.25))
+	var box_open: bool = power_box != null and power_box.visible
+	pills.position.y = power_box.position.y + power_box.size.y + 8.0 if box_open else PILL_Y
+	if sim.is_blackout() and not box_open:
+		_show_event("hud.blackout", "bolt", Color(1.0, 0.8, 0.25), sim.blackout_until, sim.time)
 	elif sim.is_festival():
-		lbl_event.text = "%s  %ds" % [Tr.t("hud.festival"), int(ceil(sim.festival_until - sim.time))]
-		lbl_event.add_theme_color_override("font_color", Color(1.0, 0.55, 0.9))
+		_show_event("hud.festival", "party", Color(1.0, 0.55, 0.9), sim.festival_until, sim.time)
 	else:
-		lbl_event.text = ""
+		_show_event("", "", Color.WHITE, 0.0, 0.0)
 	lbl_fps.text = ("FPS %d" % Engine.get_frames_per_second()) if Save.get_setting("show_fps") else ""
