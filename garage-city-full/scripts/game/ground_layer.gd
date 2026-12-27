@@ -1,11 +1,13 @@
 extends Node2D
 ## Static ground: textured grass / sand / snow. The small details, beaches and rocks are drawn by its Parts, one per block of
-## cells, so that breaking one rock does not redraw the whole map (see static_map.gd). The water itself is WaterLayer.
+## cells, so that breaking one rock does not redraw the whole map (see static_map.gd). The moving water is WaterLayer; plain
+## water lies under it, so a river is still a river on a device that cannot run that shader.
 
 signal changed                      # the textures (made in the background) are ready
 
 const D = preload("res://scripts/core/data.gd")
 const Art = preload("res://scripts/game/art.gd")
+const WaterLayer = preload("res://scripts/game/water_layer.gd")
 const CELL := D.CELL
 const COLS := D.COLS
 const ROWS := D.ROWS
@@ -94,6 +96,12 @@ class Part extends Node2D:
 		part = cells
 
 	func _draw() -> void:
+		var tint: Array = WaterLayer.colors(theme)
+		var blue: Color = (tint[0] as Color).lerp(tint[1], 0.4)
+		for y in range(part.position.y, part.end.y):
+			for x in range(part.position.x, part.end.x):
+				if sim.terrain[y * COLS + x] in [1, 3]:
+					draw_rect(Rect2(x * CELL, y * CELL, CELL, CELL), blue)
 		_draw_land_details(PAL.get(theme, PAL["meadow"]))
 		_draw_beaches()
 		for y in range(part.position.y, part.end.y):

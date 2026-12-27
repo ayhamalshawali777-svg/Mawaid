@@ -26,8 +26,8 @@ const PX := 4.0                         # pixels per map unit
 
 const CODE := """
 shader_type canvas_item;
-// the plant's wind settings travel in the vertex colour: r = flex / 2, g = phase, b = size / 2
-uniform float wind = 1.0;
+// the plant's wind settings travel in the vertex colour: r = flex / 2, g = phase, b = size / 2, a = wind / 4
+// (no uniforms on purpose: some graphics drivers fail on them, and then there would be no trees at all)
 
 void vertex() {
 	vec2 f = fract(UV * vec2(5.0, 4.0));
@@ -39,7 +39,7 @@ void vertex() {
 	float gust = (0.55 + 0.45 * sin(t * 0.23 + 1.3)) * (0.75 + 0.25 * sin(t * 0.071));
 	float wave = sin(t * 1.55 - p.x * 0.012 + p.y * 0.005) * 0.65 + sin(t * 0.7 + p.x * 0.004) * 0.35;
 	float flutter = sin(t * 5.1 + COLOR.g * 6.2832) * 0.14;
-	float lean = ((wave + flutter) * gust * 0.13 + 0.012) * COLOR.r * 2.0 * wind;
+	float lean = ((wave + flutter) * gust * 0.13 + 0.012) * COLOR.r * 2.0 * COLOR.a * 4.0;
 	VERTEX.x += lean * (foot.y - local.y);
 }
 
@@ -98,7 +98,6 @@ func setup(s) -> void:
 	_sheet = load("res://assets/pics/trees_%s.res" % theme)
 	_mat = ShaderMaterial.new()
 	_mat.shader = sh
-	_mat.set_shader_parameter("wind", wind_mul)
 	material = _mat
 
 
@@ -132,12 +131,13 @@ func _process(_delta: float) -> void:
 	var calm: bool = not bool(Save.get_setting("fx"))
 	if calm != _calm:
 		_calm = calm
-		_mat.set_shader_parameter("wind", 0.0 if calm else wind_mul)
+		queue_redraw()
 
 
 func _draw() -> void:
 	var one := TILE * PX
+	var wind: float = 0.0 if _calm else wind_mul / 4.0
 	for p in plants:
 		var k: float = float(p["rad"]) / BASE_RAD
 		var v: int = p["v"]
-		draw_texture_rect_region(_sheet, Rect2((p["pos"] as Vector2) - FOOT * k, TILE * k), Rect2(Vector2(v % SHEET.x, v / SHEET.x) * one + Vector2(1, 1), one - Vector2(2, 2)), Color(float(p["flex"]) * 0.5, p["phase"], k * 0.5), false, false)
+		draw_texture_rect_region(_sheet, Rect2((p["pos"] as Vector2) - FOOT * k, TILE * k), Rect2(Vector2(v % SHEET.x, v / SHEET.x) * one + Vector2(1, 1), one - Vector2(2, 2)), Color(float(p["flex"]) * 0.5, p["phase"], k * 0.5, wind), false, false)

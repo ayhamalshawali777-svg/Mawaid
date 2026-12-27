@@ -150,6 +150,18 @@ var _speed := 1.0
 var _calm := false
 
 
+## [deep, shallow] water of a region.
+static func colors(theme: String) -> Array:
+	match theme:
+		"desert":
+			return [Color(0.12, 0.42, 0.55), Color(0.35, 0.78, 0.8)]
+		"snow":
+			return [Color(0.16, 0.34, 0.52), Color(0.5, 0.74, 0.86)]
+		"autumn":
+			return [Color(0.14, 0.3, 0.4), Color(0.34, 0.56, 0.62)]
+	return [Color(0.1, 0.32, 0.55), Color(0.3, 0.64, 0.8)]
+
+
 func setup(s) -> void:
 	sim = s
 	var img := _distance_image()
@@ -169,19 +181,9 @@ func setup(s) -> void:
 	elif theme == "autumn":
 		deep = Vector3(0.06, 0.16, 0.22)
 	_mat.set_shader_parameter("deep_col", deep)
-	var bd := Vector3(0.1, 0.32, 0.55)
-	var bs := Vector3(0.3, 0.64, 0.8)
-	if theme == "desert":
-		bd = Vector3(0.12, 0.42, 0.55)
-		bs = Vector3(0.35, 0.78, 0.8)
-	elif theme == "snow":
-		bd = Vector3(0.16, 0.34, 0.52)
-		bs = Vector3(0.5, 0.74, 0.86)
-	elif theme == "autumn":
-		bd = Vector3(0.14, 0.3, 0.4)
-		bs = Vector3(0.34, 0.56, 0.62)
-	_mat.set_shader_parameter("base_deep", bd)
-	_mat.set_shader_parameter("base_shallow", bs)
+	var tint := colors(theme)
+	_mat.set_shader_parameter("base_deep", Vector3(tint[0].r, tint[0].g, tint[0].b))
+	_mat.set_shader_parameter("base_shallow", Vector3(tint[1].r, tint[1].g, tint[1].b))
 	var w: String = str(s.st.get("weather", "clear"))
 	var amp := 1.0
 	var sun := 1.0
