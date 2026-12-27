@@ -1,15 +1,17 @@
 extends SceneTree
-## Checks that the trees sway: xvfb-run godot --path . -s tools/tests/sway_test.gd
+## Checks that the trees are drawn and sway: xvfb-run godot --path . -s tools/tests/sway_test.gd
+## Everything but the trees is hidden, so any change between two pictures is the wind.
 const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Save = preload("res://scripts/systems/save.gd")
 var game
 var frame := 0
-var samples: Array = []
+var first: Image
 
 
 func _init() -> void:
 	Save.set_setting("lang", "en")
+	Save.set_setting("fx", true)
 	Ui.refresh_font()
 	var host := Control.new()
 	host.theme = Ui.theme()
@@ -24,22 +26,21 @@ func _process(_d: float) -> bool:
 	frame += 1
 	if frame == 5:
 		game._start_play()
-	if frame >= 20 and frame % 20 == 0:
-		var n = game.trees._nodes.values()
-		samples.append([n.size(), n[0].skew, n[n.size() / 2].skew])
-	if frame == 30:
-		game.zoom = 3.2
-		game.pan = Vector2(-600, -300)
-		game._clamp_pan()
-	if frame == 60 or frame == 90 or frame == 120:
-		root.get_texture().get_image().save_png("%s/sway_%d.png" % [OS.get_environment("OUT"), frame])
-	if frame == 140:
-		var lo := 9.0
-		var hi := -9.0
-		for s in samples:
-			lo = minf(lo, s[1])
-			hi = maxf(hi, s[1])
-		print("trees: ", samples[0][0], " skew samples: ", samples)
-		print("sway range of tree 0: ", lo, " .. ", hi, " swaying=", hi - lo > 0.01)
+		for n in game.stage_root.get_children():
+			if n != game.trees and n is CanvasItem:
+				n.visible = false
+		game.hud.visible = false
+	if frame == 40:
+		first = root.get_texture().get_image()
+	if frame == 85:
+		var b := root.get_texture().get_image()
+		var diff := 0
+		for y in range(70, 580, 3):
+			for x in range(0, 1280, 3):
+				if first.get_pixel(x, y).is_equal_approx(b.get_pixel(x, y)) == false:
+					diff += 1
+		var fails: int = int(game.trees.plants.is_empty()) + int(diff < 50)
+		print("trees: %d, moving samples: %d" % [game.trees.plants.size(), diff])
+		print("fails: %d" % fails)
 		quit()
 	return false

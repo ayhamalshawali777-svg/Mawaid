@@ -1,6 +1,6 @@
 extends Node2D
 ## Animated water: a shader draws gentle travelling waves, sun glints, caustics in the shallows, foam that
-## washes up the shore and rain ripples on top of the static water colours painted by GroundLayer.
+## washes up the shore and rain ripples, over an opaque depth gradient.
 ## One shader pass over the water rectangles only, so it stays cheap on phones.
 
 const D = preload("res://scripts/core/data.gd")
@@ -150,9 +150,9 @@ var _speed := 1.0
 var _calm := false
 
 
-func setup(s, wdist: PackedInt32Array) -> void:
+func setup(s) -> void:
 	sim = s
-	var img := _distance_image(wdist)
+	var img := _distance_image()
 	var sh := Shader.new()
 	sh.code = CODE
 	_mat = ShaderMaterial.new()
@@ -215,14 +215,13 @@ func setup(s, wdist: PackedInt32Array) -> void:
 	queue_redraw()
 
 
-## Distance from every water pixel to the nearest land (in cells, capped at 4), at 4 px per texel.
+## Distance from every water pixel to the nearest land (in cells, capped at 4), ten texels per cell.
 ## Two-pass chamfer transform over the texel grid: a few hundred thousand simple steps instead of a search per texel.
-func _distance_image(_wdist: PackedInt32Array) -> Image:
-	var res := 4
-	var w := COLS * CELL / res
-	var h := ROWS * CELL / res
-	var per := CELL / res
-	var cap := 4.0 * CELL / float(res)               # texels
+func _distance_image() -> Image:
+	var per := 10                                     # texels per cell
+	var w := COLS * per
+	var h := ROWS * per
+	var cap := 4.0 * float(per)                       # texels
 	var d := PackedFloat32Array()
 	d.resize(w * h)
 	for cy in ROWS:

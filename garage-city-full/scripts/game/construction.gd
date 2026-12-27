@@ -14,6 +14,7 @@ const MAP_W := D.COLS * D.CELL
 const MAP_H := D.ROWS * D.CELL
 const GAP := 50.0              # px between the vehicles of a crew
 const TreeLayer = preload("res://scripts/game/tree_layer.gd")
+const S = preload("res://scripts/game/sprites.gd")
 const TREE_FEE := 5            # $ to fell and remove one tree / bush
 const ROCK_FEE := 10           # $ to break up and haul away one rock
 const TREE_TIME := 1.2         # seconds the excavator needs for a tree
@@ -110,6 +111,15 @@ func plan_has(x: int, y: int) -> bool:
 
 func is_cleared(x: int, y: int) -> bool:
 	return cleared.has(key_of(x, y))
+
+
+## Cleared cells among the cell numbers a..b-1 (the static map asks for them row by row).
+func cleared_row(a: int, b: int) -> Array:
+	var out: Array = []
+	for k in range(a, b):
+		if cleared.has(k):
+			out.append(k)
+	return out
 
 
 ## What stands in the way of a road on this cell: "rock", "tree" or "".
@@ -1270,8 +1280,8 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 		if fee > 0:
 			var rock: bool = fee >= ROCK_FEE
 			var tag := Rect2(o2 + Vector2(CELL - 30.0, 1.0), Vector2(29.0, 15.0))
-			ci.draw_rect(tag, Color(0.85, 0.28, 0.12, 0.95) if rock else Color(0.9, 0.55, 0.1, 0.95))
-			ci.draw_rect(tag, Color(1, 1, 1, 0.8), false, 1.0)
+			S.fill(ci, tag, Color(0.85, 0.28, 0.12, 0.95) if rock else Color(0.9, 0.55, 0.1, 0.95))
+			S.fill(ci, tag, Color(1, 1, 1, 0.8), false, 1.0)
 			ci.draw_string(ThemeDB.fallback_font, tag.position + Vector2(0, 12.0), "$%d" % sim.price("clear", fee), HORIZONTAL_ALIGNMENT_CENTER, tag.size.x, 12, Color(1, 1, 1))
 
 
@@ -1279,20 +1289,20 @@ func _blueprint(ci: CanvasItem, o: Vector2, k: int, at: float, live: bool, horiz
 	var pulse: float = 0.5 + 0.5 * sin(at * 4.0)
 	var base := Color(0.35, 0.68, 1.0) if k == 1 else (Color(0.9, 0.6, 0.3) if k == 3 else Color(1.0, 0.8, 0.3))
 	var r := Rect2(o, Vector2(CELL, CELL))
-	ci.draw_rect(r, Color(base.r, base.g, base.b, (0.22 + 0.08 * pulse) if live else 0.16))
+	S.fill(ci, r, Color(base.r, base.g, base.b, (0.22 + 0.08 * pulse) if live else 0.16))
 	var edge := Color(1, 1, 1, 0.85 if live else 0.5)
-	ci.draw_dashed_line(o + Vector2(1, 1), o + Vector2(CELL - 1, 1), edge, 1.6, 5.0)
-	ci.draw_dashed_line(o + Vector2(1, CELL - 1), o + Vector2(CELL - 1, CELL - 1), edge, 1.6, 5.0)
-	ci.draw_dashed_line(o + Vector2(1, 1), o + Vector2(1, CELL - 1), edge, 1.6, 5.0)
-	ci.draw_dashed_line(o + Vector2(CELL - 1, 1), o + Vector2(CELL - 1, CELL - 1), edge, 1.6, 5.0)
+	S.dashes(ci, o + Vector2(1, 1), o + Vector2(CELL - 1, 1), edge, 1.6, 5.0)
+	S.dashes(ci, o + Vector2(1, CELL - 1), o + Vector2(CELL - 1, CELL - 1), edge, 1.6, 5.0)
+	S.dashes(ci, o + Vector2(1, 1), o + Vector2(1, CELL - 1), edge, 1.6, 5.0)
+	S.dashes(ci, o + Vector2(CELL - 1, 1), o + Vector2(CELL - 1, CELL - 1), edge, 1.6, 5.0)
 	var c := o + Vector2(CELL * 0.5, CELL * 0.5)
 	var lc := Color(1, 1, 1, 0.55)
 	if horiz:
-		ci.draw_dashed_line(c - Vector2(CELL * 0.5 - 3, 0), c + Vector2(CELL * 0.5 - 3, 0), lc, 1.4, 4.0)
+		S.dashes(ci, c - Vector2(CELL * 0.5 - 3, 0), c + Vector2(CELL * 0.5 - 3, 0), lc, 1.4, 4.0)
 	else:
-		ci.draw_dashed_line(c - Vector2(0, CELL * 0.5 - 3), c + Vector2(0, CELL * 0.5 - 3), lc, 1.4, 4.0)
+		S.dashes(ci, c - Vector2(0, CELL * 0.5 - 3), c + Vector2(0, CELL * 0.5 - 3), lc, 1.4, 4.0)
 	if k == 2:
-		ci.draw_circle(c, 2.2, Color(1.0, 0.85, 0.3, 0.9))
+		S.dot(ci, c, 2.2, Color(1.0, 0.85, 0.3, 0.9))
 
 
 ## Demolition marks and works on one tile. stage -1 = planned (red hatching), 0 = waiting, 1 = being broken up, 2+ = rubble.
@@ -1300,24 +1310,24 @@ func _demo_cell(ci: CanvasItem, o: Vector2, x: int, y: int, stage: int, at: floa
 	var r := Rect2(o, Vector2(CELL, CELL))
 	var pulse: float = 0.5 + 0.5 * sin(at * 5.0)
 	if stage <= 0:
-		ci.draw_rect(r, Color(1.0, 0.2, 0.15, (0.22 + 0.1 * pulse) if stage < 0 else 0.18))
+		S.fill(ci, r, Color(1.0, 0.2, 0.15, (0.22 + 0.1 * pulse) if stage < 0 else 0.18))
 		for k in 5:     # diagonal hazard hatching
 			var a: float = float(k) * (CELL / 4.0)
-			ci.draw_line(o + Vector2(a, 0), o + Vector2(0, a), Color(1, 1, 1, 0.55), 1.6)
-			ci.draw_line(o + Vector2(CELL, a), o + Vector2(a, CELL), Color(1, 1, 1, 0.55), 1.6)
-		ci.draw_rect(r.grow(-1.0), Color(1.0, 0.3, 0.2, 0.9), false, 2.0)
+			S.line(ci, o + Vector2(a, 0), o + Vector2(0, a), Color(1, 1, 1, 0.55), 1.6)
+			S.line(ci, o + Vector2(CELL, a), o + Vector2(a, CELL), Color(1, 1, 1, 0.55), 1.6)
+		S.fill(ci, r.grow(-1.0), Color(1.0, 0.3, 0.2, 0.9), false, 2.0)
 		return
 	var dust := Color(0.45, 0.44, 0.46)
-	ci.draw_rect(r, dust.darkened(0.25))
+	S.fill(ci, r, dust.darkened(0.25))
 	for k in 7:        # cracked slabs and chunks
 		var cx: float = o.x + 3.0 + Art.hash2(x, y, 800 + k) * (CELL - 8.0)
 		var cy: float = o.y + 3.0 + Art.hash2(x, y, 820 + k) * (CELL - 8.0)
-		ci.draw_rect(Rect2(cx, cy, 5.0 + float(k % 3) * 2.0, 4.0 + float(k % 2) * 2.0), dust.lightened(0.15 * float(k % 3)))
+		S.fill(ci, Rect2(cx, cy, 5.0 + float(k % 3) * 2.0, 4.0 + float(k % 2) * 2.0), dust.lightened(0.15 * float(k % 3)))
 	if stage == 1:
 		for k in 3:
 			var p0 := o + Vector2(4.0 + Art.hash2(x, y, 840 + k) * (CELL - 8.0), 4.0 + Art.hash2(x, y, 860 + k) * (CELL - 8.0))
-			ci.draw_line(p0, p0 + Vector2(9.0, 6.0 * (1.0 if k % 2 == 0 else -1.0)), Color(0.1, 0.1, 0.12), 1.4)
-		ci.draw_rect(r.grow(-1.0), Color(1.0, 0.8, 0.3, 0.35 + 0.2 * pulse), false, 2.0)
+			S.line(ci, p0, p0 + Vector2(9.0, 6.0 * (1.0 if k % 2 == 0 else -1.0)), Color(0.1, 0.1, 0.12), 1.4)
+		S.fill(ci, r.grow(-1.0), Color(1.0, 0.8, 0.3, 0.35 + 0.2 * pulse), false, 2.0)
 
 
 ## Bridge works, step 1: timber piles driven into the water / banks and the first beams across.
@@ -1331,16 +1341,16 @@ func _scaffold(ci: CanvasItem, o: Vector2, x: int, y: int, horiz: bool, at: floa
 				p = o + Vector2(CELL * f, 4.0 if sgn == 0 else CELL - 4.0)
 			else:
 				p = o + Vector2(4.0 if sgn == 0 else CELL - 4.0, CELL * f)
-			ci.draw_circle(p + Vector2(1.5, 2.0), 3.6, Color(0, 0, 0, 0.25))
-			ci.draw_circle(p, 3.3, wood.darkened(0.2))
-			ci.draw_circle(p, 2.5, wood)
-			ci.draw_circle(p + Vector2(-0.6, -0.6), 1.0, wood.lightened(0.3))
+			S.dot(ci, p + Vector2(1.5, 2.0), 3.6, Color(0, 0, 0, 0.25))
+			S.dot(ci, p, 3.3, wood.darkened(0.2))
+			S.dot(ci, p, 2.5, wood)
+			S.dot(ci, p + Vector2(-0.6, -0.6), 1.0, wood.lightened(0.3))
 	for q in 2:        # two long beams laid along the span
 		if horiz:
-			ci.draw_rect(Rect2(o.x, o.y + 6.0 + float(q) * (CELL - 15.0), CELL, 3.5), wood.lightened(0.15))
+			S.fill(ci, Rect2(o.x, o.y + 6.0 + float(q) * (CELL - 15.0), CELL, 3.5), wood.lightened(0.15))
 		else:
-			ci.draw_rect(Rect2(o.x + 6.0 + float(q) * (CELL - 15.0), o.y, 3.5, CELL), wood.lightened(0.15))
-	ci.draw_rect(Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.8, 0.3, 0.12 + 0.06 * sin(at * 4.0 + float(x + y))), false, 2.0)
+			S.fill(ci, Rect2(o.x + 6.0 + float(q) * (CELL - 15.0), o.y, 3.5, CELL), wood.lightened(0.15))
+	S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.8, 0.3, 0.12 + 0.06 * sin(at * 4.0 + float(x + y))), false, 2.0)
 
 
 ## Bridge works, step 2: the plank deck with its rails goes down (the real bridge drawing replaces it when the tile is done).
@@ -1348,58 +1358,58 @@ func _deck(ci: CanvasItem, o: Vector2, x: int, y: int, horiz: bool, at: float) -
 	var deck := Color(0.7, 0.52, 0.32)
 	var rail := Color(0.28, 0.19, 0.11)
 	if horiz:
-		ci.draw_rect(Rect2(o.x, o.y + 9, CELL, CELL - 8), Color(0, 0, 0, 0.28))
-		ci.draw_rect(Rect2(o.x, o.y + 4, CELL, CELL - 8), deck)
+		S.fill(ci, Rect2(o.x, o.y + 9, CELL, CELL - 8), Color(0, 0, 0, 0.28))
+		S.fill(ci, Rect2(o.x, o.y + 4, CELL, CELL - 8), deck)
 		for k in 8:
-			ci.draw_line(o + Vector2(2 + k * 5, 5), o + Vector2(2 + k * 5, CELL - 5), deck.darkened(0.2), 1.0)
-		ci.draw_line(o + Vector2(0, 4), o + Vector2(CELL, 4), rail, 3.0)
-		ci.draw_line(o + Vector2(0, CELL - 4), o + Vector2(CELL, CELL - 4), rail, 3.0)
+			S.line(ci, o + Vector2(2 + k * 5, 5), o + Vector2(2 + k * 5, CELL - 5), deck.darkened(0.2), 1.0)
+		S.line(ci, o + Vector2(0, 4), o + Vector2(CELL, 4), rail, 3.0)
+		S.line(ci, o + Vector2(0, CELL - 4), o + Vector2(CELL, CELL - 4), rail, 3.0)
 	else:
-		ci.draw_rect(Rect2(o.x + 9, o.y, CELL - 8, CELL), Color(0, 0, 0, 0.28))
-		ci.draw_rect(Rect2(o.x + 4, o.y, CELL - 8, CELL), deck)
+		S.fill(ci, Rect2(o.x + 9, o.y, CELL - 8, CELL), Color(0, 0, 0, 0.28))
+		S.fill(ci, Rect2(o.x + 4, o.y, CELL - 8, CELL), deck)
 		for k in 8:
-			ci.draw_line(o + Vector2(5, 2 + k * 5), o + Vector2(CELL - 5, 2 + k * 5), deck.darkened(0.2), 1.0)
-		ci.draw_line(o + Vector2(4, 0), o + Vector2(4, CELL), rail, 3.0)
-		ci.draw_line(o + Vector2(CELL - 4, 0), o + Vector2(CELL - 4, CELL), rail, 3.0)
-	ci.draw_rect(Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.95, 0.7, 0.10 + 0.05 * sin(at * 3.0 + float(x))), false, 2.0)
+			S.line(ci, o + Vector2(5, 2 + k * 5), o + Vector2(CELL - 5, 2 + k * 5), deck.darkened(0.2), 1.0)
+		S.line(ci, o + Vector2(4, 0), o + Vector2(4, CELL), rail, 3.0)
+		S.line(ci, o + Vector2(CELL - 4, 0), o + Vector2(CELL - 4, CELL), rail, 3.0)
+	S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.95, 0.7, 0.10 + 0.05 * sin(at * 3.0 + float(x))), false, 2.0)
 
 
 func _dirt(ci: CanvasItem, o: Vector2, x: int, y: int) -> void:
 	var r := Rect2(o, Vector2(CELL, CELL))
 	var dirt := Color(0.47, 0.36, 0.24)
-	ci.draw_rect(r, dirt)
+	S.fill(ci, r, dirt)
 	var horiz := _horizontal(x, y)
 	# raised berms on both sides, compacted tyre tracks in the middle
 	for sgn in [0, 1]:
 		if horiz:
-			ci.draw_rect(Rect2(o.x, o.y + (0.0 if sgn == 0 else CELL - 5.0), CELL, 5.0), dirt.lightened(0.12))
-			ci.draw_rect(Rect2(o.x, o.y + (4.0 if sgn == 0 else CELL - 6.0), CELL, 1.6), Color(0, 0, 0, 0.18))
+			S.fill(ci, Rect2(o.x, o.y + (0.0 if sgn == 0 else CELL - 5.0), CELL, 5.0), dirt.lightened(0.12))
+			S.fill(ci, Rect2(o.x, o.y + (4.0 if sgn == 0 else CELL - 6.0), CELL, 1.6), Color(0, 0, 0, 0.18))
 		else:
-			ci.draw_rect(Rect2(o.x + (0.0 if sgn == 0 else CELL - 5.0), o.y, 5.0, CELL), dirt.lightened(0.12))
-			ci.draw_rect(Rect2(o.x + (4.0 if sgn == 0 else CELL - 6.0), o.y, 1.6, CELL), Color(0, 0, 0, 0.18))
+			S.fill(ci, Rect2(o.x + (0.0 if sgn == 0 else CELL - 5.0), o.y, 5.0, CELL), dirt.lightened(0.12))
+			S.fill(ci, Rect2(o.x + (4.0 if sgn == 0 else CELL - 6.0), o.y, 1.6, CELL), Color(0, 0, 0, 0.18))
 	for k in 2:
 		var off: float = 12.0 + float(k) * 14.0
 		if horiz:
-			ci.draw_line(o + Vector2(0, off), o + Vector2(CELL, off), dirt.darkened(0.25), 2.0)
+			S.line(ci, o + Vector2(0, off), o + Vector2(CELL, off), dirt.darkened(0.25), 2.0)
 		else:
-			ci.draw_line(o + Vector2(off, 0), o + Vector2(off, CELL), dirt.darkened(0.25), 2.0)
+			S.line(ci, o + Vector2(off, 0), o + Vector2(off, CELL), dirt.darkened(0.25), 2.0)
 	for k in 9:
 		var p := o + Vector2(3.0 + Art.hash2(x, y, 600 + k) * (CELL - 6.0), 3.0 + Art.hash2(x, y, 620 + k) * (CELL - 6.0))
-		ci.draw_circle(p, 0.9 + Art.hash2(x, y, 640 + k) * 0.9, dirt.lightened(0.25) if k % 2 == 0 else dirt.darkened(0.35))
+		S.dot(ci, p, 0.9 + Art.hash2(x, y, 640 + k) * 0.9, dirt.lightened(0.25) if k % 2 == 0 else dirt.darkened(0.35))
 
 
 func _fresh(ci: CanvasItem, o: Vector2, x: int, y: int, k: int, at: float) -> void:
 	var r := Rect2(o, Vector2(CELL, CELL))
-	ci.draw_rect(r, Color(0.065, 0.065, 0.08) if k == 1 else Color(0.05, 0.05, 0.065))
-	ci.draw_rect(Rect2(o + Vector2(0, 0), Vector2(CELL, CELL * 0.35)), Color(1, 1, 1, 0.04))
+	S.fill(ci, r, Color(0.065, 0.065, 0.08) if k == 1 else Color(0.05, 0.05, 0.065))
+	S.fill(ci, Rect2(o + Vector2(0, 0), Vector2(CELL, CELL * 0.35)), Color(1, 1, 1, 0.04))
 	for q in 3:
 		var yy: float = o.y + 6.0 + float(q) * 12.0
-		ci.draw_line(Vector2(o.x + 2, yy), Vector2(o.x + CELL - 2, yy + 1.5), Color(0.3, 0.3, 0.4, 0.15), 1.0)
-	ci.draw_rect(r.grow(-1.0), Color(1.0, 0.4, 0.1, 0.07 + 0.03 * sin(at * 3.0 + float(x))), false, 2.0)   # heat glow
+		S.line(ci, Vector2(o.x + 2, yy), Vector2(o.x + CELL - 2, yy + 1.5), Color(0.3, 0.3, 0.4, 0.15), 1.0)
+	S.fill(ci, r.grow(-1.0), Color(1.0, 0.4, 0.1, 0.07 + 0.03 * sin(at * 3.0 + float(x))), false, 2.0)   # heat glow
 	for q in 2:
 		var ph: float = fposmod(at * 0.45 + Art.hash2(x, y, 650 + q) * 3.0, 1.0)
 		var p := o + Vector2(10.0 + float(q) * 16.0 + sin(ph * 6.0) * 2.0, CELL - 6.0 - ph * 22.0)
-		ci.draw_circle(p, 2.0 + ph * 3.5, Color(1, 1, 1, 0.16 * (1.0 - ph)))
+		S.dot(ci, p, 2.0 + ph * 3.5, Color(1, 1, 1, 0.16 * (1.0 - ph)))
 
 
 ## Signals / roundabouts being fitted: cones round the junction, a technician's pickup, the post or ring growing, welding sparks.
@@ -1409,27 +1419,27 @@ func draw_fixtures(ci: CanvasItem, at: float) -> void:
 		var cp := o + Vector2(CELL * 0.5, CELL * 0.5)
 		var p: float = clampf(float(f["t"]) / float(f["dur"]), 0.0, 1.0)
 		var pulse: float = 0.5 + 0.5 * sin(at * 8.0)
-		ci.draw_rect(Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.7, 0.2, 0.16 + 0.1 * pulse))
-		ci.draw_rect(Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.7, 0.2, 0.9), false, 2.0)
+		S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.7, 0.2, 0.16 + 0.1 * pulse))
+		S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.7, 0.2, 0.9), false, 2.0)
 		if int(f["c"]) == 2:
 			ci.draw_arc(cp, 12.0, -PI * 0.5, -PI * 0.5 + TAU * p, 28, Color(0.95, 0.95, 1.0, 0.95), 3.0)
-			ci.draw_circle(cp, 5.0 * p, Color(0.3, 0.6, 0.3, 0.9))
+			S.dot(ci, cp, 5.0 * p, Color(0.3, 0.6, 0.3, 0.9))
 		else:
 			var h: float = 15.0 * clampf(p / 0.6, 0.0, 1.0)
-			ci.draw_rect(Rect2(cp.x + 9.0, cp.y - h + 6.0, 3.0, h), Color(0.18, 0.18, 0.2))
+			S.fill(ci, Rect2(cp.x + 9.0, cp.y - h + 6.0, 3.0, h), Color(0.18, 0.18, 0.2))
 			if p > 0.6:
 				var bx := Rect2(cp.x + 6.0, cp.y - 13.0, 9.0, 14.0)
-				ci.draw_rect(bx, Color(0.08, 0.08, 0.1))
+				S.fill(ci, bx, Color(0.08, 0.08, 0.1))
 				var ph: int = int(at * 3.0) % 3
 				for k in 3:
-					ci.draw_circle(Vector2(bx.position.x + 4.5, bx.position.y + 3.0 + float(k) * 4.0), 1.6,
+					S.dot(ci, Vector2(bx.position.x + 4.5, bx.position.y + 3.0 + float(k) * 4.0), 1.6,
 						[Color(1, 0.2, 0.2), Color(1, 0.8, 0.2), Color(0.3, 1, 0.4)][k] if k == ph else Color(0.25, 0.25, 0.28))
 		CArt.cone(ci, o + Vector2(2, CELL - 2))
 		CArt.cone(ci, o + Vector2(CELL - 2, 2))
 		CArt.pickup(ci, o + Vector2(CELL * 0.5 - 6.0, CELL - 6.0), 0.0, at)
 		var bar := Rect2(o.x + 3, o.y - 7.0, CELL - 6, 4.0)
-		ci.draw_rect(bar, Color(0, 0, 0, 0.55))
-		ci.draw_rect(Rect2(bar.position + Vector2(0.5, 0.5), Vector2((bar.size.x - 1.0) * p, bar.size.y - 1.0)), Color(0.4, 0.9, 0.5))
+		S.fill(ci, bar, Color(0, 0, 0, 0.55))
+		S.fill(ci, Rect2(bar.position + Vector2(0.5, 0.5), Vector2((bar.size.x - 1.0) * p, bar.size.y - 1.0)), Color(0.4, 0.9, 0.5))
 
 
 ## Garages under construction: fenced site, concrete slab, the building rising behind scaffolding, a tower crane, a material truck.
@@ -1445,13 +1455,13 @@ func draw_sites(ci: CanvasItem, at: float, font: Font) -> void:
 			continue
 		var r := Rect2(x0 + 1, y0 + 1, w - 4, w - 4)
 		# ground: dug earth, then the concrete slab with rebar
-		ci.draw_rect(r, Color(0.47, 0.36, 0.24))
+		S.fill(ci, r, Color(0.47, 0.36, 0.24))
 		var slab_p: float = clampf(p / 0.22, 0.0, 1.0)
 		if slab_p > 0.0:
-			ci.draw_rect(Rect2(r.position + Vector2(4, 4), (r.size - Vector2(8, 8)) * Vector2(slab_p, 1.0)), Color(0.66, 0.67, 0.7))
+			S.fill(ci, Rect2(r.position + Vector2(4, 4), (r.size - Vector2(8, 8)) * Vector2(slab_p, 1.0)), Color(0.66, 0.67, 0.7))
 			if slab_p < 1.0:
 				for k in 6:
-					ci.draw_line(r.position + Vector2(6 + k * 11, 6), r.position + Vector2(6 + k * 11, r.size.y - 6), Color(0.3, 0.3, 0.34), 1.0)
+					S.line(ci, r.position + Vector2(6 + k * 11, 6), r.position + Vector2(6 + k * 11, r.size.y - 6), Color(0.3, 0.3, 0.34), 1.0)
 		# the garage rises (anchored at its base)
 		if p > 0.2:
 			var g: float = clampf((p - 0.2) / 0.8, 0.0, 1.0)
@@ -1459,68 +1469,68 @@ func draw_sites(ci: CanvasItem, at: float, font: Font) -> void:
 			ci.draw_set_transform(Vector2(x0, y0 + w), 0.0, Vector2(1.0, hgt))
 			Art.garage(ci, 0.0, -w, w, D.TYPES[type]["color"], type, font)
 			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			ci.draw_rect(Rect2(x0 + 1, y0 + w - 4 - (w - 8) * hgt, w - 4, (w - 8) * hgt + 2), Color(1.0, 0.9, 0.6, 0.12 * (1.0 - g)))
+			S.fill(ci, Rect2(x0 + 1, y0 + w - 4 - (w - 8) * hgt, w - 4, (w - 8) * hgt + 2), Color(1.0, 0.9, 0.6, 0.12 * (1.0 - g)))
 			if g < 0.92:      # scaffolding in front of the walls
 				var top: float = y0 + w - 4 - (w - 8) * hgt
 				for k in 5:
 					var sx: float = x0 + 4.0 + float(k) * (w - 12.0) / 4.0
-					ci.draw_line(Vector2(sx, y0 + w - 4), Vector2(sx, top), Color(0.55, 0.45, 0.3, 0.9), 2.0)
+					S.line(ci, Vector2(sx, y0 + w - 4), Vector2(sx, top), Color(0.55, 0.45, 0.3, 0.9), 2.0)
 				for k in 3:
 					var sy: float = y0 + w - 8.0 - float(k) * (w - 12.0) / 2.0 * hgt
-					ci.draw_line(Vector2(x0 + 4, sy), Vector2(x0 + w - 8, sy), Color(0.62, 0.5, 0.32, 0.9), 2.4)
+					S.line(ci, Vector2(x0 + 4, sy), Vector2(x0 + w - 8, sy), Color(0.62, 0.5, 0.32, 0.9), 2.4)
 		# safety fence with posts and hazard stripes
 		var fc := Color(1.0, 0.55, 0.1, 0.95)
-		ci.draw_dashed_line(Vector2(x0 - 2, y0 - 2), Vector2(x0 + w + 1, y0 - 2), fc, 2.0, 7.0)
-		ci.draw_dashed_line(Vector2(x0 - 2, y0 + w + 1), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
-		ci.draw_dashed_line(Vector2(x0 - 2, y0 - 2), Vector2(x0 - 2, y0 + w + 1), fc, 2.0, 7.0)
-		ci.draw_dashed_line(Vector2(x0 + w + 1, y0 - 2), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
+		S.dashes(ci, Vector2(x0 - 2, y0 - 2), Vector2(x0 + w + 1, y0 - 2), fc, 2.0, 7.0)
+		S.dashes(ci, Vector2(x0 - 2, y0 + w + 1), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
+		S.dashes(ci, Vector2(x0 - 2, y0 - 2), Vector2(x0 - 2, y0 + w + 1), fc, 2.0, 7.0)
+		S.dashes(ci, Vector2(x0 + w + 1, y0 - 2), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
 		for cp in [Vector2(x0 - 4, y0 - 4), Vector2(x0 + w + 3, y0 - 4), Vector2(x0 - 4, y0 + w + 3), Vector2(x0 + w + 3, y0 + w + 3)]:
 			CArt.cone(ci, cp)
 		# tower crane beside the site: mast base, swinging jib, hanging load
 		var base := Vector2(x0 + w + 12.0, y0 + 10.0)
-		ci.draw_rect(Rect2(base - Vector2(5, 5), Vector2(10, 10)), Color(0.98, 0.78, 0.1))
-		ci.draw_rect(Rect2(base - Vector2(5, 5), Vector2(10, 10)), Color(0.35, 0.25, 0.05), false, 1.5)
+		S.fill(ci, Rect2(base - Vector2(5, 5), Vector2(10, 10)), Color(0.98, 0.78, 0.1))
+		S.fill(ci, Rect2(base - Vector2(5, 5), Vector2(10, 10)), Color(0.35, 0.25, 0.05), false, 1.5)
 		var jib: float = PI * 0.5 + sin(at * 0.7 + x0) * 0.9
 		var tip: Vector2 = base + Vector2.from_angle(jib) * 56.0
-		ci.draw_line(base - Vector2.from_angle(jib) * 14.0, tip, Color(0.3, 0.24, 0.06), 4.0)
-		ci.draw_line(base - Vector2.from_angle(jib) * 14.0, tip, Color(0.98, 0.78, 0.1), 2.4)
-		ci.draw_circle(base - Vector2.from_angle(jib) * 14.0, 3.5, Color(0.4, 0.4, 0.44))     # counterweight
-		ci.draw_circle(base, 3.0, Color(0.2, 0.2, 0.24))
-		ci.draw_line(tip, tip + Vector2(0, 6), Color(0.1, 0.1, 0.12), 1.0)
-		ci.draw_rect(Rect2(tip + Vector2(-3, 5), Vector2(6, 3)), Color(0.5, 0.52, 0.58))
+		S.line(ci, base - Vector2.from_angle(jib) * 14.0, tip, Color(0.3, 0.24, 0.06), 4.0)
+		S.line(ci, base - Vector2.from_angle(jib) * 14.0, tip, Color(0.98, 0.78, 0.1), 2.4)
+		S.dot(ci, base - Vector2.from_angle(jib) * 14.0, 3.5, Color(0.4, 0.4, 0.44))     # counterweight
+		S.dot(ci, base, 3.0, Color(0.2, 0.2, 0.24))
+		S.line(ci, tip, tip + Vector2(0, 6), Color(0.1, 0.1, 0.12), 1.0)
+		S.fill(ci, Rect2(tip + Vector2(-3, 5), Vector2(6, 3)), Color(0.5, 0.52, 0.58))
 		# material truck parked beside the fence until the walls are up
 		if p < 0.85:
 			CArt.flatbed(ci, Vector2(x0 + CELL, y0 + w + 20.0), 0.0, at, 0 if p < 0.5 else 1)
 		# progress bar above the site
 		var bar := Rect2(x0 + 2, y0 - 12.0, w - 4, 6.0)
-		ci.draw_rect(bar, Color(0, 0, 0, 0.55))
-		ci.draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * p, bar.size.y - 2.0)), Color(0.4, 0.9, 0.5))
-		ci.draw_rect(bar, Color(1, 1, 1, 0.8), false, 1.0)
+		S.fill(ci, bar, Color(0, 0, 0, 0.55))
+		S.fill(ci, Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * p, bar.size.y - 2.0)), Color(0.4, 0.9, 0.5))
+		S.fill(ci, bar, Color(1, 1, 1, 0.8), false, 1.0)
 
 
 ## A garage being torn down: the walls come down behind the fence, a breaker and a dump truck work, rubble is left and carted away.
 func _draw_demo_site(ci: CanvasItem, at: float, font: Font, x0: float, y0: float, w: float, p: float, type: int) -> void:
 	var r := Rect2(x0 + 1, y0 + 1, w - 4, w - 4)
-	ci.draw_rect(r, Color(0.47, 0.36, 0.24))
+	S.fill(ci, r, Color(0.47, 0.36, 0.24))
 	var slab_left: float = 1.0 - clampf((p - 0.6) / 0.4, 0.0, 1.0)
-	ci.draw_rect(Rect2(r.position + Vector2(4, 4), (r.size - Vector2(8, 8)) * Vector2(slab_left, 1.0)), Color(0.55, 0.56, 0.6))
+	S.fill(ci, Rect2(r.position + Vector2(4, 4), (r.size - Vector2(8, 8)) * Vector2(slab_left, 1.0)), Color(0.55, 0.56, 0.6))
 	var down: float = clampf(p / 0.65, 0.0, 1.0)
 	if down < 1.0:
 		var hgt: float = lerpf(1.0, 0.12, down)
 		ci.draw_set_transform(Vector2(x0, y0 + w), 0.0, Vector2(1.0, hgt))
 		Art.garage(ci, 0.0, -w, w, D.TYPES[type]["color"], type, font)
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		ci.draw_rect(Rect2(x0 + 1, y0 + w - 4 - (w - 8) * hgt, w - 4, (w - 8) * hgt + 2), Color(0.8, 0.7, 0.6, 0.18 * down))
+		S.fill(ci, Rect2(x0 + 1, y0 + w - 4 - (w - 8) * hgt, w - 4, (w - 8) * hgt + 2), Color(0.8, 0.7, 0.6, 0.18 * down))
 	for k in 16:        # rubble pile grows as the walls come down
 		var rx: float = x0 + 6.0 + Art.hash2(int(x0), int(y0), 700 + k) * (w - 14.0)
 		var ry: float = y0 + 10.0 + Art.hash2(int(x0), int(y0), 720 + k) * (w - 18.0)
 		if float(k) / 16.0 < down * slab_left + 0.05:
-			ci.draw_rect(Rect2(rx, ry, 5.0 + float(k % 3) * 2.0, 4.0 + float(k % 2) * 2.0), Color(0.55, 0.55, 0.57) if k % 3 != 0 else Color(0.62, 0.38, 0.28))
+			S.fill(ci, Rect2(rx, ry, 5.0 + float(k % 3) * 2.0, 4.0 + float(k % 2) * 2.0), Color(0.55, 0.55, 0.57) if k % 3 != 0 else Color(0.62, 0.38, 0.28))
 	var fc := Color(1.0, 0.25, 0.15, 0.95)
-	ci.draw_dashed_line(Vector2(x0 - 2, y0 - 2), Vector2(x0 + w + 1, y0 - 2), fc, 2.0, 7.0)
-	ci.draw_dashed_line(Vector2(x0 - 2, y0 + w + 1), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
-	ci.draw_dashed_line(Vector2(x0 - 2, y0 - 2), Vector2(x0 - 2, y0 + w + 1), fc, 2.0, 7.0)
-	ci.draw_dashed_line(Vector2(x0 + w + 1, y0 - 2), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
+	S.dashes(ci, Vector2(x0 - 2, y0 - 2), Vector2(x0 + w + 1, y0 - 2), fc, 2.0, 7.0)
+	S.dashes(ci, Vector2(x0 - 2, y0 + w + 1), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
+	S.dashes(ci, Vector2(x0 - 2, y0 - 2), Vector2(x0 - 2, y0 + w + 1), fc, 2.0, 7.0)
+	S.dashes(ci, Vector2(x0 + w + 1, y0 - 2), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
 	for cp in [Vector2(x0 - 4, y0 - 4), Vector2(x0 + w + 3, y0 - 4), Vector2(x0 - 4, y0 + w + 3), Vector2(x0 + w + 3, y0 + w + 3)]:
 		CArt.cone(ci, cp)
 	if p < 0.9:
@@ -1528,9 +1538,9 @@ func _draw_demo_site(ci: CanvasItem, at: float, font: Font, x0: float, y0: float
 	if p > 0.55:
 		CArt.flatbed(ci, Vector2(x0 + CELL, y0 + w + 20.0), 0.0, at, 2)
 	var bar := Rect2(x0 + 2, y0 - 12.0, w - 4, 6.0)
-	ci.draw_rect(bar, Color(0, 0, 0, 0.55))
-	ci.draw_rect(Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * p, bar.size.y - 2.0)), Color(0.95, 0.45, 0.3))
-	ci.draw_rect(bar, Color(1, 1, 1, 0.8), false, 1.0)
+	S.fill(ci, bar, Color(0, 0, 0, 0.55))
+	S.fill(ci, Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * p, bar.size.y - 2.0)), Color(0.95, 0.45, 0.3))
+	S.fill(ci, bar, Color(1, 1, 1, 0.8), false, 1.0)
 
 
 func draw_vehicles(ci: CanvasItem, at: float) -> void:
@@ -1588,4 +1598,4 @@ func draw_vehicles(ci: CanvasItem, at: float) -> void:
 	for p in parts:
 		var f: float = float(p["age"]) / float(p["life"])
 		var col: Color = p["col"]
-		ci.draw_circle(p["pos"], float(p["r"]) * (0.8 + f * 1.4), Color(col.r, col.g, col.b, col.a * (1.0 - f)))
+		S.dot(ci, p["pos"], float(p["r"]) * (0.8 + f * 1.4), Color(col.r, col.g, col.b, col.a * (1.0 - f)))

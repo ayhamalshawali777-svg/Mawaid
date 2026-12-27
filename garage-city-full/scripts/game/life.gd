@@ -4,6 +4,7 @@ extends RefCounted
 
 const D = preload("res://scripts/core/data.gd")
 const Art = preload("res://scripts/game/art.gd")
+const S = preload("res://scripts/game/sprites.gd")
 const CELL := D.CELL
 const COLS := D.COLS
 const ROWS := D.ROWS
@@ -139,7 +140,7 @@ func draw_ground_life(ci: CanvasItem, night: bool, rainy: bool) -> void:
 			var p := o + Vector2(ph * wind + sin(ph * 6.0 + hh * 9.0) * 1.5, -ph * 20.0)
 			var a: float = (1.0 - ph) * 0.4
 			var col := Color(0.88, 0.88, 0.9, a) if not night else Color(0.5, 0.55, 0.7, a * 0.8)
-			ci.draw_circle(p, 1.6 + ph * 4.2, col)
+			S.dot(ci, p, 1.6 + ph * 4.2, col)
 	# pedestrians
 	for k in walkers.keys():
 		if not segs.has(k):
@@ -157,18 +158,18 @@ func draw_ground_life(ci: CanvasItem, night: bool, rainy: bool) -> void:
 			var p := Vector2(f["ax"] + sin(ph2 * 0.7) * 38.0 + sin(ph2 * 1.9) * 9.0, f["ay"] + cos(ph2 * 0.5) * 24.0 + sin(ph2 * 2.3) * 6.0)
 			if night:
 				var a2: float = 0.5 + 0.5 * sin(ph2 * 3.0)
-				Art.glow(ci, p, 11.0, Color(0.95, 1.0, 0.4, 0.5 * a2))
-				ci.draw_circle(p, 1.2, Color(1.0, 1.0, 0.6, 0.5 + 0.5 * a2))
+				S.glow(ci, p, 11.0, Color(0.95, 1.0, 0.4, 0.5 * a2))
+				S.dot(ci, p, 1.2, Color(1.0, 1.0, 0.6, 0.5 + 0.5 * a2))
 			else:
 				var flap: float = absf(sin(t * 14.0 + f["ph"]))
 				var c: Color = f["col"]
 				ci.draw_set_transform(p, 0.0, Vector2(0.3 + 0.7 * flap, 1.0))
-				ci.draw_circle(Vector2(-2.2, -0.6), 2.2, c)
-				ci.draw_circle(Vector2(2.2, -0.6), 2.2, c)
-				ci.draw_circle(Vector2(-1.6, 1.4), 1.5, c.darkened(0.15))
-				ci.draw_circle(Vector2(1.6, 1.4), 1.5, c.darkened(0.15))
+				S.dot(ci, Vector2(-2.2, -0.6), 2.2, c)
+				S.dot(ci, Vector2(2.2, -0.6), 2.2, c)
+				S.dot(ci, Vector2(-1.6, 1.4), 1.5, c.darkened(0.15))
+				S.dot(ci, Vector2(1.6, 1.4), 1.5, c.darkened(0.15))
 				ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-				ci.draw_line(p + Vector2(0, -2), p + Vector2(0, 2), Color(0.15, 0.1, 0.1), 1.0)
+				S.line(ci, p + Vector2(0, -2), p + Vector2(0, 2), Color(0.15, 0.1, 0.1), 1.0)
 	if theme == "desert" and weed["on"]:
 		Art.tumbleweed(ci, Vector2(weed["x"], weed["y"]), t * 6.0)
 
@@ -181,26 +182,26 @@ func _walker(ci: CanvasItem, pos: Vector2, w: Dictionary, horiz: bool, night: bo
 	var dirx: float = w["dir"] if horiz else 0.0
 	# shadow
 	ci.draw_set_transform(pos + Vector2(1.6, 1.0), 0.0, Vector2(1.3, 0.5))
-	ci.draw_circle(Vector2.ZERO, 2.4, Color(0, 0, 0, 0.28))
+	S.dot(ci, Vector2.ZERO, 2.4, Color(0, 0, 0, 0.28))
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# legs
-	ci.draw_line(pos + Vector2(-0.8, 0), pos + Vector2(-0.8 + step * 1.0, 2.0), Color(0.2, 0.22, 0.3), 1.2)
-	ci.draw_line(pos + Vector2(0.8, 0), pos + Vector2(0.8 - step * 1.0, 2.0), Color(0.2, 0.22, 0.3), 1.2)
+	S.line(ci, pos + Vector2(-0.8, 0), pos + Vector2(-0.8 + step * 1.0, 2.0), Color(0.2, 0.22, 0.3), 1.2)
+	S.line(ci, pos + Vector2(0.8, 0), pos + Vector2(0.8 - step * 1.0, 2.0), Color(0.2, 0.22, 0.3), 1.2)
 	# body + head (the person is seen from the front/side in the tilted view)
-	ci.draw_rect(Rect2(pos + Vector2(-1.7, -4.6 - bob), Vector2(3.4, 4.8)), shirt)
-	ci.draw_rect(Rect2(pos + Vector2(-1.7 + (1.7 if dirx < 0 else 0.0), -4.6 - bob), Vector2(1.7, 4.8)), shirt.darkened(0.2))
-	ci.draw_circle(pos + Vector2(0, -6.4 - bob), 1.7, skin)
+	S.fill(ci, Rect2(pos + Vector2(-1.7, -4.6 - bob), Vector2(3.4, 4.8)), shirt)
+	S.fill(ci, Rect2(pos + Vector2(-1.7 + (1.7 if dirx < 0 else 0.0), -4.6 - bob), Vector2(1.7, 4.8)), shirt.darkened(0.2))
+	S.dot(ci, pos + Vector2(0, -6.4 - bob), 1.7, skin)
 	ci.draw_arc(pos + Vector2(0, -6.7 - bob), 1.8, PI, TAU, 6, Color(0.2, 0.14, 0.1) if w["shirt"] % 2 == 0 else Color(0.8, 0.6, 0.2), 1.3)
 	if w["dog"]:
 		var dp: Vector2 = pos + Vector2(-w["dir"] * 5.0 if horiz else 0.0, 1.5 if horiz else -w["dir"] * 5.0)
 		ci.draw_set_transform(dp + Vector2(0.8, 1.2), 0.0, Vector2(1.3, 0.5))
-		ci.draw_circle(Vector2.ZERO, 1.8, Color(0, 0, 0, 0.25))
+		S.dot(ci, Vector2.ZERO, 1.8, Color(0, 0, 0, 0.25))
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		ci.draw_rect(Rect2(dp + Vector2(-2.2, -2.6), Vector2(4.4, 2.2)), Color(0.55, 0.38, 0.22))
-		ci.draw_circle(dp + Vector2(2.4 * (1.0 if w["dir"] > 0 else -1.0) * (1.0 if horiz else 0.0), -2.6), 1.3, Color(0.5, 0.34, 0.2))
-		ci.draw_line(dp + Vector2(-2.0, 0), dp + Vector2(-2.0 + step * 0.8, 1.2), Color(0.4, 0.28, 0.16), 0.9)
-		ci.draw_line(dp + Vector2(1.8, 0), dp + Vector2(1.8 - step * 0.8, 1.2), Color(0.4, 0.28, 0.16), 0.9)
-		ci.draw_line(pos + Vector2(0, -2.6 - bob), dp + Vector2(0, -2.0), Color(0.8, 0.2, 0.2), 0.6)
+		S.fill(ci, Rect2(dp + Vector2(-2.2, -2.6), Vector2(4.4, 2.2)), Color(0.55, 0.38, 0.22))
+		S.dot(ci, dp + Vector2(2.4 * (1.0 if w["dir"] > 0 else -1.0) * (1.0 if horiz else 0.0), -2.6), 1.3, Color(0.5, 0.34, 0.2))
+		S.line(ci, dp + Vector2(-2.0, 0), dp + Vector2(-2.0 + step * 0.8, 1.2), Color(0.4, 0.28, 0.16), 0.9)
+		S.line(ci, dp + Vector2(1.8, 0), dp + Vector2(1.8 - step * 0.8, 1.2), Color(0.4, 0.28, 0.16), 0.9)
+		S.line(ci, pos + Vector2(0, -2.6 - bob), dp + Vector2(0, -2.0), Color(0.8, 0.2, 0.2), 0.6)
 
 
 func draw_sky_life(ci: CanvasItem, night: bool, rainy: bool) -> void:
@@ -209,15 +210,15 @@ func draw_sky_life(ci: CanvasItem, night: bool, rainy: bool) -> void:
 		for lf in leaves:
 			var sway: float = sin(t * 1.6 + lf["ph"]) * 9.0
 			ci.draw_set_transform(Vector2(lf["x"] + sway, lf["y"]), lf["rot"] + t * 2.0 + lf["ph"], Vector2(1.0, 0.55))
-			ci.draw_circle(Vector2.ZERO, 3.0, lf["col"])
-			ci.draw_line(Vector2(-3, 0), Vector2(3, 0), lf["col"].darkened(0.35), 0.7)
+			S.dot(ci, Vector2.ZERO, 3.0, lf["col"])
+			S.line(ci, Vector2(-3, 0), Vector2(3, 0), lf["col"].darkened(0.35), 0.7)
 			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	elif theme == "meadow" or theme == "oldtown":
 		for k in 5:
 			var lf: Dictionary = leaves[k]
 			var sway2: float = sin(t * 1.4 + lf["ph"]) * 10.0
 			ci.draw_set_transform(Vector2(lf["x"] + sway2, lf["y"]), lf["rot"] + t * 2.0, Vector2(1.0, 0.55))
-			ci.draw_circle(Vector2.ZERO, 2.4, Color(0.4, 0.62, 0.25, 0.9))
+			S.dot(ci, Vector2.ZERO, 2.4, Color(0.4, 0.62, 0.25, 0.9))
 			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# birds with their shadows on the ground
 	for b in birds:
@@ -233,5 +234,5 @@ func draw_sky_life(ci: CanvasItem, night: bool, rainy: bool) -> void:
 			var cx: float = fposmod(t * (7.0 + float(k) * 2.0) + float(k) * 420.0, MAP_W + 600.0) - 300.0
 			var cy: float = 120.0 + float(k) * 190.0 + sin(t * 0.07 + float(k)) * 30.0
 			ci.draw_set_transform(Vector2(cx, cy), 0.0, Vector2(1.9, 1.0))
-			Art.glow(ci, Vector2.ZERO, 130.0, Color(0.0, 0.05, 0.12, 0.085))
+			S.glow(ci, Vector2.ZERO, 130.0, Color(0.0, 0.05, 0.12, 0.085))
 			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

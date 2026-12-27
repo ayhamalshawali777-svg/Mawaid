@@ -1,66 +1,51 @@
 extends Node2D
-## Static map layer: grass, water + shores, trees, rocks, roads (curbs, markings, ambient shadows), roundabouts, bridges.
-## Godot caches this node's draw commands, so it only re-runs when the road network changes.
+## Roads of one block of cells: asphalt, kerbs, markings, soft shadows, crossings, arrows and roundabouts.
+## Part of the static map (static_map.gd decides when it has to be drawn again). Bridges are drawn by bridge_layer.gd.
+
+signal changed                      # the asphalt texture (made in the background) is ready
 
 const D = preload("res://scripts/core/data.gd")
 const Art = preload("res://scripts/game/art.gd")
-const Icons = preload("res://scripts/ui/icons.gd")
+const BridgeArt = preload("res://scripts/game/bridge_art.gd")
 const CELL := D.CELL
 const COLS := D.COLS
 const ROWS := D.ROWS
 const MAP_W := D.COLS * D.CELL
 const MAP_H := D.ROWS * D.CELL
 
-const C_GRASS := Color(0.33, 0.52, 0.27)
-const C_WATER2 := Color(0.3, 0.58, 0.8)
-const C_SAND := Color(0.82, 0.74, 0.54)
 const C_ROAD := Color(0.235, 0.245, 0.275)
 const C_AVE := Color(0.155, 0.165, 0.195)
 const C_WALK := Color(0.66, 0.64, 0.6)
 
 var sim
-var _ver := -1
-var _theme := "meadow"
-var _grass := C_GRASS
-var _sand := C_SAND
-var _asph: NoiseTexture2D
-
-const THEME_GRASS := {
-	"meadow": Color(0.33, 0.52, 0.27), "autumn": Color(0.5, 0.5, 0.23), "oldtown": Color(0.34, 0.44, 0.34),
-	"desert": Color(0.8, 0.66, 0.42), "snow": Color(0.87, 0.91, 0.96),
-}
-const THEME_SAND := {
-	"meadow": Color(0.82, 0.74, 0.54), "autumn": Color(0.78, 0.66, 0.42), "oldtown": Color(0.7, 0.66, 0.58),
-	"desert": Color(0.9, 0.78, 0.5), "snow": Color(0.95, 0.97, 1.0),
-}
+var part := Rect2i(0, 0, COLS, ROWS)
+static var _asph: NoiseTexture2D = null
 
 
-func setup(s) -> void:
+func setup(s, cells: Rect2i) -> void:
 	sim = s
+	part = cells
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	_theme = str(s.st.get("theme", "meadow"))
-	_grass = THEME_GRASS.get(_theme, C_GRASS)
-	_sand = THEME_SAND.get(_theme, C_SAND)
-	var n := FastNoiseLite.new()
-	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	n.frequency = 0.09
-	n.fractal_octaves = 3
-	n.seed = 7 + int(s.st.get("id", 0))
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
-	g.colors = PackedColorArray([Color(0, 0, 0, 0.16), Color(0.5, 0.5, 0.5, 0.0), Color(1, 1, 1, 0.12)])
-	_asph = NoiseTexture2D.new()
-	_asph.noise = n
-	_asph.color_ramp = g
-	_asph.width = 608
-	_asph.height = 304
-	_asph.changed.connect(queue_redraw)
+	if _asph == null:
+		var n := FastNoiseLite.new()
+		n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		n.frequency = 0.09
+		n.fractal_octaves = 3
+		n.seed = 7
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
+		g.colors = PackedColorArray([Color(0, 0, 0, 0.16), Color(0.5, 0.5, 0.5, 0.0), Color(1, 1, 1, 0.12)])
+		_asph = NoiseTexture2D.new()
+		_asph.noise = n
+		_asph.color_ramp = g
+		_asph.width = 608
+		_asph.height = 304
+	_asph.changed.connect(_on_texture)
 
 
-func _process(_delta: float) -> void:
-	if sim != null and sim.net_ver != _ver:
-		_ver = sim.net_ver
-		queue_redraw()
+func _on_texture() -> void:
+	queue_redraw()
+	changed.emit()
 
 
 func _draw() -> void:
@@ -131,8 +116,8 @@ func _curb(base: Vector2, d: int, x: int, y: int) -> void:
 
 func _draw_roads() -> void:
 	# pass 1: soft ambient shadow around the road so it reads as slightly raised
-	for y in ROWS:
-		for x in COLS:
+	for y in range(part.position.y, part.end.y):
+		for x in range(part.position.x, part.end.x):
 			if not _road_at(x, y) or sim.ctrl[y * COLS + x] == 3:
 				continue
 			var base := Vector2(x * CELL, y * CELL)
@@ -151,8 +136,8 @@ func _draw_roads() -> void:
 					3:
 						draw_rect(Rect2(base.x - 5.0, base.y, 5.0, CELL), Color(0, 0, 0, 0.16))
 	# pass 2: asphalt, sidewalks, markings
-	for y in ROWS:
-		for x in COLS:
+	for y in range(part.position.y, part.end.y):
+		for x in range(part.position.x, part.end.x):
 			var i: int = y * COLS + x
 			if sim.road[i] == 0:
 				continue
@@ -169,7 +154,7 @@ func _draw_roads() -> void:
 					if not _road_at(nx, ny):
 						_curb(base, d, x, y)
 				# asphalt grain, tyre-worn lanes, cracks, patches
-				draw_texture_rect_region(_asph, r, Rect2(x * 19, y * 19, 19, 19), Color(1, 1, 1, 1))
+				draw_texture_rect_region(_asph, r, Rect2((x % 32) * 19, (y % 16) * 19, 19, 19), Color(1, 1, 1, 1))
 				var wear := Color(0, 0, 0, 0.09)
 				if _road_at(x + 1, y) or _road_at(x - 1, y):
 					draw_rect(Rect2(base.x, base.y + 9.0, CELL, 4.0), wear)
@@ -219,32 +204,41 @@ func _draw_roads() -> void:
 					var kx: float = 4.0 + float(k % 3) * 11.0 + (Art.hash2(x, y, 60 + k) - 0.5) * 3.0
 					var ky: float = 4.0 + float(k / 3) * 11.0 + (Art.hash2(x, y, 70 + k) - 0.5) * 3.0
 					draw_rect(Rect2(base + Vector2(kx, ky), Vector2(8, 7)), Color(1, 0.92, 0.75, 0.05), false, 1.0)
-			var col := Color(0.92, 0.93, 0.96, 0.55) if not ave else Color(1.0, 0.82, 0.25, 0.9)
-			if _road_at(x + 1, y):
-				if ave:
-					draw_line(c + Vector2(0, -1.5), c + Vector2(CELL, -1.5), col, 1.6)
-					draw_line(c + Vector2(0, 1.5), c + Vector2(CELL, 1.5), col, 1.6)
-				else:
-					draw_dashed_line(c, c + Vector2(CELL, 0), col, 1.8, 6.0)
-			if _road_at(x, y + 1):
-				if ave:
-					draw_line(c + Vector2(-1.5, 0), c + Vector2(-1.5, CELL), col, 1.6)
-					draw_line(c + Vector2(1.5, 0), c + Vector2(1.5, CELL), col, 1.6)
-				else:
-					draw_dashed_line(c, c + Vector2(0, CELL), col, 1.8, 6.0)
+			if sim.ctrl[i] != 3:
+				_markings(x, y, c, ave)
+
+
+## Centre lines from the middle of the tile to every side that has a road; junctions stay free of paint.
+func _markings(x: int, y: int, c: Vector2, ave: bool) -> void:
+	var i: int = y * COLS + x
+	if sim.ctrl[i] == 2 or sim.is_junction(i) or sim.oneway[i] > 0:
+		return
+	var h := CELL * 0.5
+	for d in 4:
+		var dv := Vector2([0.0, 1.0, 0.0, -1.0][d], [-1.0, 0.0, 1.0, 0.0][d])
+		if not _road_at(x + int(dv.x), y + int(dv.y)):
+			continue
+		if ave:
+			var pv := Vector2(-dv.y, dv.x) * 1.5
+			for s in [-1.0, 1.0]:
+				draw_line(c + pv * s, c + dv * h + pv * s, Color(1.0, 0.82, 0.25, 0.9), 1.6)
+		else:
+			var col := Color(0.92, 0.93, 0.96, 0.6)
+			draw_line(c, c + dv * 3.2, col, 1.8)
+			draw_line(c + dv * 9.5, c + dv * 15.9, col, 1.8)
 
 
 func _draw_static_controls() -> void:
-	for y in ROWS:
-		for x in COLS:
+	for y in range(part.position.y, part.end.y):
+		for x in range(part.position.x, part.end.x):
 			var i: int = y * COLS + x
 			if sim.road[i] == 0:
 				continue
 			var c := Vector2((x + 0.5) * CELL, (y + 0.5) * CELL)
 			var ct: int = sim.ctrl[i]
 			var ow: int = sim.oneway[i]
-			if ow > 0:
-				_arrow(c, ow - 1)
+			if ow > 0 and ct != 3:
+				BridgeArt.arrow(self, c, ow - 1)
 			if ct == 1:
 				_zebras(x, y, c)
 			elif ct == 0 and sim.is_junction(i):
@@ -259,18 +253,6 @@ func _draw_static_controls() -> void:
 				for k in 4:
 					var a := k * PI * 0.5 + 0.4
 					draw_circle(c + Vector2(cos(a), sin(a)) * 13.8, 1.7, Color(1, 1, 1, 0.9))
-			elif ct == 3:
-				_bridge(x, y)
-
-
-func _arrow(c: Vector2, d: int) -> void:
-	var dv := Vector2([1.0, -1.0, 0.0, 0.0][d], [0.0, 0.0, 1.0, -1.0][d])
-	var pv := Vector2(-dv.y, dv.x)
-	var tip := c + dv * 11.0
-	var poly := PackedVector2Array([tip, c + dv * 1.0 + pv * 8.0, c + dv * 1.0 - pv * 8.0])
-	draw_colored_polygon(PackedVector2Array([tip + dv * 1.5, c + dv * -0.5 + pv * 9.5, c + dv * -0.5 - pv * 9.5]), Color(0, 0, 0, 0.35))
-	draw_colored_polygon(poly, Color(1, 1, 1, 0.92))
-	draw_line(c - dv * 11.0, c + dv * 2.0, Color(1, 1, 1, 0.92), 4.0)
 
 
 func _zebras(x: int, y: int, c: Vector2, alpha: float = 0.6, open_arms_only: bool = false) -> void:
@@ -287,27 +269,3 @@ func _zebras(x: int, y: int, c: Vector2, alpha: float = 0.6, open_arms_only: boo
 		for k in range(-2, 3):
 			var q := p0 + perp * (k * 4.2)
 			draw_line(q - along * 2.6, q + along * 2.6, Color(1, 1, 1, alpha), 2.2)
-
-
-func _bridge(x: int, y: int) -> void:
-	var hz := _road_at(x - 1, y) or _road_at(x + 1, y) or (not _road_at(x, y - 1) and not _road_at(x, y + 1))
-	var vt := _road_at(x, y - 1) or _road_at(x, y + 1)
-	var deck := Color(0.62, 0.45, 0.28)
-	var rail := Color(0.28, 0.19, 0.11)
-	var r := Rect2(x * CELL, y * CELL, CELL, CELL)
-	if hz:
-		draw_rect(Rect2(r.position.x, r.position.y + 9, CELL, CELL - 8), Color(0, 0, 0, 0.28))
-		draw_rect(Rect2(r.position.x, r.position.y + 4, CELL, CELL - 8), deck)
-		for k in 8:
-			draw_line(r.position + Vector2(2 + k * 5, 5), r.position + Vector2(2 + k * 5, CELL - 5), deck.darkened(0.2), 1.0)
-		draw_line(r.position + Vector2(0, 4), r.position + Vector2(CELL, 4), rail, 3.0)
-		draw_line(r.position + Vector2(0, CELL - 4), r.position + Vector2(CELL, CELL - 4), rail, 3.0)
-		draw_line(r.position + Vector2(0, 5.5), r.position + Vector2(CELL, 5.5), deck.lightened(0.3), 1.0)
-	if vt:
-		if not hz:
-			draw_rect(Rect2(r.position.x + 9, r.position.y, CELL - 8, CELL), Color(0, 0, 0, 0.28))
-		draw_rect(Rect2(r.position.x + 4, r.position.y, CELL - 8, CELL), deck)
-		for k in 8:
-			draw_line(r.position + Vector2(5, 2 + k * 5), r.position + Vector2(CELL - 5, 2 + k * 5), deck.darkened(0.2), 1.0)
-		draw_line(r.position + Vector2(4, 0), r.position + Vector2(4, CELL), rail, 3.0)
-		draw_line(r.position + Vector2(CELL - 4, 0), r.position + Vector2(CELL - 4, CELL), rail, 3.0)

@@ -43,12 +43,48 @@ static func shadow_rect(ci: CanvasItem, r: Rect2, off: Vector2 = Vector2(4, 5), 
 static func car(ci: CanvasItem, pos: Vector2, angle: float, col: Color, em: bool = false, t: float = 0.0, crashed: bool = false, kind: int = -1) -> void:
 	# soft contact shadow (world space offset, rotated body)
 	ci.draw_set_transform(pos + Vector2(2.8, 4.0), angle, Vector2.ONE)
-	Icons.rrp(ci, Rect2(-11.5, -6.5, 23, 13), Color(0, 0, 0, 0.16), 4.0)
-	Icons.rrp(ci, Rect2(-10.5, -5.6, 21, 11.2), Color(0, 0, 0, 0.2), 3.5)
+	_car_shadow(ci)
 	# side walls: a darker copy of the body just below it, so the car has volume in the tilted view
 	ci.draw_set_transform(pos + Vector2(0, 2.8), angle, Vector2.ONE)
-	Icons.rrp(ci, Rect2(-11.0, -6.0, 22, 12), (col.darkened(0.7) if not crashed else Color(0.1, 0.08, 0.08)), 3.2)
+	_car_wall(ci, col.darkened(0.7) if not crashed else Color(0.1, 0.08, 0.08))
 	ci.draw_set_transform(pos, angle, Vector2.ONE)
+	_car_body(ci, col, crashed, kind)
+	if em and not crashed:
+		var fl := int(t * 8.0) % 2 == 0
+		ci.draw_rect(Rect2(-3.5, -4.4, 3.0, 4.2), Color(1, 0.1, 0.1) if fl else Color(0.2, 0.3, 1.0))
+		ci.draw_rect(Rect2(-3.5, 0.2, 3.0, 4.2), Color(0.2, 0.3, 1.0) if fl else Color(1, 0.1, 0.1))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The three parts of a car on their own, scaled by `s`, facing right: used by the sprite bank.
+static func car_shadow(ci: CanvasItem, c: Vector2, s: float) -> void:
+	ci.draw_set_transform(c, 0.0, Vector2(s, s))
+	_car_shadow(ci)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func car_wall(ci: CanvasItem, c: Vector2, s: float, col: Color) -> void:
+	ci.draw_set_transform(c, 0.0, Vector2(s, s))
+	_car_wall(ci, col)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func car_body(ci: CanvasItem, c: Vector2, s: float, col: Color, crashed: bool, kind: int) -> void:
+	ci.draw_set_transform(c, 0.0, Vector2(s, s))
+	_car_body(ci, col, crashed, kind)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func _car_shadow(ci: CanvasItem) -> void:
+	Icons.rrp(ci, Rect2(-11.5, -6.5, 23, 13), Color(0, 0, 0, 0.16), 4.0)
+	Icons.rrp(ci, Rect2(-10.5, -5.6, 21, 11.2), Color(0, 0, 0, 0.2), 3.5)
+
+
+static func _car_wall(ci: CanvasItem, col: Color) -> void:
+	Icons.rrp(ci, Rect2(-11.0, -6.0, 22, 12), col, 3.2)
+
+
+static func _car_body(ci: CanvasItem, col: Color, crashed: bool, kind: int) -> void:
 	var body := col.darkened(0.45) if crashed else col
 	var dark := body.darkened(0.3)
 	var lite := body.lightened(0.3)
@@ -115,11 +151,6 @@ static func car(ci: CanvasItem, pos: Vector2, angle: float, col: Color, em: bool
 	else:
 		ci.draw_line(Vector2(-3, -4), Vector2(2, 1), Color(0.1, 0.1, 0.12, 0.8), 1.2)
 		ci.draw_line(Vector2(2, 1), Vector2(0, 4.6), Color(0.1, 0.1, 0.12, 0.8), 1.0)
-	if em and not crashed:
-		var fl := int(t * 8.0) % 2 == 0
-		ci.draw_rect(Rect2(-3.5, -4.4, 3.0, 4.2), Color(1, 0.1, 0.1) if fl else Color(0.2, 0.3, 1.0))
-		ci.draw_rect(Rect2(-3.5, 0.2, 3.0, 4.2), Color(0.2, 0.3, 1.0) if fl else Color(1, 0.1, 0.1))
-	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 # ------------------------------------------------------------------ houses

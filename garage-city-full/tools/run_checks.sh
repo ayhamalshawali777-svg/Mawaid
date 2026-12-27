@@ -35,6 +35,7 @@ if command -v xvfb-run >/dev/null; then
 	run "backup dialog"         "fails: 0"  "${X[@]}" -s tools/tests/backup_ui_test.gd
 	run "planned buildings"     "fails: 0"  "${X[@]}" -s tools/tests/place_test.gd
 	run "coins + skill tree"    "fails: 0"  "${X[@]}" -s tools/tests/skills_test.gd
+	run "trees sway"           "fails: 0"  "${X[@]}" -s tools/tests/sway_test.gd
 	run "real touch + mouse"    "garage placed: true tool released: true" "${X[@]}" -s tools/tests/real_input_test.gd
 fi
 wait

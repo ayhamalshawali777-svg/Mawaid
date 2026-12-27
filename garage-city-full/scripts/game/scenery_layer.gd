@@ -1,50 +1,40 @@
 extends Node2D
-## Cached scenery: house and garage art plus trees / shrubs / cacti for the region theme.
-## Redrawn only when the road network or the buildings change (sim.net_ver).
+## Buildings, street lamps and small props of one block of cells (trees are TreeLayer).
+## Part of the static map: static_map.gd decides when it has to be drawn again.
 
 const D = preload("res://scripts/core/data.gd")
 const Art = preload("res://scripts/game/art.gd")
 const LandmarkArt = preload("res://scripts/game/landmark_art.gd")
 const VenueArt = preload("res://scripts/game/venue_art.gd")
 const TreeLayer = preload("res://scripts/game/tree_layer.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const CELL := D.CELL
 const COLS := D.COLS
 const ROWS := D.ROWS
 
-const DENSITY := {"meadow": 0.88, "autumn": 0.86, "oldtown": 0.93, "desert": 0.95, "snow": 0.87}
 
 var sim
 var theme := "meadow"
-var _ver := -1
-var _cver := -1
+var part := Rect2i(0, 0, COLS, ROWS)
 var build_ref = null
 var lamps: PackedVector2Array = PackedVector2Array()      # glow points for the night pass
 var lamp_bases: PackedVector2Array = PackedVector2Array()
 
 
-func setup(s) -> void:
+func setup(s, build, cells: Rect2i) -> void:
 	sim = s
+	build_ref = build
+	part = cells
 	theme = str(s.st.get("theme", "meadow"))
-
-
-func _process(_delta: float) -> void:
-	if sim == null:
-		return
-	var cv: int = build_ref.clear_ver if build_ref != null else 0
-	if sim.net_ver != _ver or cv != _cver:
-		_ver = sim.net_ver
-		_cver = cv
-		queue_redraw()
 
 
 func _draw() -> void:
 	if sim == null:
 		return
 	var font: Font = Tr.font()
-	lamps.clear()
 	for b in sim.buildings:
-		if b.removed:
+		if b.removed or not part.has_point(Vector2i(b.x, b.y)):
 			continue
 		if b.kind == "house" and b.build_t > 0.0:
 			continue          # still a building site (drawn live by the world view)
@@ -57,10 +47,44 @@ func _draw() -> void:
 			LandmarkArt.draw(self, b.lm, b.x * CELL, b.y * CELL, b.w * CELL, theme, b.unlocked)
 		else:
 			Art.garage(self, b.x * CELL, b.y * CELL, b.w * CELL, D.TYPES[b.type]["color"], b.type, font, theme)
-	_collect_lamps()
+			_bays(b)
+		_doors(b, D.TYPES[b.type]["color"] if b.kind == "garage" else Color(1, 1, 1, 0.9))
 	_draw_nature()
 	for lp in lamp_bases:
 		Art.lamp(self, lp)
+
+
+## The empty working bays and the turbo signs of a garage (cars in them are drawn by the world view).
+func _bays(b) -> void:
+	var x0: float = b.x * CELL
+	var y0: float = b.y * CELL
+	for i in b.bays:
+		var bx: float = x0 + 8 + i * 16.5
+		Icons.rr(self, Rect2(bx - 1, y0 + 37, 16, 30), Color(0.55, 0.58, 0.65), 3)
+		Icons.rr(self, Rect2(bx, y0 + 38, 14, 28), Color(0.07, 0.08, 0.12), 3)
+		for k in 3:
+			draw_line(Vector2(bx + 1, y0 + 42 + k * 7), Vector2(bx + 13, y0 + 42 + k * 7), Color(1, 1, 1, 0.07), 1.0)
+	for k in b.turbo:
+		Icons.draw(self, "turbo", Vector2(x0 + b.w * CELL - 11, y0 + 53 + k * 9), 4.5)
+
+
+## A small driveway where a building touches a road it can use.
+func _doors(b, col: Color) -> void:
+	for dc in sim.doors_of(b):
+		var p := Vector2i(dc % COLS, dc / COLS)
+		for d in 4:
+			var q := p - Vector2i(sim.DX[d], sim.DY[d])
+			if q.x < b.x or q.x >= b.x + b.w or q.y < b.y or q.y >= b.y + b.h:
+				continue
+			var dv := Vector2(sim.DX[d], sim.DY[d])
+			var pv := Vector2(-dv.y, dv.x)
+			var c := (Vector2(q) + Vector2(0.5, 0.5)) * CELL + dv * (CELL * 0.5)
+			var a := c - dv * 3.0 - pv * 6.0
+			var e := c + dv * 7.5 + pv * 6.0
+			draw_rect(Rect2(a, Vector2.ZERO).expand(e), Color(0.42, 0.43, 0.46))
+			draw_rect(Rect2(a, Vector2.ZERO).expand(e).grow(-1.2), Color(0.34, 0.35, 0.38))
+			var m := c + dv * 1.0
+			draw_colored_polygon(PackedVector2Array([m + dv * 4.0, m - dv * 1.5 + pv * 4.0, m - dv * 1.5 - pv * 4.0]), col)
 
 
 func _near_building(x: int, y: int) -> bool:
@@ -73,11 +97,11 @@ func _near_building(x: int, y: int) -> bool:
 	return false
 
 
-func _collect_lamps() -> void:
+func collect_lamps() -> void:
 	lamp_bases.clear()
 	lamps.clear()
-	for y in range(0, ROWS - 1):
-		for x in COLS:
+	for y in range(part.position.y, mini(part.end.y, ROWS - 1)):
+		for x in range(part.position.x, part.end.x):
 			var i: int = y * COLS + x
 			if sim.road[i] == 0 or sim.ctrl[i] != 0 or sim.terrain[i] != 0:
 				continue
@@ -94,8 +118,8 @@ func _collect_lamps() -> void:
 
 
 func _draw_nature() -> void:
-	for y in ROWS:
-		for x in COLS:
+	for y in range(part.position.y, part.end.y):
+		for x in range(part.position.x, part.end.x):
 			var i: int = y * COLS + x
 			if sim.terrain[i] != 0 or sim.road[i] != 0 or sim.bld[i] >= 0:
 				continue

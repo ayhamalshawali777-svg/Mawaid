@@ -1,6 +1,6 @@
 extends Node2D
 ## One playable stage: owns the Sim, handles input (mouse + touch), the main loop and the modal panels.
-## Drawing lives in terrain_layer.gd / world_view.gd, the HUD in ui/hud.gd.
+## Drawing lives in static_map.gd (what stands still) and world_view.gd (what moves), the HUD in ui/hud.gd.
 
 const D = preload("res://scripts/core/data.gd")
 const Levels = preload("res://scripts/core/levels.gd")
@@ -9,9 +9,10 @@ const Sim = preload("res://scripts/core/sim.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const SettingsView = preload("res://scripts/ui/settings_view.gd")
-const TerrainLayer = preload("res://scripts/game/terrain_layer.gd")
-const GroundLayer = preload("res://scripts/game/ground_layer.gd")
-const SceneryLayer = preload("res://scripts/game/scenery_layer.gd")
+const S = preload("res://scripts/game/sprites.gd")
+const StaticMap = preload("res://scripts/game/static_map.gd")
+const WaterLayer = preload("res://scripts/game/water_layer.gd")
+const BridgeLayer = preload("res://scripts/game/bridge_layer.gd")
 const TreeLayer = preload("res://scripts/game/tree_layer.gd")
 const VoidLayer = preload("res://scripts/game/void_layer.gd")
 const Construction = preload("res://scripts/game/construction.gd")
@@ -67,9 +68,8 @@ var snow := false
 var sand := false
 
 var hud: Hud
-var terrain: TerrainLayer
-var ground: GroundLayer
-var scenery: SceneryLayer
+var stage_root: Node2D
+var map: StaticMap
 var trees: TreeLayer
 var cover: VoidLayer
 var stage_override: Dictionary = {}      # tools/icon_scene.gd builds a hand-made scene
@@ -141,27 +141,37 @@ func _ready() -> void:
 
 	build = Construction.new()
 	build.setup(sim)
-	ground = GroundLayer.new()
-	ground.setup(sim)
-	ground.build_ref = build
-	add_child(ground)
-	terrain = TerrainLayer.new()
-	terrain.setup(sim)
-	add_child(terrain)
-	scenery = SceneryLayer.new()
-	scenery.setup(sim)
-	scenery.build_ref = build
-	add_child(scenery)
+	S.ensure()
+	S.bake(self)
+	# everything that moves and zooms with the map, from bottom to top
+	stage_root = Node2D.new()
+	add_child(stage_root)
+	map = StaticMap.new()
+	map.setup(sim, build)
+	stage_root.add_child(map)
+	var water := WaterLayer.new()
+	water.setup(sim)
+	stage_root.add_child(water)
+	var bridges := BridgeLayer.new()
+	bridges.setup(sim, false)
+	stage_root.add_child(bridges)
+	world = WorldView.new()
+	world.setup(self)
+	var low := WorldView.LowCars.new()
+	low.view = world
+	stage_root.add_child(low)
+	var decks := BridgeLayer.new()
+	decks.setup(sim, true)
+	stage_root.add_child(decks)
 	trees = TreeLayer.new()
 	trees.setup(sim)
 	trees.build_ref = build
-	add_child(trees)
-	world = WorldView.new()
-	world.setup(self)
-	add_child(world)
+	stage_root.add_child(trees)
+	stage_root.add_child(world)
 	cover = VoidLayer.new()
 	cover.setup(sim.area)
-	add_child(cover)
+	stage_root.add_child(cover)
+	trees.bake()
 
 	vignette = _make_vignette()
 	add_child(vignette)
@@ -553,7 +563,7 @@ func _open_help() -> void:
 
 func _on_language_changed() -> void:
 	world.refresh_font()
-	scenery.queue_redraw()
+	map.refresh_all()
 	_build_hud()
 
 
@@ -1480,11 +1490,8 @@ func _process(delta: float) -> void:
 	_flush_if_due()
 	_keyboard_pan(delta)
 	var zs := Vector2(zoom, zoom)
-	for lay in [ground, terrain, scenery, trees, cover]:
-		lay.position = map_pos() + shake_off
-		lay.scale = zs
-	world.position = map_pos() + shake_off
-	world.scale = zs
+	stage_root.position = map_pos() + shake_off
+	stage_root.scale = zs
 	vignette.visible = bool(Save.get_setting("fx"))
 	hud.update_hud(sim, delta)
 

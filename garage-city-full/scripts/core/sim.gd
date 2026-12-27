@@ -1199,6 +1199,7 @@ func _upgrade(x: int, y: int, is_bay: bool) -> String:
 		money -= cost
 		b.paid += cost
 		b.bays += 1
+		net_ver += 1
 	else:
 		if b.turbo >= D.MAX_TURBO:
 			return "err.max_turbo"
@@ -1213,6 +1214,7 @@ func _upgrade(x: int, y: int, is_bay: bool) -> String:
 		money -= cost2
 		b.paid += cost2
 		b.turbo += 1
+		net_ver += 1
 	b.flash = 1.0
 	sfx.emit("place")
 	return ""
