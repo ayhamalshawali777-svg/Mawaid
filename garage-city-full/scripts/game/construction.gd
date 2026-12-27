@@ -794,59 +794,55 @@ func _cell_cost(x: int, y: int, ok: Dictionary) -> float:
 ## Cheapest path of cells from `from` to `goal` (Vector2i), or to the nearest border cell when goal is (-1, -1).
 ## Returns the cells including both ends; [from] alone if there is no route.
 func _route(from: Vector2i, goal: Vector2i, ok: Dictionary) -> Array:
-	var n := COLS * ROWS
-	var dist := PackedFloat32Array()
-	dist.resize(n)
-	dist.fill(1.0e9)
-	var prev := PackedInt32Array()
-	prev.resize(n)
-	prev.fill(-1)
-	var cost_cache := {}
-	var q: Array = [from.y * COLS + from.x]
-	dist[from.y * COLS + from.x] = 0.0
-	var head := 0
-	while head < q.size():
-		var c: int = q[head]
-		head += 1
-		var cx: int = c % COLS
-		var cy: int = c / COLS
-		for d in 4:
-			var nx: int = cx + [1, -1, 0, 0][d]
-			var ny: int = cy + [0, 0, 1, -1][d]
-			if not sim.inb(nx, ny):
-				continue
-			var ni: int = ny * COLS + nx
-			if not cost_cache.has(ni):
-				cost_cache[ni] = _cell_cost(nx, ny, ok)
-			var cc: float = cost_cache[ni]
-			if cc < 0.0:
-				continue
-			var nd: float = dist[c] + cc
-			if nd < dist[ni]:
-				dist[ni] = nd
-				prev[ni] = c
-				q.append(ni)
-	var target := -1
-	if goal.x >= 0:
-		target = goal.y * COLS + goal.x
-		if dist[target] >= 1.0e8:
-			target = -1
-	else:
-		var best := 1.0e9
-		for i in n:
-			var x: int = i % COLS
-			var y: int = i / COLS
-			var ar: Rect2i = sim.area
-			if (x == ar.position.x or y == ar.position.y or x == ar.end.x - 1 or y == ar.end.y - 1) and dist[i] < best:
-				best = dist[i]
-				target = i
-	if target < 0:
+	# Dijkstra with one bucket per half cost unit; it stops as soon as the target is reached
+	var ar: Rect2i = sim.area
+	var start: int = from.y * COLS + from.x
+	var target: int = goal.y * COLS + goal.x if goal.x >= 0 else -1
+	var dist := {start: 0}
+	var prev := {}
+	var step := {}
+	var buckets := {0: [start]}
+	var now := 0
+	var top := 0
+	var found := -1
+	while now <= top and found < 0:
+		if buckets.has(now):
+			var list: Array = buckets[now]
+			var k := 0
+			while k < list.size():
+				var c: int = list[k]
+				k += 1
+				if int(dist[c]) != now:
+					continue
+				var cx: int = c % COLS
+				var cy: int = c / COLS
+				if c == target or target < 0 and (cx == ar.position.x or cy == ar.position.y or cx == ar.end.x - 1 or cy == ar.end.y - 1):
+					found = c
+					break
+				for n in [c + 1, c - 1, c + COLS, c - COLS]:
+					var nx: int = n % COLS
+					if n < 0 or n >= COLS * ROWS or absi(nx - cx) > 1:
+						continue
+					if not step.has(n):
+						step[n] = roundi(_cell_cost(nx, n / COLS, ok) * 2.0)
+					if int(step[n]) < 0:
+						continue
+					var nd: int = now + int(step[n])
+					if not dist.has(n) or nd < int(dist[n]):
+						dist[n] = nd
+						prev[n] = c
+						if buckets.has(nd):
+							buckets[nd].append(n)
+						else:
+							buckets[nd] = [n]
+							top = maxi(top, nd)
+		now += 1
+	if found < 0:
 		return [from]
-	var out: Array = []
-	var cur := target
-	while cur >= 0:
-		out.append(Vector2i(cur % COLS, cur / COLS))
-		cur = prev[cur]
+	var out: Array = [Vector2i(found % COLS, found / COLS)]
+	while found != start:
+		found = prev[found]
+		out.append(Vector2i(found % COLS, found / COLS))
 	out.reverse()
 	return out
 

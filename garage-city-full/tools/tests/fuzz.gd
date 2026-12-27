@@ -1,10 +1,13 @@
 extends SceneTree
 ## Random-input soak test for the simulation (catches script errors / invalid states).
+## godot --headless --path . -s tools/tests/fuzz.gd [-- <stage ids>]     (several processes can share the list)
 const Sim = preload("res://scripts/core/sim.gd")
 const D = preload("res://scripts/core/data.gd")
 func _init() -> void:
 	var tools := ["road", "road", "road", "avenue", "signal", "round", "bridge", "oneway", "erase", "bay", "turbo", "g0", "g1", "g2", "g3", "g4", "g5"]
 	var ids := [1, 5, 8, 13, 16, 19, 21, 24, 27, 30, 0, -1]
+	if not OS.get_cmdline_user_args().is_empty():
+		ids = Array(OS.get_cmdline_user_args()).map(func(a): return int(a))
 	for id in ids:
 		var errs := 0
 		for sd in 3:

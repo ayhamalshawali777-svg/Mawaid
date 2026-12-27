@@ -8,13 +8,14 @@ const Snd = preload("res://scripts/systems/snd.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const Art = preload("res://scripts/game/art.gd")
 const W = preload("res://scripts/ui/widgets.gd")
+const Pics = preload("res://scripts/game/pics.gd")
 
 signal closed
 
-const PAGES := 8
+const PAGES := 9
 const ART_W := 540.0
 const ART_H := 260.0
-const SCALE := 1.06
+const SCALE := 1.18
 
 var page := 0
 var art
@@ -62,7 +63,7 @@ func _ready() -> void:
 	lbl_body.custom_minimum_size = Vector2(720, 0)
 	# the text scrolls if a long page (or a large font) needs more room, so the buttons never leave the screen
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(740, 232)
+	sc.custom_minimum_size = Vector2(740, 206)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.add_child(lbl_body)
 	v.add_child(sc)
@@ -201,33 +202,23 @@ class HelpArt extends Control:
 	# ---- pages
 	func _draw() -> void:
 		_bg()
-		match page:
-			0:
-				_p1()
-			1:
-				_p2()
-			2:
-				_p3()
-			3:
-				_p4()
-			4:
-				_p5()
-			5:
-				_p6()
-			6:
-				_p7()
-			7:
-				_p8()
+		call("_p%d" % (page + 1))
+
+	func _garage(x: float, y: float, type: int) -> void:
+		Pics.garage(self, Vector2(x, y + 76.0), type, get_theme_default_font())
+
+	func _house(x: float, y: float, sd: int) -> void:
+		Pics.house(self, Vector2(x, y + 38.0), sd, "meadow")
 
 	func _p1() -> void:
 		var r1 := [Vector2(80, 59), Vector2(400, 59)]
 		var r2 := [Vector2(80, 190), Vector2(400, 190)]
 		_road(r1)
 		_road(r2)
-		Art.house(self, 40, 40, 38, 0)
-		Art.house(self, 40, 171, 38, 3)
-		Art.garage(self, 400, 21, 76, D.TYPES[0]["color"], 0, get_theme_default_font())
-		Art.garage(self, 400, 152, 76, D.TYPES[1]["color"], 1, get_theme_default_font())
+		_house(40, 40, 0)
+		_house(40, 171, 3)
+		_garage(400, 21, 0)
+		_garage(400, 152, 1)
 		_bubble(Vector2(59, 28), 0, 0.75)
 		_bubble(Vector2(59, 159), 1, 0.75)
 		var L := 330.0
@@ -239,40 +230,103 @@ class HelpArt extends Control:
 				var b: Array = _along(r2, d)
 				Art.car(self, b[0], b[1], D.TYPES[1]["color"])
 
+	## The plan finds its way around a house and over a stream; then the tick builds it.
 	func _p2() -> void:
-		var path := [Vector2(78, 59), Vector2(300, 59), Vector2(300, 190), Vector2(420, 190)]
-		var cyc := fposmod(t, 6.0)
-		var prog := clampf(cyc / 3.0, 0.0, 1.0)
+		draw_rect(Rect2(318, 0, 48, 260), Color(0.74, 0.68, 0.48))
+		draw_rect(Rect2(323, 0, 38, 260), Color(0.22, 0.5, 0.68))
+		var path := [Vector2(78, 80), Vector2(150, 80), Vector2(150, 160), Vector2(440, 160)]
+		var cyc := fposmod(t, 8.0)
 		var plen := _plen(path)
-		# road built so far
-		var built: Array = [path[0]]
+		var prog := clampf(cyc / 2.6, 0.0, 1.0)
+		var done := cyc > 4.0
+		var part: Array = [path[0]]
 		var rem := prog * plen
 		for k in path.size() - 1:
 			var l: float = (path[k] as Vector2).distance_to(path[k + 1])
-			if rem >= l:
-				built.append(path[k + 1])
-				rem -= l
-			else:
-				built.append((path[k] as Vector2).lerp(path[k + 1], rem / l))
+			part.append((path[k] as Vector2).lerp(path[k + 1], clampf(rem / l, 0.0, 1.0)))
+			rem -= l
+			if rem <= 0.0:
 				break
-		if built.size() >= 2:
-			_road(built)
-		Art.house(self, 40, 40, 38, 1)
-		Art.garage(self, 420, 152, 76, D.TYPES[0]["color"], 0, get_theme_default_font())
-		_bubble(Vector2(59, 28), 0, 0.8)
-		var head: Array = _along(path, prog * plen)
-		if prog < 1.0:
-			Icons.draw(self, "finger", head[0] + Vector2(0, 4), 22.0)
-		elif cyc > 3.4:
-			var d := (cyc - 3.4) * 90.0
-			if d < plen:
+		if done:
+			_road(path)
+			_deck(Vector2(342, 160), 34.0, true)
+		else:
+			for w in [[24.0, Color(0.16, 0.42, 0.9, 0.75)], [16.0, Color(0.42, 0.68, 1.0, 0.85)]]:
+				draw_polyline(PackedVector2Array(part), w[1], w[0], true)
+			if (part[part.size() - 1] as Vector2).x > 360.0:
+				_deck(Vector2(342, 160), 34.0, false)
+		_house(40, 60, 1)
+		_house(200, 62, 12)
+		_house(192, 176, 23)
+		_garage(440, 106, 0)
+		_bubble(Vector2(59, 46), 0, 0.8)
+		if cyc < 2.8:
+			var head: Array = _along(path, prog * plen)
+			Icons.draw(self, "finger", head[0] + Vector2(0, 6), 22.0)
+		elif done:
+			var d := (cyc - 4.2) * 105.0
+			if d > 0.0 and d < plen:
 				var a: Array = _along(path, d)
-				Art.car(self, a[0], a[1], D.TYPES[0]["color"])
-		# mock toolbar
-		Icons.rr(self, Rect2(14, 214, 62, 38), Color(0.2, 0.25, 0.38), 10)
-		Icons.draw(self, "road", Vector2(45, 233), 15.0)
+				Art.car(self, a[0], a[1], D.TYPES[0]["color"], false, 0.0, false, 0)
+		# undo, cancel, build
+		var press := cyc > 3.2 and cyc < 4.0
+		for k in 3:
+			var c := Vector2(200 + k * 46, 232)
+			draw_circle(c, 18.0 if k < 2 or not press else 21.0, [Color(0.3, 0.37, 0.47), Color(0.78, 0.28, 0.26), Color(0.2, 0.68, 0.38)][k])
+			Icons.draw(self, ["undo", "cross", "check"][k], c, 9.0, Color.WHITE)
+		if press:
+			Icons.draw(self, "finger", Vector2(296, 246), 20.0)
 
+	## A bridge deck across (half length `h`): finished or still a plan.
+	func _deck(c: Vector2, h: float, built: bool) -> void:
+		draw_rect(Rect2(c.x - h, c.y - 18, h * 2.0, 36), Color(0.76, 0.76, 0.73) if built else Color(0.62, 0.8, 1.0))
+		draw_rect(Rect2(c.x - h, c.y - 13, h * 2.0, 26), Color(0.275, 0.285, 0.315) if built else Color(0.3, 0.55, 0.95))
+		for k in int(h * 2.0 / 11.0):
+			for side in [-18.0, 14.5]:
+				draw_rect(Rect2(c.x - h + 3.0 + k * 11.0, c.y + side, 2.0, 3.5), Color(0.3, 0.36, 0.44))
+		if built:
+			draw_dashed_line(c - Vector2(h, 0), c + Vector2(h, 0), Color(1, 1, 1, 0.5), 1.8, 7.0)
+
+	## Trees and rocks are cleared for a fee; demolition gives money back.
 	func _p3() -> void:
+		var font := get_theme_default_font()
+		for x in [8, 184, 360]:
+			_tile(Rect2(x, 8, 172, 244))
+		var cyc := fposmod(t, 4.0)
+		for k in 2:
+			var c := Vector2(94 + k * 176, 92)
+			if cyc < 2.0:
+				if k == 0:
+					Art.tree(self, c + Vector2(0, 22), 24.0, 0.3)
+				else:
+					Art.rock(self, c)
+			elif k == 0:
+				_road([c + Vector2(-66, 0), c + Vector2(66, 0)], 26.0)
+			else:
+				_garage(c.x - 38, c.y - 42, 2)
+			_price(font, Vector2(c.x, 186), "$5" if k == 0 else "$10", Color(0.85, 0.5, 0.15))
+		var g := Vector2(446, 88)
+		if cyc < 2.6:
+			_garage(g.x - 38, g.y - 40, 1)
+			if cyc > 0.8:
+				Icons.rr(self, Rect2(g.x - 26, g.y + 8, 52, 16), Color(0.95, 0.75, 0.15), 3)
+				for k in 4:
+					draw_line(g + Vector2(-20 + k * 13, 24), g + Vector2(-12 + k * 13, 8), Color(0.1, 0.1, 0.12), 4.0)
+		else:
+			for k in 14:
+				var q := g + Vector2((Art.hash2(k, 1, 7) - 0.5) * 70.0, Art.hash2(k, 2, 7) * 34.0)
+				Icons.rr(self, Rect2(q, Vector2(12, 8)), Color(0.55, 0.52, 0.5).darkened(Art.hash2(k, 3, 7) * 0.4), 2)
+		_price(font, Vector2(g.x, 186), "+75%", Color(0.2, 0.62, 0.35))
+		Icons.draw(self, "erase", Vector2(g.x, 226), 15.0)
+		Icons.draw(self, "road", Vector2(94, 226), 15.0)
+		Icons.draw(self, "garage", Vector2(270, 226), 15.0, D.TYPES[2]["color"])
+
+	func _price(font: Font, c: Vector2, text: String, col: Color) -> void:
+		var tw: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+		Icons.rr(self, Rect2(c.x - tw * 0.5 - 11, c.y - 15, tw + 22, 30), col, 15)
+		draw_string(font, Vector2(c.x - tw * 0.5, c.y + 7), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
+
+	func _p4() -> void:
 		var fr := [1.0, 0.5, 0.06]
 		for k in 3:
 			var c := Vector2(90 + k * 180, 135)
@@ -292,7 +346,7 @@ class HelpArt extends Control:
 			if k < 2:
 				_arrow(c + Vector2(90, 8), Color(1, 1, 1, 0.5))
 
-	func _p4() -> void:
+	func _p5() -> void:
 		var tiles := [Rect2(8, 6, 258, 122), Rect2(274, 6, 258, 122), Rect2(8, 134, 258, 120), Rect2(274, 134, 258, 120)]
 		for r in tiles:
 			_tile(r)
@@ -335,27 +389,27 @@ class HelpArt extends Control:
 		# D: bridge over a road
 		var cd := Vector2(403, 194)
 		_road([cd + Vector2(-115, 0), cd + Vector2(115, 0)], 24.0)
-		draw_rect(Rect2(cd.x - 9, cd.y - 52, 22, 104), Color(0, 0, 0, 0.3))
-		draw_rect(Rect2(cd.x - 14, cd.y - 52, 28, 104), Color(0.62, 0.45, 0.28))
-		for k in 12:
-			draw_line(Vector2(cd.x - 14, cd.y - 48 + k * 8.5), Vector2(cd.x + 14, cd.y - 48 + k * 8.5), Color(0.5, 0.36, 0.2), 1.0)
-		draw_line(Vector2(cd.x - 14, cd.y - 52), Vector2(cd.x - 14, cd.y + 52), Color(0.28, 0.19, 0.11), 3.0)
-		draw_line(Vector2(cd.x + 14, cd.y - 52), Vector2(cd.x + 14, cd.y + 52), Color(0.28, 0.19, 0.11), 3.0)
+		Art.car(self, cd + Vector2(-100 + 200 * fposmod(t * 0.5, 1.0), 6), 0.0, D.TYPES[0]["color"])
+		draw_rect(Rect2(cd.x - 14, cd.y - 52, 34, 104), Color(0, 0, 0, 0.28))
+		draw_rect(Rect2(cd.x - 17, cd.y - 52, 34, 104), Color(0.76, 0.76, 0.73))
+		draw_rect(Rect2(cd.x - 13, cd.y - 52, 26, 104), Color(0.275, 0.285, 0.315))
+		for k in 10:
+			for side in [-17.0, 13.5]:
+				draw_rect(Rect2(cd.x + side, cd.y - 49 + k * 10.6, 3.5, 2), Color(0.3, 0.36, 0.44))
+		draw_dashed_line(cd + Vector2(0, -52), cd + Vector2(0, 52), Color(1, 1, 1, 0.5), 1.8, 7.0)
 		var bp := fposmod(t * 0.5, 1.0)
-		Art.car(self, cd + Vector2(-100 + 200 * bp, 6), 0.0, D.TYPES[0]["color"])
 		Art.car(self, cd + Vector2(0, -50 + 100 * bp), PI / 2.0, D.TYPES[1]["color"])
 		Icons.draw(self, "bridge", Vector2(510, 152), 11.0)
 
-	func _p5() -> void:
-		var font := get_theme_default_font()
+	func _p6() -> void:
 		# row 1: bays
 		Icons.rr(self, Rect2(8, 8, 524, 120), Color(0.27, 0.43, 0.23), 14)
 		Icons.draw(self, "bay", Vector2(46, 68), 28.0)
 		_arrow(Vector2(100, 68))
-		Art.garage(self, 125, 26, 76, D.TYPES[0]["color"], 0, font)
+		_garage(125, 26, 0)
 		_bays(125, 26, 2, int(t) % 2)
 		_arrow(Vector2(240, 68))
-		Art.garage(self, 270, 26, 76, D.TYPES[0]["color"], 0, font)
+		_garage(270, 26, 0)
 		_bays(270, 26, 4, int(t) % 3)
 		for k in 4:
 			Icons.draw(self, "car", Vector2(400 + (k % 2) * 56, 44 + (k / 2) * 38), 11.0, D.TYPES[0]["color"])
@@ -374,8 +428,7 @@ class HelpArt extends Control:
 			var tc: Color = D.TYPES[[0, 1, 2][k]]["color"]
 			Icons.draw(self, "garage", Vector2(340 + k * 62, 192), 24.0, tc)
 
-	func _p6() -> void:
-		# left: pinch
+	func _p7() -> void:
 		# left: pinch with two fingers to zoom
 		Icons.rr(self, Rect2(8, 8, 168, 160), Color(0.2, 0.3, 0.2), 14)
 		var pr := Rect2(22, 26, 140, 100)
@@ -435,7 +488,7 @@ class HelpArt extends Control:
 	func _panel(x: float, w: float) -> void:
 		Icons.rr(self, Rect2(x, 8, w, 244), Color(0.2, 0.3, 0.2), 14)
 
-	func _p7() -> void:
+	func _p8() -> void:
 		# one-way street
 		_panel(8, 168)
 		var y := 70.0
@@ -472,7 +525,7 @@ class HelpArt extends Control:
 		Icons.draw(self, "combo", Vector2(446, 190), 20.0)
 
 	# ---- page 8: power cuts, festivals, perk cards
-	func _p8() -> void:
+	func _p9() -> void:
 		_panel(8, 168)
 		var c := Vector2(92, 80)
 		_cross(c, Vector2(66, 56))

@@ -52,6 +52,9 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color = 
 		"undo":
 			ci.draw_arc(c + Vector2(r * 0.05, r * 0.12), r * 0.62, -PI * 0.75, PI * 0.62, 24, col, r * 0.24, true)
 			_poly(ci, [Vector2(-0.95, -0.42), Vector2(-0.12, -0.95), Vector2(-0.1, 0.12)], c, r, col)
+		"back":
+			ci.draw_line(c + Vector2(r * 0.8, 0), c + Vector2(-r * 0.6, 0), col, r * 0.26, true)
+			ci.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.1, -r * 0.65), c + Vector2(-r * 0.75, 0), c + Vector2(-r * 0.1, r * 0.65)]), col, r * 0.26, true)
 		"power":
 			_poly(ci, [Vector2(0.28, -1.0), Vector2(-0.62, 0.16), Vector2(-0.04, 0.16), Vector2(-0.26, 1.0), Vector2(0.62, -0.22), Vector2(0.06, -0.22)], c, r, col)
 		"road":

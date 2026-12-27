@@ -1,7 +1,7 @@
 extends RefCounted
 ## Rounded-rectangle loops used by the menu backdrop traffic.
 
-const RINGS := [Rect2(60, 50, 1160, 620), Rect2(150, 120, 980, 480), Rect2(300, 210, 680, 300)]
+const RINGS := [Rect2(40, 44, 1200, 632), Rect2(40, 44, 300, 632), Rect2(940, 44, 300, 632)]
 const CORNER := 46.0
 
 

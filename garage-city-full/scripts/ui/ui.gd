@@ -118,6 +118,7 @@ static func button(text: String, min_size: Vector2 = Vector2(0, 48), accent: Col
 	b.custom_minimum_size = min_size
 	b.focus_mode = Control.FOCUS_NONE
 	b.text_direction = Tr.text_dir() as Control.TextDirection
+	springy(b)
 	if accent.a > 0.0:
 		var n := box(C_BTN, 10, accent, 0)
 		n.border_width_bottom = 5
@@ -134,6 +135,68 @@ static func button(text: String, min_size: Vector2 = Vector2(0, 48), accent: Col
 	return b
 
 
+## The main button of a screen: filled with its colour.
+static func fill_button(text: String, min_size: Vector2, col: Color, ink: Color = Color.WHITE) -> Button:
+	var b := button(text, min_size)
+	for st in [["normal", col], ["hover", col.lightened(0.1)], ["pressed", col.darkened(0.12)], ["hover_pressed", col.darkened(0.12)]]:
+		var s := box(st[1], 14)
+		s.border_width_bottom = 5
+		s.border_color = col.darkened(0.3)
+		s.border_blend = false
+		b.add_theme_stylebox_override(st[0], s)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		b.add_theme_color_override(c, ink)
+	b.add_theme_font_override("font", bold())
+	return b
+
+
+## Makes a button give way a little under the finger.
+static func springy(b: Button) -> Button:
+	b.button_down.connect(func() -> void: _press(b, 0.96))
+	b.button_up.connect(func() -> void: _press(b, 1.0))
+	return b
+
+
+static func _press(b: Button, to: float) -> void:
+	if b.is_inside_tree():
+		b.pivot_offset = b.size * 0.5
+		b.create_tween().tween_property(b, "scale", Vector2(to, to), 0.07)
+
+
+## Shrinks the text of a button until it fits next to its icon.
+static func fit(b: Button, room: float, size: int) -> void:
+	var f: Font = Tr.font()
+	while size > 11 and f.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x > room:
+		size -= 1
+	b.add_theme_font_size_override("font_size", size)
+
+
+static var _bold := {}
+
+
+## The bold face of the current language (or of the given one), for titles and numbers.
+static func bold(ar: bool = Tr.is_ar()) -> Font:
+	if not _bold.has(ar):
+		var v := FontVariation.new()
+		v.base_font = Tr.font_ar() if ar else ThemeDB.fallback_font
+		if ar:
+			v.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 700}
+		else:
+			v.variation_embolden = 0.5
+		_bold[ar] = v
+	return _bold[ar]
+
+
+## A heading: bold, with a dark outline so it reads on any picture.
+static func title(text: String, size: int, color: Color = C_ACCENT, ar: bool = Tr.is_ar(), scaled: bool = true) -> Label:
+	var l := label(text, size, color, HORIZONTAL_ALIGNMENT_CENTER, scaled)
+	l.text_direction = (Control.TEXT_DIRECTION_RTL if ar else Control.TEXT_DIRECTION_LTR) as Control.TextDirection
+	l.add_theme_font_override("font", bold(ar))
+	l.add_theme_color_override("font_outline_color", Color(0.04, 0.07, 0.13, 0.85))
+	l.add_theme_constant_override("outline_size", maxi(6, size / 6))
+	return l
+
+
 static func label(text: String, size: int = 18, color: Color = C_TEXT, align: int = -1, scaled: bool = true) -> Label:
 	if align < 0:
 		align = Tr.start_align()
@@ -146,6 +209,8 @@ static func label(text: String, size: int = 18, color: Color = C_TEXT, align: in
 	l.add_theme_font_size_override("font_size", ts(size) if scaled else size)
 	l.add_theme_color_override("font_color", color)
 	l.horizontal_alignment = align as HorizontalAlignment
+	if size >= 28:                          # headings
+		l.add_theme_font_override("font", bold())
 	return l
 
 

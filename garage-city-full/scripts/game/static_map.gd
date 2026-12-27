@@ -86,7 +86,7 @@ func setup(s, build) -> void:
 			vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
 			add_child(vp)
-			_tiles.append({"vp": vp, "cells": cells2, "rect": Rect2(Vector2(cells2.position) * CELL, Vector2(cells2.size) * CELL), "k": 0.0, "dirty": true, "seen": 0.0})
+			_tiles.append({"vp": vp, "cells": cells2, "rect": Rect2(Vector2(cells2.position) * CELL, Vector2(cells2.size) * CELL), "k": 0.0, "dirty": true, "first": true, "seen": 0.0})
 
 
 func _notification(what: int) -> void:
@@ -131,6 +131,7 @@ func _refresh_parts() -> void:
 			for t in _tiles:
 				if grown.intersects(t["cells"]):
 					t["dirty"] = true
+					t["first"] = t["first"] or (p["cells"] as Rect2i).intersects(t["cells"])
 		lamps.append_array(p["nodes"][2].lamps)
 
 
@@ -186,17 +187,24 @@ func _bake(delta: float) -> void:
 			vp.size = Vector2i((r.size * k).round()) + Vector2i(BLEED, BLEED) * 2
 			vp.canvas_transform = Transform2D(0.0, Vector2(k, k), 0.0, -r.position * k + Vector2(BLEED, BLEED))
 			queue_redraw()
-	# dirty tiles: the visible ones at once, one hidden tile per frame
-	var hidden := 1
-	for t in _tiles:
-		if not t["dirty"]:
-			continue
-		if not _first and float(t["seen"]) > 0.0:
-			if hidden <= 0:
-				continue
-			hidden -= 1
-		t["dirty"] = false
-		(t["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
+	# Drawing a tile takes several milliseconds, so only one per frame (all of them behind the loading screen):
+	# first the visible ones that hold the changed cells, then those that only see a bit of them, hidden ones last.
+	while true:
+		var next := {}
+		var best := -1
+		for t in _tiles:
+			if t["dirty"]:
+				var rank: int = (2 if float(t["seen"]) == 0.0 else 0) + (1 if t["first"] else 0)
+				if rank > best:
+					best = rank
+					next = t
+		if best < 0:
+			break
+		next["dirty"] = false
+		next["first"] = false
+		(next["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
+		if not _first:
+			break
 	_first = false
 
 
