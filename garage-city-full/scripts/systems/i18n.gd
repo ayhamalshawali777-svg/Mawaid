@@ -4,6 +4,7 @@ extends RefCounted
 
 const Save = preload("res://scripts/systems/save.gd")
 const X = preload("res://scripts/systems/i18n_extra.gd")
+const Town = preload("res://scripts/systems/i18n_town.gd")
 const Lv = preload("res://scripts/core/levels.gd")
 
 static var _font_ar: Font = null
@@ -27,8 +28,6 @@ const EN := {
 	"modal.stage_title": "Stage %d: %s", "modal.endless_title": "Endless City",
 	"modal.complete": "Stage complete!", "modal.failed": "Stage failed", "modal.gameover": "Game over",
 	"modal.score": "Score: %d cars served   (best %d)",
-	"modal.star2": "2 stars: no crashes and at most 2 angry drivers",
-	"modal.star3": "3 stars: no crashes, at most %d angry driver, avg wait <= %ds",
 	"set.title": "Settings", "set.language": "Language", "set.sfx": "Sound effects", "set.music": "Music",
 	"set.tune": "Tune", "set.tune.0": "Still Lake", "set.tune.1": "Soft Rain", "set.tune.2": "Evening Breeze",
 	"set.finger": "Build above my finger", "set.finger_hint": "Places roads a little above your fingertip so it doesn't hide the spot.",
@@ -76,8 +75,6 @@ const AR := {
 	"modal.stage_title": "المرحلة %d: %s", "modal.endless_title": "مدينة بلا نهاية",
 	"modal.complete": "أحسنت! أنهيت المرحلة", "modal.failed": "فشلت المرحلة", "modal.gameover": "انتهت اللعبة",
 	"modal.score": "النتيجة: %d سيارة   (الأفضل %d)",
-	"modal.star2": "نجمتان: بدون حوادث وبحد أقصى سائقين غاضبين",
-	"modal.star3": "3 نجوم: بدون حوادث، وغاضب واحد كحد أقصى (%d)، ومتوسط انتظار ≤ %d ث",
 	"set.title": "الإعدادات", "set.language": "اللغة", "set.sfx": "المؤثرات الصوتية", "set.music": "الموسيقى",
 	"set.tune": "النغمة", "set.tune.0": "بحيرة ساكنة", "set.tune.1": "مطر ناعم", "set.tune.2": "نسيم المساء",
 	"set.finger": "البناء فوق إصبعي", "set.finger_hint": "يضع الطريق أعلى مكان اللمس قليلاً حتى لا يغطيه إصبعك.",
@@ -113,7 +110,10 @@ static func t(key: String, args: Array = []) -> String:
 	var table: Dictionary = AR if is_ar() else EN
 	var extra: Dictionary = X.AR if is_ar() else X.EN
 	var s: String
-	if extra.has(key):
+	var town: Dictionary = Town.AR if is_ar() else Town.EN
+	if town.has(key):
+		s = town[key]
+	elif extra.has(key):
 		s = extra[key]
 	elif table.has(key) and not (key.begins_with("stage.") and key != "stage.0.name"):
 		s = table[key]

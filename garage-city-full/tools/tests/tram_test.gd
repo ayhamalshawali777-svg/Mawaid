@@ -333,7 +333,7 @@ func _planning() -> void:
 	check("order a station", cr.start_extra("stop", 9, 9) == "" and cr.start_extra("stop", 24, 9) == "" and s.money == m - 20)
 	check("the place is taken", cr.extra_problem("stop", 9, 9) == "err.working" and not cr.site_free(9, 9))
 	check("no tram yet", cr.start_extra("tram", 12, 8) == "err.tram_stops")
-	work.call(6.0)
+	work.call(25.0)
 	check("stations stand", s.stop[s.idx(9, 9)] == 4 and s.stop[s.idx(24, 9)] == 4)
 	for k in 3:
 		check("order tram %d" % k, cr.start_extra("tram", 12 + k * 4, 8) == "")
@@ -342,13 +342,15 @@ func _planning() -> void:
 	check("what is it?", str(cr.work_at(16, 6).get("what", "")) == "radar" and str(cr.work_at(12, 8).get("what", "")) == "tram")
 	m = s.money
 	check("cancel a camera", cr.cancel_work(16, 6) == "" and s.money >= m)
-	work.call(5.0)
+	work.call(30.0)
 	check("trams run", s.tram.trams.size() == 3 and s.radar[s.idx(16, 6)] == 0)
 	# demolish a tram, then the track in the middle while a tram may be on it
 	var tr = s.tram.trams[0]
 	var at: Vector2 = tr.middle() / float(D.CELL)
 	m = s.money
-	check("sell a tram", cr.plan_add_demo(int(at.x), int(at.y), true) == "" and cr.confirm() == "" and s.tram.trams.size() == 2 and s.money == m + 60)
+	check("sell a tram", cr.plan_add_demo(int(at.x), int(at.y), true) == "" and cr.confirm() == "")
+	work.call(30.0)
+	check("the crane takes it away, three quarters come back", s.tram.trams.size() == 2 and s.money >= m + 60)
 	stroke.call("rail", Vector2(28, 8), Vector2(28, 14))
 	cr.confirm()
 	work.call(40.0)
@@ -356,6 +358,12 @@ func _planning() -> void:
 	check("demolish a track", cr.plan_add_demo(15, 8, true) == "" and cr.confirm() == "")
 	work.call(40.0)
 	check("the line is cut in two", s.rail[s.idx(15, 8)] == 0 and s.tram.lines.size() == 2)
+	# station and camera are taken down by a crew as well
+	s.build("radar", 18, 6)
+	check("demolish a station and a camera", cr.plan_add_demo(24, 9, true) == "" and cr.plan_add_demo(18, 6, true) == "" and cr.confirm() == "")
+	check("they do not vanish at once", s.stop[s.idx(24, 9)] > 0 and s.radar[s.idx(18, 6)] == 1)
+	work.call(30.0)
+	check("both are gone, the road stays", s.stop[s.idx(24, 9)] == 0 and s.radar[s.idx(18, 6)] == 0 and s.road[s.idx(18, 6)] == 1)
 	# a road over an existing track, planned
 	stroke.call("road", Vector2(12, 7), Vector2(12, 11))
 	check("a planned road crosses the track", cr.confirm() == "")

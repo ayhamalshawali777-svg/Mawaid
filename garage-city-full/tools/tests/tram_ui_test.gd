@@ -21,6 +21,8 @@ func _init() -> void:
 	Save.load_data()
 	for lang in ["en", "ar"]:
 		Save.set_setting("lang", lang)
+		for t in ["radar_off", "stop_off", "tram_off"]:
+			check("cancel.l.%s (%s)" % [t, lang], Tr.t("cancel.l." + t) != "cancel.l." + t)
 		for t in ["radar", "rail", "stop", "tram"]:
 			for k in ["tool.", "tip.", "cancel.l."]:
 				check("%s%s (%s)" % [k, t, lang], Tr.t(k + t) != k + t)
@@ -121,7 +123,7 @@ func _process(_d: float) -> bool:
 			_tap(Vector2i(15, 6))
 			check("camera marked", game.pending_valid() and game.pending_cost() == 30)
 			game.confirm_plan()
-			_work(6.0)
+			_work(25.0)
 			check("camera and stations stand", s.radar[s.idx(15, 6)] == 1 and s.stop[s.idx(12, 9)] > 0 and s.stop[s.idx(20, 9)] > 0)
 		26:
 			game._select_tool("tram")
@@ -129,7 +131,7 @@ func _process(_d: float) -> bool:
 			check("tram marked", game.pending_valid() and game.pending_cost() == 80)
 		30:
 			game.confirm_plan()
-			_work(6.0)
+			_work(25.0)
 			check("tram drives", s.tram.trams.size() == 1)
 		60:
 			print("fails: ", fails)

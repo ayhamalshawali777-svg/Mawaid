@@ -74,6 +74,40 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color = 
 			ci.draw_line(c + Vector2(r * 0.8, -r * 0.5), c + Vector2(r * 0.8, r * 0.72), Color(0.85, 0.88, 0.92), r * 0.12)
 			ci.draw_circle(c + Vector2(r * 0.8, -r * 0.62), r * 0.32, Color(0.15, 0.5, 0.9))
 			ci.draw_circle(c + Vector2(r * 0.8, -r * 0.62), r * 0.13, Color.WHITE)
+		"ambulance":
+			rr(ci, Rect2(c.x - r, c.y - r * 0.62, r * 1.34, r * 1.12), Color(0.97, 0.97, 1.0, col.a), r * 0.16)
+			rr(ci, Rect2(c.x + r * 0.22, c.y - r * 0.26, r * 0.78, r * 0.76), Color(0.97, 0.97, 1.0, col.a), r * 0.16)
+			_poly(ci, [Vector2(0.42, -0.16), Vector2(0.72, -0.16), Vector2(0.9, 0.14), Vector2(0.42, 0.14)], c, r, Color(0.35, 0.55, 0.75, col.a))
+			ci.draw_rect(Rect2(c.x - r * 0.52, c.y - r * 0.2, r * 0.62, r * 0.22), Color(0.92, 0.16, 0.16, col.a))
+			ci.draw_rect(Rect2(c.x - r * 0.32, c.y - r * 0.4, r * 0.22, r * 0.62), Color(0.92, 0.16, 0.16, col.a))
+			ci.draw_rect(Rect2(c.x - r * 0.08, c.y - r * 0.8, r * 0.34, r * 0.18), Color(0.3, 0.55, 1.0, col.a))
+			for wx in [-0.52, 0.52]:
+				ci.draw_circle(c + Vector2(wx * r, r * 0.52), r * 0.24, Color(0.1, 0.11, 0.15, col.a))
+				ci.draw_circle(c + Vector2(wx * r, r * 0.52), r * 0.1, Color(0.7, 0.72, 0.78, col.a))
+		"perk":                       # a hand of cards
+			for k in 3:
+				ci.draw_set_transform(c + Vector2((k - 1) * r * 0.42, absf(k - 1.0) * r * 0.12), (k - 1) * 0.3, Vector2.ONE)
+				rr(ci, Rect2(-r * 0.44, -r * 0.74, r * 0.88, r * 1.42), Color(0.1, 0.13, 0.2, col.a), r * 0.16)
+				rr(ci, Rect2(-r * 0.37, -r * 0.67, r * 0.74, r * 1.28), [Color(0.45, 0.72, 1.0, col.a), Color(0.5, 0.9, 0.6, col.a), Color(1.0, 0.8, 0.3, col.a)][k], r * 0.12)
+			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			draw(ci, "star", c + Vector2(r * 0.5, r * 0.02), r * 0.26, Color(1, 1, 1, col.a))
+		"heat":                       # three roads: free, busy, jammed
+			for k in 3:
+				rr(ci, Rect2(c.x - r * 0.92 + k * r * 0.66, c.y - r * 0.9, r * 0.52, r * 1.8), Color([Color(0.3, 0.88, 0.42), Color(1.0, 0.82, 0.2), Color(1.0, 0.3, 0.24)][k], col.a), r * 0.12)
+				for j in 3:
+					ci.draw_rect(Rect2(c.x - r * 0.71 + k * r * 0.66, c.y - r * 0.72 + j * r * 0.56, r * 0.1, r * 0.32), Color(0.12, 0.15, 0.2, 0.75 * col.a))
+		"album":
+			rr(ci, Rect2(c.x - r * 0.82, c.y - r * 0.92, r * 1.64, r * 1.84), Color(0.62, 0.32, 0.2, col.a), r * 0.18)
+			rr(ci, Rect2(c.x - r * 0.52, c.y - r * 0.8, r * 1.24, r * 1.6), Color(0.96, 0.93, 0.85, col.a), r * 0.1)
+			ci.draw_circle(c + Vector2(-r * 0.12, -r * 0.34), r * 0.27, Color(0.93, 0.36, 0.34, col.a))
+			ci.draw_circle(c + Vector2(r * 0.42, -r * 0.02), r * 0.24, Color(0.3, 0.62, 0.95, col.a))
+			draw(ci, "star", c + Vector2(-r * 0.04, r * 0.42), r * 0.3, Color(0.98, 0.72, 0.18, col.a))
+		"film":
+			rr(ci, Rect2(c.x - r * 0.95, c.y - r * 0.7, r * 1.9, r * 1.4), col, r * 0.16)
+			for k in 5:
+				for y in [-0.6, 0.42]:
+					ci.draw_rect(Rect2(c.x - r * 0.84 + k * r * 0.37, c.y + r * y, r * 0.2, r * 0.18), Color(0.1, 0.13, 0.19))
+			_poly(ci, [Vector2(-0.22, -0.36), Vector2(0.42, 0.0), Vector2(-0.22, 0.36)], c, r, Color(0.1, 0.13, 0.19))
 		"tram":
 			_mini_tram(ci, c + Vector2(0, -r * 0.02), r * 1.02, Color(0.93, 0.25, 0.22) if col == Color.WHITE else col, Color(0.88, 0.95, 1.0) if col == Color.WHITE else Color.WHITE)
 		"undo":

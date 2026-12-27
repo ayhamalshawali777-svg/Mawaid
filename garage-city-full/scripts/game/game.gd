@@ -25,6 +25,12 @@ const W = preload("res://scripts/ui/widgets.gd")
 const HelpView = preload("res://scripts/ui/help_view.gd")
 const Lv = preload("res://scripts/core/levels.gd")
 const Sk = preload("res://scripts/core/skills.gd")
+const Ch = preload("res://scripts/core/challenges.gd")
+const Ach = preload("res://scripts/core/achievements.gd")
+const Lessons = preload("res://scripts/core/lessons.gd")
+const HelpArt = preload("res://scripts/ui/help_art.gd")
+const Sticker = preload("res://scripts/ui/sticker.gd")
+const Replay = preload("res://scripts/game/replay.gd")
 
 signal exit_menu(from_stage: int)
 signal go_stage(id: int)
@@ -50,7 +56,7 @@ var stage: Dictionary = {}
 var sim
 var tool := ""          # "" = plain pointer; a tool is picked from the bar and released after one use
 var speed := 1
-var phase := "intro"   # intro | play | paused | result
+var phase := "intro"   # intro | play | paused | perk | result | film
 var hover := Vector2i(-1, -1)
 var dragging := false
 var drag_tool := ""
@@ -95,6 +101,10 @@ var _bar_ver := -1
 var _bar_money := -1
 var _erase_ver := -1               # plan version when a demolition stroke began (-1 = none)
 var world: WorldView
+var replay := Replay.new()
+var film_bar: Control = null         # what lies over the screen while the replay runs
+var _film_cam := []
+var _step_t := 0.0
 var layer: CanvasLayer
 var ui_root: Control
 var vignette: TextureRect
@@ -121,6 +131,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
+	Snd.siren(false)
 	Snd.city_leave()
 
 
@@ -154,6 +165,7 @@ func _ready() -> void:
 	planner = Planner.new()
 	planner.setup(sim, build)
 	S.ensure()
+	S.paint_tram(Save.paint("tram"))
 	# everything that moves and zooms with the map, from bottom to top
 	stage_root = Node2D.new()
 	add_child(stage_root)
@@ -255,6 +267,9 @@ func _build_hud() -> void:
 	hud.power_fix.connect(_fix_power)
 	hud.power_generator.connect(_buy_generator)
 	hud.zoom_pressed.connect(_on_zoom_button)
+	hud.heat_toggled.connect(_on_heat)
+	if hud.btn_heat != null and world != null:
+		hud.btn_heat.set_pressed_no_signal(world.heat_on)
 	ui_root.add_child(hud)
 	ui_root.move_child(hud, 1)
 	hud.set_tool(tool)
@@ -262,6 +277,12 @@ func _build_hud() -> void:
 
 
 # ------------------------------------------------------------------ events from the sim
+func _on_heat(on: bool) -> void:
+	world.heat_on = on
+	Snd.sfx("layer_on" if on else "layer_off")
+	_toast("toast.heat_on" if on else "toast.heat_off", 3.4 if on else 1.4)
+
+
 func _on_popup(pos: Vector2, text: String, color: Color) -> void:
 	popups.append({"pos": pos, "text": text, "color": color, "age": 0.0})
 
@@ -470,6 +491,9 @@ func _intro_extra(full: bool = true) -> Control:
 	elif int(stage["goal"]) <= 0:
 		v.add_child(_row_icon("flag", Tr.t("intro.goal_endless"), Ui.C_GOOD))
 		v.add_child(_row_icon("star", Tr.t("intro.targets", stage["targets"]), Color(1.0, 0.8, 0.3)))
+	var goals := _challenge_rows(not full)
+	if goals != null:
+		v.add_child(goals)
 	var vid: int = int(stage.get("venue", 0))
 	if vid > 0 and full:
 		var vd: Dictionary = Venues.def(vid)
@@ -511,6 +535,58 @@ func _intro_extra(full: bool = true) -> Control:
 	return v
 
 
+## The two challenges of the stage. `live`: how they stand right now; `won`: the bits just fulfilled.
+func _challenge_rows(live: bool, fresh: int = 0) -> Control:
+	var id: int = int(stage["id"])
+	var list: Array = Ch.of(id)
+	if list.is_empty() or not stage_override.is_empty():
+		return null
+	var had: int = Save.challenges(id)
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", Ui.box(Color(0.16, 0.2, 0.27, 0.9), 12, Color(0.98, 0.7, 0.25, 0.45), 1))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	box.add_child(v)
+	var head := HBoxContainer.new()
+	head.layout_direction = _dir()
+	var tl := Ui.label(Tr.t("ch.title"), 16, Color(1.0, 0.78, 0.35))
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(tl)
+	head.add_child(Ui.label(Tr.t("ch.each", [Ch.reward(id)]), 14, Ui.C_DIM))
+	v.add_child(head)
+	for k in list.size():
+		var ch: Array = list[k]
+		var done: bool = had & (1 << k) != 0
+		var s: Dictionary = Ch.state(ch, sim)
+		var row := HBoxContainer.new()
+		row.layout_direction = _dir()
+		row.add_theme_constant_override("separation", 10)
+		row.add_child(W.IconView.new(Ch.icon(ch), 26, Color.WHITE))
+		var text := Ui.label(challenge_text(ch), 16, Ui.C_GOOD if done else Ui.C_TEXT)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(text)
+		if live and not done and int(s["now"]) >= 0:
+			var have := Ui.label(Tr.t("ch.have", [int(s["now"]), int(s["want"])]), 15, Color(1.0, 0.5, 0.42) if s["failed"] else Ui.C_DIM)
+			have.text_direction = Control.TEXT_DIRECTION_LTR
+			row.add_child(have)
+		if fresh & (1 << k) != 0:
+			row.add_child(Ui.label("+%d" % Ch.reward(id), 18, Ui.C_ACCENT))
+			row.add_child(W.IconView.new("coin", 22, Color.WHITE))
+		var mark := "check" if done else ("cross" if live and s["failed"] else "")
+		if mark != "":
+			row.add_child(W.IconView.new(mark, 22, Ui.C_GOOD if done else Color(1.0, 0.45, 0.4)))
+		v.add_child(row)
+	return box
+
+
+static func challenge_text(ch: Array) -> String:
+	if ch[0] == "calm" and int(ch[1]) == 0:
+		return Tr.t("ch.calm0")
+	var raw := Tr.t("ch." + str(ch[0]))
+	return raw % int(ch[1]) if raw.contains("%d") else raw
+
+
 ## Small icon chips for the special rules active in this level.
 func _mechanic_chips() -> Control:
 	var list: Array = []
@@ -527,7 +603,11 @@ func _mechanic_chips() -> Control:
 	if not stage.get("landmarks", []).is_empty():
 		list.append(["garage", "chip.landmark"])
 	if bool(stage["perks"]):
-		list.append(["star", "chip.perks"])
+		list.append(["perk", "chip.perks"])
+	if bool(stage.get("amb", false)):
+		list.append(["ambulance", "chip.amb"])
+	if float(stage.get("commute", 0.0)) > 1.0:
+		list.append(["clock", "chip.rush"])
 	if stage["tools"].has("tram"):
 		list.append(["tram", "chip.tram"])
 	elif stage["tools"].has("radar"):
@@ -551,7 +631,44 @@ func _mechanic_chips() -> Control:
 
 func _show_intro() -> void:
 	phase = "intro"
-	_modal(_stage_title(), "", [[Tr.t("modal.start"), _start_play]], _intro_extra(), "flag")
+	_modal(_stage_title(), "", [[Tr.t("modal.start"), _begin]], _intro_extra(), "flag")
+
+
+## After the start button: what is new in this stage is shown once, then the clock starts.
+func _begin() -> void:
+	var due: Array = Lessons.due(int(stage["id"])) if stage_override.is_empty() else []
+	if due.is_empty():
+		_start_play()
+	else:
+		_show_lesson(due)
+
+
+func _show_lesson(due: Array) -> void:
+	var id: String = due[0]
+	Save.set_seen(id)
+	Snd.sfx("lesson")
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	var holder := Control.new()
+	holder.custom_minimum_size = Vector2(540, 260) * 0.98
+	holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	holder.clip_contents = true
+	var art := HelpArt.new()
+	art.page = id
+	art.scale = Vector2(0.98, 0.98)
+	holder.add_child(art)
+	v.add_child(holder)
+	var l := Ui.label(Tr.t("help.%s.b" % id), 18, Ui.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(640, 0)
+	v.add_child(l)
+	v.add_child(Ui.label(Tr.t("lesson.later"), 14, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER))
+	var rest: Array = due.slice(1)
+	var icon := "help"
+	for p in Lessons.PAGES:
+		if p[0] == id:
+			icon = p[2]
+	_modal("%s  %s" % [Tr.t("lesson.new"), Tr.t("help.%s.t" % id)], "", [[Tr.t("lesson.ok"), _start_play if rest.is_empty() else _show_lesson.bind(rest)]], v, icon, Color(0.5, 0.85, 1.0))
 
 
 func _start_play() -> void:
@@ -790,6 +907,7 @@ func _show_result() -> void:
 	var lines := ""
 	var n: int = sim.stars() if win else 0
 	var good := win
+	var first := false
 	if stage["id"] < 0:
 		title = Tr.t("daily.title")
 		n = Sk.result_stars(sim, stage)
@@ -804,11 +922,14 @@ func _show_result() -> void:
 		Save.set_best_endless(sim.served)
 		lines = "%s\n%s" % [Tr.t(sim.lose_reason), Tr.t("modal.score", [sim.served, Save.best_endless()])]
 	elif win:
+		first = Save.stars(stage_id) == 0
 		Save.set_stars(stage_id, n)
 		if n == 1:
-			lines = Tr.t("modal.star2")
+			lines = Tr.t("modal.star2", [Sim.STAR2_ANGRY])
 		elif n == 2:
-			lines = Tr.t("modal.star3", [int(stage.get("star_angry", 1)), int(stage["star_wait"])])
+			lines = Tr.t("modal.star3", [Sim.STAR3_ANGRY, int(stage["star_wait"])])
+		if n < 3 and sim.amb.missed > 0:
+			lines += "\n" + Tr.t("modal.star_amb", [sim.amb.missed])
 		if stage_id < Lv.LEVEL_COUNT:
 			buttons.push_front([Tr.t("modal.next"), _next])
 		else:
@@ -819,7 +940,16 @@ func _show_result() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	var cc := CenterContainer.new()
-	cc.add_child(Ui.StarRow.new(n, 32.0, true))
+	var stars := HBoxContainer.new()
+	stars.add_theme_constant_override("separation", 26)
+	stars.layout_direction = _dir()
+	cc.add_child(stars)
+	stars.add_child(Ui.StarRow.new(n, 30.0, true))
+	if replay.ready():
+		var fb := Ui.button("▶   " + Tr.t("film.play"), Vector2(300, 50), Color(0.55, 0.8, 1.0))
+		fb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		fb.pressed.connect(_start_film)
+		stars.add_child(fb)
 	v.add_child(cc)
 	var list: Array = [["car", str(sim.served), Tr.t("hud.cap.served"), Ui.C_GOOD],
 		["crash", str(sim.accidents), Tr.t("hud.cap.crash"), Color(1.0, 0.62, 0.3)],
@@ -829,13 +959,145 @@ func _show_result() -> void:
 		list.append(["vip", str(sim.vip_served), Tr.t("res.vip"), Color(1.0, 0.8, 0.3)])
 	if sim.combo_served > 0:
 		list.append(["combo", str(sim.combo_served), Tr.t("res.combo"), Color(0.8, 0.86, 0.95)])
+	if sim.amb.saved > 0 and list.size() < 6:
+		list.append(["ambulance", str(sim.amb.saved), Tr.t("res.rescued"), Color(0.6, 1.0, 0.65)])
+	var goals := VBoxContainer.new()           # (counted before the coins, so that their sum is right)
+	goals.add_theme_constant_override("separation", 10)
+	_count_and_reward(v, goals, win)
 	v.add_child(_tiles(list))
 	v.add_child(_pay_coins())
+	v.add_child(goals)
 	_modal(title, lines, buttons, v, "star" if good else "warn", Ui.C_ACCENT if good else Color(1.0, 0.5, 0.42))
+	if first and replay.ready():
+		_start_film()
+
+
+## Challenges, the numbers of the album and new stickers; adds what is worth telling to the result.
+func _count_and_reward(v: VBoxContainer, goals: VBoxContainer, win: bool) -> void:
+	if not stage_override.is_empty():
+		return
+	var id: int = int(stage["id"])
+	if id > 0:
+		var fresh := 0
+		if win:
+			fresh = Ch.fulfilled(id, sim) & ~Save.challenges(id)
+			if Save.claim_challenges(id, fresh) > 0:
+				Snd.sfx("challenge")
+		var rows := _challenge_rows(true, fresh)
+		if rows != null:
+			goals.add_child(rows)
+	Save.count_up({"served": sim.served, "clean": 1 if win and sim.accidents == 0 and id > 0 else 0, "bridges": int(sim.tally.get("bridge", 0)), "perks": sim.perks_taken.size(),
+		"fines": sim.fines, "rescued": sim.amb.saved, "vip": sim.vip_served, "riders": sim.tram.riders, "combo": sim.combo_served, "daily": 1 if id < 0 and win and Save.daily_coins(Lv.daily_key()) == 0 else 0})
+	var won: Array = Save.claim_stickers()
+	if won.is_empty():
+		return
+	Snd.sfx("sticker")
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.layout_direction = _dir()
+	row.add_theme_constant_override("separation", 12)
+	for k in mini(won.size(), 4):
+		var sid: String = won[k]
+		var pic := W.Painter.new(func(ci: Control) -> void: Sticker.draw(ci, ci.size * 0.5, 29.0, sid, true))
+		pic.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+		pic.custom_minimum_size = Vector2(66, 66)
+		row.add_child(pic)
+	var pay := 0
+	for sid2 in won:
+		pay += int(Ach.LIST[sid2][4])
+	var text := Tr.t("al.new", [Tr.t("st." + str(won[0]))]) if won.size() == 1 else Tr.t("al.new_n", [won.size()])
+	row.add_child(Ui.label("%s   %s" % [text, Tr.t("al.pays", [pay])], 17, Color(1.0, 0.85, 0.45)))
+	v.add_child(row)
+
+
+# ------------------------------------------------------------------ the film of the growing town
+func _start_film() -> void:
+	if phase != "result" or not replay.ready():
+		return
+	phase = "film"
+	Snd.sfx("film")
+	if modal != null:
+		modal.visible = false
+	hud.visible = false
+	world.film = true
+	popups.clear()
+	fx.clear()
+	_film_cam = [zoom, pan]
+	replay.start(sim, build)
+	film_bar = _film_overlay()
+	ui_root.add_child(film_bar)
+
+
+func _stop_film() -> void:
+	if phase != "film":
+		return
+	phase = "result"
+	replay.stop(sim, build)
+	world.film = false
+	hud.visible = true
+	if film_bar != null:
+		film_bar.queue_free()
+		film_bar = null
+	zoom = _film_cam[0]
+	pan = _film_cam[1]
+	if modal != null:
+		modal.visible = true
+
+
+func _film_step(delta: float) -> void:
+	var on: bool = replay.update(sim, build, minf(delta, 0.1))
+	_step_t -= delta
+	if replay.fresh and _step_t <= 0.0:
+		_step_t = 0.4
+		Snd.sfx("place")
+	var cam: Array = replay.camera(area_px, VIEW, zoom_min)
+	zoom = cam[0]
+	pan = VIEW * 0.5 - (cam[1] as Vector2) * zoom
+	_clamp_pan()
+	film_bar.get_node("paint").queue_redraw()
+	if not on:
+		Snd.sfx("ding")
+		_stop_film()
+
+
+## Black bars like in the cinema (where the tool bars usually are), the hour, the cars served so far and a way out.
+func _film_overlay() -> Control:
+	var c := Control.new()
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	var p := W.Painter.new(func(ci: Control) -> void:
+		var bar := Color(0.03, 0.04, 0.06)
+		ci.draw_rect(Rect2(0, 0, 1280, MAP_OFF.y), bar)
+		ci.draw_rect(Rect2(0, MAP_OFF.y + VIEW.y, 1280, 720.0 - MAP_OFF.y - VIEW.y), bar)
+		var f := Tr.font()
+		var text := Tr.t("film.title")
+		ci.draw_string(f, Vector2(140, 40), text, HORIZONTAL_ALIGNMENT_CENTER, 1000, 26, Color(1.0, 0.86, 0.5))
+		var h: float = sim.hour()
+		W.Icons.draw(ci, "clock", Vector2(60, 672), 13.0, Color(0.75, 0.85, 1.0))
+		ci.draw_string(f, Vector2(84, 681), Tr.t("film.day", [int(h), int(fmod(h, 1.0) * 60.0)]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+		W.Icons.draw(ci, "flag", Vector2(190, 672), 13.0, Ui.C_GOOD)
+		ci.draw_string(f, Vector2(214, 681), str(int(replay.now.get("served", 0))), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+		var u: float = clampf(replay.t / replay.LENGTH, 0.0, 1.0)
+		ci.draw_rect(Rect2(300, 668, 680, 6), Color(1, 1, 1, 0.2))
+		ci.draw_rect(Rect2(300, 668, 680 * u, 6), Color(1.0, 0.8, 0.3))
+		ci.draw_circle(Vector2(300 + 680 * u, 671), 8.0, Color(1.0, 0.86, 0.45))
+		var a: float = clampf(1.0 - replay.t * 1.6, 0.0, 1.0)          # fade in
+		if a > 0.0:
+			ci.draw_rect(Rect2(0, MAP_OFF.y, 1280, VIEW.y), Color(0, 0, 0, a)))
+	p.name = "paint"
+	c.add_child(p)
+	var b := Ui.button(Tr.t("film.skip"), Vector2(170, 52))
+	b.position = Vector2(1080, 646)
+	b.pressed.connect(_stop_film)
+	c.add_child(b)
+	return c
 
 
 ## Android back button: pause / resume while playing.
 func on_back() -> void:
+	if phase == "film":
+		_stop_film()
+		return
 	if phase == "play" and not build.plan.is_empty():
 		cancel_plan()
 		return
@@ -1080,6 +1342,9 @@ func _flush_pending() -> void:
 
 
 func _key(k: InputEventKey) -> void:
+	if k.keycode == KEY_H and phase == "play" and hud.btn_heat != null:
+		hud.btn_heat.button_pressed = not hud.btn_heat.button_pressed
+		return
 	if not k.pressed or k.echo:
 		return
 	match k.keycode:
@@ -1525,13 +1790,16 @@ func confirm_plan() -> void:
 	var bridge: bool = not build.plan.is_empty()
 	for e in build.plan:
 		bridge = bridge and bool(e.get("bridge", false))
+	var crane: bool = demo and not build.plan.is_empty()          # only stations, cameras and trams are taken away
+	for e in build.plan:
+		crane = crane and (e.has("tram_ref") or ["radar", "stop"].has(str(e.get("what", ""))))
 	var rail: bool = not build.plan.is_empty() and bool(build.plan[0].get("rail", false))
 	var r := build.confirm()
 	if r == "":
 		planner.reset()
 		release_tool()      # the crew takes over: the pointer is free again
 		Snd.sfx("place")
-		_toast(Tr.t(("plan.demo_wait" if waits else "plan.demo") if demo else ("plan.dig" if digs else ("plan.bridge" if bridge else ("plan.rail" if rail else "plan.crew")))), 2.4, "work")
+		_toast(Tr.t("plan.crane" if crane else ("plan.demo_wait" if waits else "plan.demo") if demo else ("plan.dig" if digs else ("plan.bridge" if bridge else ("plan.rail" if rail else "plan.crew")))), 2.4, "work")
 	else:
 		_report(r)
 
@@ -1580,6 +1848,10 @@ func _process(delta: float) -> void:
 			_show_perks()
 	if phase == "play":
 		build.update(minf(delta, 0.1))
+		replay.watch(sim, build, delta)
+	elif phase == "film":
+		_film_step(delta)
+	Snd.siren(phase == "play" and sim.amb.on and sim.amb.state == "go")
 	if sim.is_blackout() != _dark:
 		_dark = sim.is_blackout()
 		if not _dark:

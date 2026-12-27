@@ -23,6 +23,9 @@ func _init() -> void:
 	for r in 5:
 		steps.append(["stages of region %d" % (r + 1), func(): main.menu._show_levels(r)])
 	steps.append(["help", func(): main.menu._show_help()])
+	steps.append(["album", func(): main.menu._show_album()])
+	steps.append(["postcards", func(): main.menu.content.get_child(-1)._open("cards")])
+	steps.append(["paints", func(): main.menu.content.get_child(-1)._open("paints")])
 	steps.append(["upgrades", func(): main.menu._show_skills()])
 	var ids: Array = Array(OS.get_cmdline_user_args()).map(func(a): return int(a))
 	for id in (ids if not ids.is_empty() else [1, 8, 18, 24, 30]):

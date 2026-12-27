@@ -59,7 +59,8 @@ static func dozer(ci: CanvasItem, pos: Vector2, ang: float, t: float, moving: bo
 
 
 ## Mobile crane truck for bridge works: cab in front, outriggers and a lifting boom with a hanging load.
-static func crane(ci: CanvasItem, pos: Vector2, ang: float, t: float) -> void:
+## `hook`: where its hook is on the map (null = it hangs from the resting boom).
+static func crane(ci: CanvasItem, pos: Vector2, ang: float, t: float, hook = null) -> void:
 	_shadow(ci, pos, ang, Vector2(48, 19))
 	var tyre := Color(0.07, 0.07, 0.09)
 	for wx in [-17.0, -8.0, 12.0]:
@@ -77,11 +78,11 @@ static func crane(ci: CanvasItem, pos: Vector2, ang: float, t: float) -> void:
 	var base := Vector2(-6.0, 0.0)
 	S.dot(ci, base, 5.0, Color(0.2, 0.2, 0.24))
 	S.dot(ci, base, 3.6, Color(0.55, 0.57, 0.62))
-	var tip := base + Vector2.from_angle(sw) * 26.0
-	S.line(ci, base, tip, Color(0.22, 0.23, 0.27), 4.2)
-	S.line(ci, base, tip, yel.lightened(0.1), 2.6)
-	S.line(ci, tip, tip + Vector2(0, 7.0 + sin(t * 1.6) * 1.2), Color(0.1, 0.1, 0.12), 1.0)
-	S.fill(ci, Rect2(tip.x - 3.0, tip.y + 6.5 + sin(t * 1.6) * 1.2, 6.0, 2.4), Color(0.45, 0.32, 0.18))   # hanging plank
+	if hook == null:
+		var tip := base + Vector2.from_angle(sw) * 26.0
+		S.line(ci, base, tip, Color(0.22, 0.23, 0.27), 4.2)
+		S.line(ci, base, tip, yel.lightened(0.1), 2.6)
+		S.line(ci, tip, tip + Vector2(0, 7.0 + sin(t * 1.6) * 1.2), Color(0.1, 0.1, 0.12), 1.0)
 	# cab
 	S.rr(ci, Rect2(10, -8, 12, 16), yel.darkened(0.4), 3.2)
 	S.rr(ci, Rect2(10.6, -7.4, 10.8, 14.8), Color(0.95, 0.5, 0.1), 3.0)
@@ -89,6 +90,44 @@ static func crane(ci: CanvasItem, pos: Vector2, ang: float, t: float) -> void:
 	S.fill(ci, Rect2(21.0, -6.8, 1.6, 2.2), Color(1.0, 0.96, 0.7))
 	S.fill(ci, Rect2(21.0, 4.6, 1.6, 2.2), Color(1.0, 0.96, 0.7))
 	_beacon(ci, Vector2(12.0, 0.0), t, 0.2)
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if hook != null:                        # the boom reaches over the load, the cable hangs straight down
+		var foot := pos + base.rotated(ang)
+		var top: Vector2 = hook + Vector2(0, -20.0)
+		S.seg(ci, foot + Vector2(5, 9), top + Vector2(16, 34), Color(0, 0, 0, 0.13), 4.0)
+		S.seg(ci, foot, top, Color(0.2, 0.2, 0.24), 5.4)
+		S.seg(ci, foot, top, yel, 3.6)
+		S.seg(ci, foot.lerp(top, 0.5), top, yel.lightened(0.35), 2.0)
+		for k in 5:
+			var q := foot.lerp(top, 0.12 + k * 0.17)
+			S.dot(ci, q, 1.0, Color(0.35, 0.27, 0.05))
+		S.line(ci, top, hook, Color(0.08, 0.08, 0.1), 1.0)
+		for sx in [-7.0, 7.0]:              # slings
+			S.seg(ci, hook, hook + Vector2(sx, 5.0), Color(0.08, 0.08, 0.1), 0.8)
+		S.dot(ci, hook, 1.8, Color(0.85, 0.2, 0.1))
+
+
+## Long lorry with a low bed for a whole tram section, a red tractor in front.
+static func lowloader(ci: CanvasItem, pos: Vector2, ang: float, t: float) -> void:
+	_shadow(ci, pos + Vector2(-8, 0).rotated(ang), ang, Vector2(108, 20))
+	var tyre := Color(0.07, 0.07, 0.09)
+	for wx in [-59.0, -51.0, -43.0, 24.0, 38.0]:
+		S.fill(ci, Rect2(wx, -10.5, 6.5, 3.0), tyre)
+		S.fill(ci, Rect2(wx, 7.5, 6.5, 3.0), tyre)
+	S.rr(ci, Rect2(-62, -8.8, 86, 17.6), Color(0.15, 0.16, 0.19), 2.5)
+	S.rr(ci, Rect2(-61.2, -8.0, 84.4, 16.0), Color(0.36, 0.38, 0.42), 2.0)
+	for sy in [-4.5, 4.5]:
+		S.fill(ci, Rect2(-60, sy - 0.8, 82, 1.6), Color(0.62, 0.64, 0.68))
+	for k in 4:                             # warning stripes at the tail
+		S.fill(ci, Rect2(-62, -8.0 + k * 4.0, 2.0, 2.0), Color(1.0, 0.8, 0.1) if k % 2 == 0 else Color(0.8, 0.12, 0.1))
+	S.rr(ci, Rect2(26, -8.6, 19, 17.2), Color(0.45, 0.06, 0.05), 3.2)
+	S.rr(ci, Rect2(26.6, -8.0, 17.8, 16.0), Color(0.86, 0.2, 0.16), 3.0)
+	S.rr(ci, Rect2(28.0, -6.4, 8.0, 12.8), Color(0.95, 0.34, 0.28), 2.0)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(38.5, -6.4), Vector2(42.6, -5.0), Vector2(42.6, 5.0), Vector2(38.5, 6.4)]), Color(0.5, 0.7, 0.85))
+	S.fill(ci, Rect2(43.8, -7.2, 1.6, 2.4), Color(1.0, 0.96, 0.7))
+	S.fill(ci, Rect2(43.8, 4.8, 1.6, 2.4), Color(1.0, 0.96, 0.7))
+	_beacon(ci, Vector2(31.0, -4.0), t, 0.1)
+	_beacon(ci, Vector2(31.0, 4.0), t, 0.6)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -111,13 +150,13 @@ static func flatbed(ci: CanvasItem, pos: Vector2, ang: float, t: float, load: in
 			var rx: float = -21.0 + fmod(float(k) * 7.3, 27.0)
 			var ry: float = -6.0 + fmod(float(k) * 5.1, 12.0)
 			S.fill(ci, Rect2(rx, ry, 4.5 + float(k % 3), 3.5 + float(k % 2)), Color(0.5, 0.5, 0.52) if k % 2 == 0 else Color(0.3, 0.3, 0.33))
-	else:
+	elif load == 1:
 		for k in 3:
 			var yy2: float = -6.0 + float(k) * 4.6
 			S.fill(ci, Rect2(-22, yy2, 29, 3.2), Color(0.42, 0.46, 0.52))
 			S.fill(ci, Rect2(-22, yy2, 29, 1.0), Color(0.7, 0.74, 0.8))
 			S.fill(ci, Rect2(-22, yy2 + 2.4, 29, 0.8), Color(0.2, 0.22, 0.26))
-	for k in 3:       # straps
+	for k in (3 if load != 3 else 0):       # straps
 		S.line(ci, Vector2(-16.0 + float(k) * 10.0, -8.0), Vector2(-16.0 + float(k) * 10.0, 8.0), Color(0.95, 0.5, 0.1, 0.9), 1.2)
 	S.rr(ci, Rect2(9, -8, 13, 16), Color(0.05, 0.3, 0.6), 3.2)
 	S.rr(ci, Rect2(9.6, -7.4, 11.8, 14.8), Color(0.2, 0.5, 0.88), 3.0)

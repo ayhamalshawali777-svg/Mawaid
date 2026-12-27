@@ -21,6 +21,8 @@ func _init() -> void:
 		need.append("res://assets/pics/trees_%s.res" % r["theme"])
 	for i in Lv.LEVEL_COUNT:
 		need.append("res://assets/pics/stage%d.res" % (i + 1))
+	for n in range(1, 6):
+		need.append(S.tram_picture(n))
 	for p in need:
 		var t = load(p) if ResourceLoader.exists(p) else null
 		if not t is Texture2D or t.get_width() < 16:

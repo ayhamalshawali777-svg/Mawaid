@@ -1,7 +1,7 @@
 extends SceneTree
 ## Stores the sounds made by make_sounds.py as res://audio/*.res:
 ##   godot --headless --path . -s tools/audio/pack_sounds.gd -- <folder with the .wav files>
-const LOOPS := ["city_day", "city_night", "rain"]
+const LOOPS := ["city_day", "city_night", "rain", "siren"]
 
 
 func _init() -> void:

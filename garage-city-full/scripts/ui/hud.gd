@@ -17,6 +17,7 @@ signal plan_undo
 signal power_fix
 signal power_generator
 signal tool_pressed(tool_id: String)
+signal heat_toggled(on: bool)
 signal zoom_pressed(dir: int)   # +1 in, -1 out, 0 = fit whole map
 
 var stage: Dictionary = {}
@@ -26,6 +27,7 @@ var tool_arrows: Array = []
 var event_pill
 ## Power (only on stages with power cuts): one small round button in the top bar; what it offers opens below it on demand.
 var btn_power: Button
+var btn_heat: Button
 var power_box: PanelContainer
 var btn_fix: Button                 # restore the power now (only during a cut)
 var btn_gen: Button                 # generator: no more cuts in this stage
@@ -117,6 +119,13 @@ func _build_top() -> void:
 		btn_power = PowerBtn.new()
 		btn_power.pressed.connect(_toggle_power)
 		hb.add_child(btn_power)
+	if sid <= 0 or sid >= 3:              # the traffic view: on and off, up here so it never covers the map
+		btn_heat = W.RoundBtn.new("heat", 48, 44)
+		btn_heat.icon_scale = 0.56
+		btn_heat.toggle_mode = true
+		btn_heat.tooltip_text = Tr.t("tip.heat")
+		btn_heat.toggled.connect(func(on: bool): heat_toggled.emit(on))
+		hb.add_child(btn_heat)
 	var sp := Control.new()
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -140,7 +149,7 @@ func _build_top() -> void:
 		b.pressed.connect(func(): speed_pressed.emit(i + 1))
 		hb.add_child(b)
 		speed_buttons.append(b)
-	for b0 in [bmenu, btn_power, plan_un, plan_ok, plan_no] + speed_buttons:
+	for b0 in [bmenu, btn_power, btn_heat, plan_un, plan_ok, plan_no] + speed_buttons:
 		if b0 != null:
 			(b0 as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	# thin progress strips under the bar: served (green) and time used (amber)
@@ -547,8 +556,8 @@ func update_hud(sim, delta: float) -> void:
 	chip_crash.set_value("%d/%d" % [sim.accidents, stage["max_acc"]], Ui.C_BAD if hot_c else Color(0.93, 0.95, 1.0))
 	var hot_a: bool = sim.angry >= int(stage["max_angry"]) - 2 and sim.angry > 0
 	chip_angry.set_value("%d/%d" % [sim.angry, stage["max_angry"]], Ui.C_BAD if hot_a else Color(0.93, 0.95, 1.0))
-	var hot_k: bool = sim.cars.size() >= int(stage["max_cars"]) - 8
-	chip_cars.set_value("%d/%d" % [sim.cars.size(), stage["max_cars"]], Ui.C_BAD if hot_k else Ui.C_DIM)
+	var hot_k: bool = sim.traffic() >= int(stage["max_cars"]) - 8
+	chip_cars.set_value("%d/%d" % [sim.traffic(), stage["max_cars"]], Ui.C_BAD if hot_k else Ui.C_DIM)
 	for tid in tool_buttons:
 		var nfree: int = sim.free_uses(tid)
 		tool_buttons[tid].set_free(nfree, Tr.t("tool.free"))
@@ -576,10 +585,14 @@ func update_hud(sim, delta: float) -> void:
 	_update_power(sim, delta)
 	var box_open: bool = power_box != null and power_box.visible
 	pills.position.y = power_box.position.y + power_box.size.y + 8.0 if box_open else PILL_Y
-	if sim.is_blackout() and not box_open:
+	if sim.amb.on and sim.amb.state == "go":
+		_show_event("hud.amb", "ambulance", Color(1.0, 0.36, 0.32), sim.time + sim.amb.left, sim.time)
+	elif sim.is_blackout() and not box_open:
 		_show_event("hud.blackout", "bolt", Color(1.0, 0.8, 0.25), sim.blackout_until, sim.time)
 	elif sim.is_festival():
 		_show_event("hud.festival", "party", Color(1.0, 0.55, 0.9), sim.festival_until, sim.time)
+	elif sim.commute.phase != "":
+		_show_event("hud.rush_" + sim.commute.phase, "car", Color(1.0, 0.72, 0.35), sim.time + sim.commute.ends_in(sim), sim.time)
 	else:
 		_show_event("", "", Color.WHITE, 0.0, 0.0)
 	lbl_fps.text = ("FPS %d" % Engine.get_frames_per_second()) if Save.get_setting("show_fps") else ""

@@ -26,6 +26,9 @@ func _draw() -> void:
 		Art.car_body(self, Vector2(k * sz.x, 0) + sz * 0.5, S, D.TYPES[k]["color"], false, k)
 		Art.car_body(self, Vector2(k * sz.x, 2.0 * sz.y) + sz * 0.5, S, D.TYPES[k]["color"], true, k)
 		Art.car_wall(self, Vector2(k * sz.x, 3.0 * sz.y) + sz * 0.5, S, (D.TYPES[k]["color"] as Color).darkened(0.7))
+	# a plain car for the private traffic, nearly white: it is tinted when drawn
+	Art.car_body(self, Vector2(7.0 * sz.x, 0) + sz * 0.5, S, Color(0.84, 0.84, 0.86), false, 1)
+	Art.car_wall(self, Vector2(7.0 * sz.x, 3.0 * sz.y) + sz * 0.5, S, Color(0.26, 0.26, 0.29))
 	Art.car_shadow(self, Vector2(6.0 * sz.x, 0) + sz * 0.5, S)
 	Art.car_wall(self, Vector2(6.0 * sz.x, sz.y) + sz * 0.5, S, Color(0.1, 0.08, 0.08))
 	for k in ICON_LIST.size():
@@ -34,14 +37,7 @@ func _draw() -> void:
 	var one := Vector2(S, S)
 	for k in 29:
 		draw_set_transform((Vector2(k % 8, k / 8) + Vector2(0.5, 0.5)) * Vector2(Bank.TRAM_TILE) + Vector2(0, Bank.TRAM_Y - CAR_Y), 0.0, one)
-		if k < Bank.TRAM_ROOF:
-			TramArt.slice(self, k >= 12, k % 12)
-		elif k < Bank.TRAM_SHADOW:
-			TramArt.roof(self, k - Bank.TRAM_ROOF)
-		elif k == Bank.TRAM_SHADOW:
-			Icons.rrp(self, Rect2(-14.4, -7.2, 28.8, 14.4), Color.BLACK, 3.4)
-		else:
-			Icons.rrp(self, Rect2(-2.5, -5.5, 5.0, 11.0), Color.WHITE, 0.6)
+		_tram(self, k)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	for k in 7:          # drawn four times as large, so everything (lines too) stays sharp
 		var n := Node2D.new()
@@ -55,6 +51,24 @@ func _draw() -> void:
 		n.scale = one
 		n.draw.connect(func() -> void: TramArt.person(n, Vector2.ZERO, k))
 		add_child(n)
+
+
+## The trams alone, in the paint TramArt.body.
+static func tram_only(ci: CanvasItem) -> void:
+	for k in 29:
+		ci.draw_set_transform((Vector2(k % 8, k / 8) + Vector2(0.5, 0.5)) * Vector2(Bank.TRAM_TILE), 0.0, Vector2(CAR_PX, CAR_PX))
+		_tram(ci, k)
+
+
+static func _tram(ci: CanvasItem, k: int) -> void:
+	if k < Bank.TRAM_ROOF:
+		TramArt.slice(ci, k >= 12, k % 12)
+	elif k < Bank.TRAM_SHADOW:
+		TramArt.roof(ci, k - Bank.TRAM_ROOF)
+	elif k == Bank.TRAM_SHADOW:
+		Icons.rrp(ci, Rect2(-14.4, -7.2, 28.8, 14.4), Color.BLACK, 3.4)
+	else:
+		Icons.rrp(ci, Rect2(-2.5, -5.5, 5.0, 11.0), Color.WHITE, 0.6)
 
 
 func _pole(n: Node2D, k: int) -> void:

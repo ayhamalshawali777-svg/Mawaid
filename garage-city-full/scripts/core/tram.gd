@@ -86,6 +86,8 @@ class Tram:
 	var v := 0.0
 	var dwell := 0.0
 	var skip := -1                      # the station it has just served
+	var held := false                   # a crew works on it: it brakes and stays where it is
+	var shown := false                  # the crew draws it (it hangs on the crane)
 	var idle := false                   # standing for a reason that does not need the crossings ahead closed
 	func road() -> Way:
 		return line.ways[way]
@@ -526,6 +528,10 @@ func update(sim, dt: float) -> void:
 
 
 func _drive(sim, t: Tram, dt: float) -> void:
+	if t.held:
+		t.v = maxf(0.0, t.v - 60.0 * dt)
+		t.s = minf(t.s + t.v * dt, t.road().total) if not t.line.ring else fposmod(t.s + t.v * dt, t.road().total)
+		return
 	var l := t.line
 	var w := t.road()
 	if t.dwell > 0.0:
@@ -681,7 +687,7 @@ func _update_asks(sim, dt: float) -> void:
 		if b.ask_t <= 0.0:
 			b.ask_t = 0.0
 			b.ask_cool = sim.time + 70.0
-			sim._angry(Vector2((b.x + 0.5) * CELL, (b.y + 0.5) * CELL), 1)
+			sim._angry(Vector2((b.x + 0.5) * CELL, (b.y + 0.5) * CELL), 1, true)
 		else:
 			open += 1
 	_ask_t -= dt

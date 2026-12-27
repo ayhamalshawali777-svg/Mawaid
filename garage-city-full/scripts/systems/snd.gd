@@ -36,3 +36,8 @@ static func city_preview() -> void:
 	var n := _node()
 	if n:
 		n.city_preview()
+
+static func siren(on: bool) -> void:
+	var n := _node()
+	if n:
+		n.siren(on)

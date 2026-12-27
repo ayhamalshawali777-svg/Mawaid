@@ -14,6 +14,7 @@ const Pics = preload("res://scripts/game/pics.gd")
 const Planner = preload("res://scripts/game/planner.gd")
 const Life = preload("res://scripts/game/life.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
+const Town = preload("res://scripts/game/town_art.gd")
 const Venues = preload("res://scripts/core/venues.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const CELL := D.CELL
@@ -35,6 +36,8 @@ var _scan_t := 0.0
 var _symbols := false
 var _posts: Array = []           # masts, cameras and crossing lights: [foot, picture, crossing (-1 none), camera (-1 none)]
 var _stands: Array = []          # stations: [cell, side of the track]
+var film := false                 # the replay is running: only the town, no work, no signs, no hints
+var heat_on := false              # the traffic view
 var _over := {}                 # overpass cell -> direction of its deck (another road runs underneath)
 var _fx_on := true
 var _joins: Array = []          # buildings without a road that the current plan would connect
@@ -109,18 +112,8 @@ func _find_posts() -> void:
 					var at: Vector2 = [Vector2(-12, -17), Vector2(12, 17), Vector2(17, -12), Vector2(-17, 12)][d]
 					_posts.append([sim.center(n) + at, S.LIGHT, i, -1])
 		if sim.radar[i] > 0:
-			var up: int = sim.step_cell(i, 3)
-			var down: int = sim.step_cell(i, 2)
-			var ns: bool = (up >= 0 and sim.road[up] > 0) or (down >= 0 and sim.road[down] > 0)
-			var foot := Vector2(-15, 13.5)
-			var look := 0
-			if ns:
-				foot = Vector2(15, 13.5)
-				look = 1
-			elif down >= 0 and sim.rail[down] > 0:
-				foot = Vector2(12, -14.5)
-				look = 1
-			_posts.append([c + foot, S.CAMERA + look, -1, i])
+			var spot: Array = TramArt.camera_spot(sim, i)
+			_posts.append([c + spot[0], S.CAMERA + int(spot[1]), -1, i])
 	_posts.sort_custom(func(a, b): return a[0].y < b[0].y)
 
 
@@ -128,7 +121,8 @@ func _find_posts() -> void:
 func _draw_trams() -> void:
 	var list: Array = []
 	for t in sim.tram.trams:
-		list.append([t.middle().y + 6.0, t])
+		if not t.shown:
+			list.append([t.middle().y + 6.0, t])
 	for st in _stands:
 		var i: int = st[0]
 		for l in sim.tram.lines:
@@ -228,19 +222,25 @@ func _draw() -> void:
 	_fx_on = Save.get_setting("fx")
 	_symbols = bool(Save.get_setting("symbols"))
 	# (water waves are drawn by WaterLayer)
-	_draw_roadworks()
-	game.build.draw_ground(self, anim_t)
+	if not film:
+		_draw_roadworks()
+		if heat_on:
+			Town.heat(self, sim, anim_t)
+		game.build.draw_ground(self, anim_t)
 	_draw_signals()
-	_draw_junction_warnings()
+	if not film:
+		_draw_junction_warnings()
 	_draw_buildings()
 	if _fx_on:
 		life.draw_ground_life(self, game.night, game.rain)
 	_draw_cars()
 	_draw_trams()
-	game.build.draw_vehicles(self, anim_t)
-	game.build.draw_sites(self, anim_t, _font)
-	game.build.draw_fixtures(self, anim_t)
-	_draw_closing()
+	if not film:
+		_draw_ambulance()
+		game.build.draw_vehicles(self, anim_t)
+		game.build.draw_sites(self, anim_t, _font)
+		game.build.draw_fixtures(self, anim_t)
+		_draw_closing()
 	if _fx_on:
 		life.draw_sky_life(self, game.night, game.rain)
 	if game.night:
@@ -259,8 +259,9 @@ func _draw() -> void:
 		_draw_sand()
 	if sim.is_blackout():
 		S.fill(self, Rect2(0, 0, MAP_W, MAP_H), Color(0.0, 0.02, 0.1, 0.22))
-	_draw_ghost()
-	_draw_popups()
+	if not film:
+		_draw_ghost()
+		_draw_popups()
 
 
 func _draw_daylight_tint() -> void:
@@ -427,6 +428,8 @@ func _draw_house(b) -> void:
 	if b.build_t > 0.0:
 		_draw_house_site(b, x0, y0)
 		return
+	if film:
+		return
 	_draw_pending(b, x0 + CELL * 0.5, y0 - 9)
 	if b.ask_t > 0.0 or b.ask_ok > sim.time:
 		var bob: float = sin(anim_t * 2.4 + b.x) * 1.2
@@ -571,8 +574,11 @@ func _draw_garage(b) -> void:
 		S.box(self, Rect2(bx + 1, y0 + 65 - hh, 12, hh), tcol.lightened(0.1))
 		S.car(self, Vector2(bx + 7, y0 + 52), PI / 2.0, false, anim_t, false, b.type)
 		_bay_fx(b.type, Vector2(bx + 7, y0 + 52), tcol, float(i))
+	Town.bunting(self, x0, y0 + 37.0, w, Save.paint("garage"), anim_t)
 	for k in b.parked.size():
 		S.dot(self, Vector2(x0 + w - 12 - k * 9, y0 + 36), 3.2, Color(1, 1, 1, 0.9))
+	if film:
+		return
 	var load: int = b.used() + b.incoming
 	if load >= b.cap():
 		var a2 := 0.55 + 0.4 * sin(anim_t * 6.0)
@@ -645,17 +651,39 @@ class LowCars extends Node2D:
 	func _draw() -> void:
 		for c in view.sim.cars:
 			if view.under_bridge(c):
-				S.car(self, c.pos, c.angle, c.em, view.anim_t, false, c.type)
+				if c.goal != null:
+					Town.private_car(self, c.pos, c.angle, c.type)
+				else:
+					S.car(self, c.pos, c.angle, c.em, view.anim_t, false, c.type)
+
+
+## The ambulance, and the patient it drives to.
+func _draw_ambulance() -> void:
+	var a = sim.amb
+	if not a.on:
+		return
+	Town.ambulance(self, a.pos, a.angle, anim_t, a.state != "care" and not a.late)
+	if a.state == "go" and a.house != null:
+		var h = a.house
+		var at := Vector2(h.x * CELL + CELL * 0.5, h.y * CELL - (16.0 if h.pending.is_empty() else 42.0))
+		var top: Vector2 = Town.patient(self, at, a.left / a.most, anim_t)
+		_txt(top + Vector2(-20, 0), str(ceili(a.left)), 15, Color.WHITE if a.left > 8.0 else Color(1.0, 0.75, 0.7), 40.0, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_cars() -> void:
+	var stripe: int = Save.paint("car")
 	for c in sim.cars:
 		if under_bridge(c):
+			continue
+		if c.goal != null:
+			Town.private_car(self, c.pos, c.angle, c.type)
 			continue
 		var crashed: bool = c.crash_until >= 0.0
 		if c.vip and not crashed:
 			S.glow(self, c.pos, 22.0, Color(1.0, 0.85, 0.25, 0.4 + 0.15 * sin(anim_t * 6.0)))
 		S.car(self, c.pos, c.angle, c.em, anim_t, crashed, c.type)
+		if not crashed:
+			Town.stripe(self, c.pos, c.angle, stripe)
 		if _symbols and not crashed:
 			S.icon(self, "t%d" % c.type, c.pos, 4.2)
 		if c.vip and not crashed:

@@ -234,7 +234,7 @@ func _after_start() -> void:
 	sb.accidents = 2
 	sb.angry = 3
 	var cr_lose: Dictionary = Sk.coins_for(sb, D.stage_by_id(1), {})
-	check("a good win pays (%d), a lost stage pays nothing" % cr_win["total"], int(cr_win["total"]) >= 25 and int(cr_win["total"]) <= 50 and int(cr_lose["total"]) == 0)
+	check("a good win pays (%d), a lost stage pays nothing" % cr_win["total"], int(cr_win["total"]) >= 150 and int(cr_win["total"]) <= 300 and int(cr_lose["total"]) == 0)
 	sa.accidents = 1
 	sa.angry = 5
 	var one_star: Dictionary = Sk.coins_for(sa, D.stage_by_id(1), {})
@@ -246,9 +246,10 @@ func _after_start() -> void:
 	var sp: Dictionary = Sk.coins_for(sa, D.stage_by_id(1), {"e_coin": 5})
 	check("sponsorship adds 25%", int(sp["total"]) > int(cr_win["total"]) and int(sp["total"]) <= int(round(float(cr_win["total"]) * 1.3)))
 	# the real result screen pays once and shows it
-	var c0: int = Save.coins()
 	game.sim.time = 150.0
 	game.sim.served = 20
+	Save.claim_stickers()                       # (stickers pay by themselves)
+	var c0: int = Save.coins()
 	game.sim.win = false
 	game._show_result()
 	check("a lost stage pays no coins", Save.coins() == c0)

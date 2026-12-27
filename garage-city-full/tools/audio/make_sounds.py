@@ -319,6 +319,67 @@ def power(off):
     return finish(room(b, 0.3, 0.2), 0.38, 2600)
 
 
+# ---------------------------------------------------------------- tram, crane, ambulance, album
+def crane():
+    """An electric winch: a soft hum that climbs from D to G and stops with a small clack."""
+    d = 1.35
+    t = tt(d)
+    f = D4 * (G4 / D4) ** np.clip(t / 0.5, 0, 1)
+    f = np.where(t > 1.0, f * (1 - 0.35 * (t - 1.0) / 0.35), f)
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    y = (np.sin(ph) + 0.4 * np.sin(2 * ph) + 0.16 * np.sin(3 * ph)) * (1 + 0.12 * np.sin(2 * np.pi * 13 * t))
+    y *= np.minimum(1, t / 0.12) * np.minimum(1, (d - t) / 0.25)
+    b = silence(1.5)
+    add(b, y, 0, 0.5)
+    add(b, noise(d, 300, 1200) * np.minimum(1, t / 0.1) * np.minimum(1, (d - t) / 0.3), 0, 0.16)
+    add(b, knock(420, 0.5), 1.2)
+    return finish(room(b, 0.2, 0.14), 0.5, 2400)
+
+
+def clank(k):
+    """Steel laid on steel: rails and poles."""
+    f = [B4, D5][k]
+    b = silence(1.0)
+    for at, v in [(0, 1.0), (0.13, 0.45), (0.5, 0.6)]:
+        add(b, modes(0.4, [(f, 0.9, 11), (f * 2.41, 0.32, 16), (f * 3.9, 0.12, 24)], 0.002), at, v)
+        add(b, knock(260, 0.5), at, v)
+    return finish(room(b, 0.25, 0.2), 0.5, 3000)
+
+
+def screw():
+    """A ratchet turned twice."""
+    b = silence(1.0)
+    for s in (0, 0.5):
+        for k in range(6):
+            add(b, modes(0.05, [(G5, 0.6, 90), (G5 * 1.9, 0.25, 120)], 0.001), s + k * 0.045, 0.5 + 0.08 * k)
+            add(b, noise(0.02, 900, 2600) * np.exp(-tt(0.02) * 150), s + k * 0.045, 0.35)
+    return finish(room(b, 0.15, 0.14), 0.45, 3400)
+
+
+def beep():
+    """The lorry backs up: two round, quiet beeps on the beat."""
+    b = silence(1.0)
+    t = tt(0.24)
+    y = (np.sin(2 * np.pi * B4 * t) + 0.2 * np.sin(4 * np.pi * B4 * t)) * np.minimum(1, t / 0.02) * np.minimum(1, (0.24 - t) / 0.06)
+    add(b, y, 0)
+    add(b, y, 0.5)
+    return finish(room(b, 0.2, 0.15), 0.4, 1800)
+
+
+def siren():
+    """Four seconds of a far, soft two-tone siren (D and G); it loops without a seam."""
+    n = 4 * AMB
+    t = np.arange(n) / AMB
+    s = 0.5 + 0.5 * np.tanh(6 * np.sin(2 * np.pi * t))              # one second per pair of notes
+    f = G4 + (D5 - G4) * s
+    f = f * 4 * np.round(np.mean(f)) / (4 * np.mean(f))              # whole number of periods: no click at the seam
+    ph = 2 * np.pi * np.cumsum(f) / AMB
+    y = np.sin(ph) + 0.3 * np.sin(2 * ph) + 0.12 * np.sin(3 * ph)
+    y *= 0.75 + 0.25 * np.abs(np.sin(2 * np.pi * t))
+    y = band(y, 300, 1700, AMB)
+    return y / np.max(np.abs(y)) * 0.4
+
+
 # ---------------------------------------------------------------- the city: long loops
 def loop_level(n, cycles, lo=0.5, hi=1.0, phase=0.0):
     p = np.arange(n) / n
@@ -379,7 +440,8 @@ def rain():
 
 # ---------------------------------------------------------------- output
 # how loud each worksite sound is on a phone speaker (dB of its part above 250 Hz): background, never foreground
-LEVEL = {"hammer": -31, "saw": -34, "drill": -34, "pile": -31, "demolish": -29, "breaker": -33, "rock": -30, "tree": -31, "truck": -36, "brake": -39, "horn": -34}
+LEVEL = {"hammer": -31, "saw": -34, "drill": -34, "pile": -31, "demolish": -29, "breaker": -33, "rock": -30, "tree": -31, "truck": -36, "brake": -39, "horn": -34,
+         "crane": -33, "clank": -32, "screw": -34, "beep": -37}
 
 
 def phone_db(x, sr=SR):
@@ -419,6 +481,21 @@ def main():
         save(out, name, x)
     for name, x in {"city_day": city_day(), "city_night": city_night(), "rain": rain()}.items():
         save(out, name, x, AMB)
+    for name, x in {"crane": crane(), "clank0": clank(0), "clank1": clank(1), "screw": screw(), "beep": beep()}.items():
+        save(out, "w_" + name, level(x, LEVEL[name.rstrip("012")]))
+    save(out, "siren", siren(), AMB)
+    more = {"amb_ok": tune([(0, G4, 0.7), (0.12, D5, 0.8), (0.24, G5, 0.9), (0.5, B5, 0.8), (0.5, D5, 0.5)], 1.4, 0.3, 0.36),
+            "amb_late": tune([(0, D5, 0.8), (0.25, B4, 0.8), (0.5, G4, 0.9)], 1.4, 0.3, 0.34, 2200),
+            "rush": tune([(0, D5, 0.8), (0.18, D5, 0.6), (0.5, A4, 0.8)], 1.2, 0.25, 0.3, 2800),
+            "tram_bell": tune([(0, B5, 0.9), (0.16, B5, 0.7), (0.5, G5, 0.6)], 1.4, 0.3, 0.3),
+            "challenge": tune([(0, G4, 0.7), (0.1, D5, 0.8), (0.2, G5, 0.9)], 0.9, 0.25, 0.34),
+            "sticker": tune([(0, E5, 0.6), (0.09, G5, 0.7), (0.18, B5, 0.8), (0.27, D6, 0.7), (0.5, G5, 0.5), (0.5, B5, 0.6)], 1.5, 0.35, 0.36),
+            "lesson": tune([(0, G5, 0.7), (0.16, D5, 0.6)], 1.0, 0.3, 0.28),
+            "film": tune([(0, G4, 0.6), (0.25, D5, 0.6), (0.5, G5, 0.7), (0.75, A5, 0.6), (1.0, B5, 0.7), (1.0, D5, 0.5)], 2.0, 0.35, 0.34),
+            "layer_on": tune([(0, D5, 0.6), (0.07, A5, 0.6)], 0.5, 0.2, 0.26),
+            "layer_off": tune([(0, A5, 0.55), (0.07, D5, 0.55)], 0.5, 0.2, 0.24)}
+    for name, x in more.items():
+        save(out, name, x)
     # a table instead of ears: length, peak, loudness, where the energy sits
     for p in sorted(out.glob("*.wav")):
         with wave.open(str(p)) as w:

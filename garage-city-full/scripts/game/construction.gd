@@ -19,6 +19,7 @@ const Pics = preload("res://scripts/game/pics.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const BridgeArt = preload("res://scripts/game/bridge_art.gd")
 const TramArt = preload("res://scripts/game/tram_art.gd")
+const Show = preload("res://scripts/game/fit_show.gd")
 const TREE_FEE := 5            # $ to fell and remove one tree / bush
 const ROCK_FEE := 10           # $ to break up and haul away one rock
 const TREE_TIME := 1.2         # seconds the excavator needs for a tree
@@ -44,8 +45,9 @@ var sites: Array = []          # garages under construction: {type, x, y, t, dur
 var site_cells: Dictionary = {} # cell key -> true while builders occupy it
 var fixtures: Array = []       # signals, roundabouts, cameras, stations and trams being fitted: {x, y, c, t, dur, cost, free, fx}
 const FIT := {"signal": 1, "round": 2, "radar": 4, "stop": 5, "tram": 6}      # tool -> kind (c) of a fixture
-const FIT_TOOL := {1: "signal", 2: "round", 4: "radar", 5: "stop", 6: "tram"}
-const FIT_TIME := {1: 2.4, 2: 3.6, 4: 2.4, 5: 4.2, 6: 3.2}
+const FIT_TOOL := {1: "signal", 2: "round", 4: "radar", 5: "stop", 6: "tram", 14: "radar_off", 15: "stop_off", 16: "tram_off"}
+const FIT_OFF := {"radar": 14, "stop": 15}      # taking them down again (16 = taking a tram away)
+var leaving: Array = []        # crews of finished jobs on their way home
 var p_rail: Dictionary = {}    # cells with a tram track that is planned or under construction (sim.rail_problem asks)
 var p_road: Dictionary = {}    # the same for roads
 var _job_rail: Dictionary = {} # the part of them the crews are working on
@@ -535,6 +537,8 @@ func work_at(x: int, y: int) -> Dictionary:
 		return {"kind": "closing", "what": "garage_closing", "type": int(ce["gtype"]), "back": 0, "x": int(ce["x"]), "y": int(ce["y"]), "w": 2}
 	for f in fixtures:
 		if int(f["x"]) == x and int(f["y"]) == y:
+			if int(f["c"]) >= 14 and bool(f["begun"]):
+				return {}                       # half taken apart: there is no way back
 			return {"kind": "fixture", "what": FIT_TOOL[int(f["c"])], "type": 0, "back": int(f["cost"]), "x": x, "y": y, "w": 1}
 	return {}
 
@@ -615,6 +619,7 @@ func cancel_work(x: int, y: int) -> String:
 				if int(f["x"]) != x or int(f["y"]) != y:
 					continue
 				sim.money += back
+				_let_go(f, true)
 				if bool(f["free"]):
 					var ft: String = FIT_TOOL[int(f["c"])]
 					sim.free[ft] = sim.free_uses(ft) + 1
@@ -671,13 +676,95 @@ func start_extra(tool_id: String, x: int, y: int) -> String:
 		return "err.money"
 	sim.money -= cost
 	var c: int = FIT[tool_id]
-	fixtures.append({"x": x, "y": y, "c": c, "t": 0.0, "dur": FIT_TIME[c], "cost": cost, "free": false, "fx": 0.0})
-	fixture_cells[key_of(x, y)] = true
+	_send_crew(c, x, y, cost)
 	if tool_id == "stop":
 		cleared[key_of(x, y)] = true
 		clear_ver += 1
 	sim.sfx.emit("place")
 	return ""
+
+
+## A crew sets off for a speed camera, a station or a tram (see fit_show.gd): c = 4..6 puts it up, 14..16 takes it away.
+func _send_crew(c: int, x: int, y: int, cost: int, tr = null) -> void:
+	var route: Array = _route(Vector2i(x, y), Vector2i(-1, -1), {})
+	route.reverse()
+	var f := {"x": x, "y": y, "c": c, "t": 0.0, "cost": cost, "free": false, "fx": 0.0, "begun": false}
+	if c == 5:
+		f["side"] = sim.stop_side(sim.idx(x, y))
+	elif c == 15:
+		f["side"] = int(sim.stop[sim.idx(x, y)]) - 1
+	if tr != null:
+		f["tram"] = tr
+		tr.held = true
+	Show.prepare(f, _edge_point(_centre(route[0])), route)
+	fixtures.append(f)
+	fixture_cells[key_of(x, y)] = true
+
+
+## The crew has arrived: what has to happen on the map now?
+func _begin(f: Dictionary) -> bool:
+	f["begun"] = true
+	var x: int = int(f["x"])
+	var y: int = int(f["y"])
+	match int(f["c"]):
+		Show.TRAM:                                       # it already has its place on the track while it hangs on the hook
+			if not sim.place_extra_prepaid("tram", x, y):
+				return false
+			var tr = sim.tram.trams.back()
+			tr.held = true
+			tr.shown = true
+			f["tram"] = tr
+			f["secs"] = _sections(tr)
+		Show.TRAM_OFF:
+			var tr2 = f["tram"]
+			if not sim.tram.trams.has(tr2):
+				return false
+			f["secs"] = _sections(tr2)
+			sim.tram.sell(sim, tr2)
+		Show.RADAR_OFF, Show.STOP_OFF:
+			if FIT_OFF.get(sim.extra_on(sim.idx(x, y)), 0) != int(f["c"]) or sim.build("erase", x, y) != "":
+				return false
+	return true
+
+
+func _sections(tr) -> Array:
+	var out: Array = []
+	var back := 0.0
+	for k in 3:
+		var a: Vector2 = tr.at(back)
+		var b: Vector2 = tr.at(back + sim.Tram.CARS[k])
+		out.append([(a + b) * 0.5, (a - b).angle()])
+		back += sim.Tram.CARS[k] + sim.Tram.JOINT
+	return out
+
+
+## The job is over (or cancelled): a tram that was held may drive.
+func _let_go(f: Dictionary, cancelled: bool) -> void:
+	var tr = f.get("tram")
+	if tr == null:
+		return
+	tr.held = false
+	tr.shown = false
+	if cancelled and int(f["c"]) == Show.TRAM:           # its price comes back in full
+		var had: int = sim.money
+		sim.tram.sell(sim, tr)
+		sim.money = had
+
+
+func _crew_sound(f: Dictionary, p: float) -> void:
+	f["sn"] = float(f.get("sn", 0.0)) - 1.0
+	var c := int(f["c"])
+	if p < 0.0:
+		sim.sfx.emit("w_truck")
+	elif c == Show.RADAR or c == Show.RADAR_OFF:
+		sim.sfx.emit("w_screw" if (p > 0.45) == (c == Show.RADAR) else "w_clank")
+	elif c == Show.TRAM or c == Show.TRAM_OFF:
+		sim.sfx.emit("w_crane")
+		sim.sfx.emit("w_beep")
+	elif c == Show.STOP:
+		sim.sfx.emit("w_drill" if p < 0.5 else "w_crane")
+	else:
+		sim.sfx.emit("w_crane" if p < 0.3 else ("w_clank" if p < 0.55 else "w_breaker"))
 
 
 func extra_problem(tool_id: String, x: int, y: int) -> String:
@@ -699,13 +786,36 @@ func extra_problem(tool_id: String, x: int, y: int) -> String:
 
 func _step_fixtures(delta: float) -> void:
 	var i := 0
+	while i < leaving.size():
+		leaving[i]["gone"] = float(leaving[i]["gone"]) + delta
+		if Show.left_map(leaving[i]):
+			leaving.remove_at(i)
+		else:
+			i += 1
+	i = 0
 	while i < fixtures.size():
 		var f: Dictionary = fixtures[i]
-		if float(f["t"]) == 0.0:
+		var big: bool = int(f["c"]) >= 4
+		if big:
+			f["sn"] = float(f.get("sn", 0.0)) - delta
+			if float(f["sn"]) <= 0.0:
+				_crew_sound(f, Show.progress(f))
+				f["sn"] = 0.6
+		elif float(f["t"]) == 0.0:
 			sim.sfx.emit("w_drill")
 		elif float(f["t"]) < 1.2 and float(f["t"]) + delta >= 1.2:
 			sim.sfx.emit("w_hammer")
 		f["t"] = float(f["t"]) + delta
+		if big and Show.progress(f) < 0.0:
+			i += 1
+			continue
+		if big and not bool(f["begun"]) and not _begin(f):
+			fixture_cells.erase(key_of(int(f["x"]), int(f["y"])))
+			sim.money += int(f["cost"])                # the place no longer takes it (or somebody else took it away)
+			_let_go(f, false)
+			fixtures.remove_at(i)
+			_go_home(f)
+			continue
 		f["fx"] = float(f["fx"]) - delta
 		var cp := _centre(Vector2i(int(f["x"]), int(f["y"])))
 		if float(f["fx"]) <= 0.0 and float(f["t"]) < float(f["dur"]):
@@ -715,8 +825,13 @@ func _step_fixtures(delta: float) -> void:
 		if float(f["t"]) >= float(f["dur"]):
 			fixture_cells.erase(key_of(int(f["x"]), int(f["y"])))
 			var what: String = FIT_TOOL[int(f["c"])]
-			var fitted: bool
-			if int(f["c"]) <= 2:
+			var fitted: bool = true
+			_let_go(f, false)
+			if big:
+				_go_home(f)
+			if int(f["c"]) == Show.TRAM or int(f["c"]) >= 14:
+				sim.sfx.emit("tram_bell" if int(f["c"]) == Show.TRAM else "done")
+			elif int(f["c"]) <= 2:
 				fitted = sim.place_ctrl_prepaid(int(f["x"]), int(f["y"]), int(f["c"]))
 			else:
 				fitted = sim.place_extra_prepaid(what, int(f["x"]), int(f["y"]))
@@ -729,6 +844,11 @@ func _step_fixtures(delta: float) -> void:
 			fixtures.remove_at(i)
 		else:
 			i += 1
+
+
+func _go_home(f: Dictionary) -> void:
+	f["gone"] = 0.0
+	leaving.append(f)
 
 
 ## ------------------------------------------------------------------ demolition: the erase tool plans too, a crew breaks things up
@@ -779,6 +899,7 @@ func plan_add_demo(x: int, y: int, first: bool) -> String:
 	var gy: int = int(info.get("gy", y))
 	plan.append({"x": gx if info["garage"] else x, "y": gy if info["garage"] else y, "k": 1, "cost": 0, "fee": 0, "demo": true,
 		"garage": bool(info["garage"]), "busy": bool(info.get("busy", false)), "refund": int(info["refund"]), "gtype": int(info.get("gtype", 0))})
+	plan[plan.size() - 1]["what"] = "" if info["garage"] else sim.extra_on(sim.idx(x, y))
 	if info.has("tram"):
 		plan[plan.size() - 1]["tram_ref"] = weakref(info["tram"])
 	plan_idx[key] = plan.size() - 1
@@ -869,12 +990,20 @@ func confirm() -> String:
 			start_demo_site(e)
 		elif e.has("tram_ref"):
 			var tr = (e["tram_ref"] as WeakRef).get_ref()
-			if tr != null:
-				sim.tram.sell(sim, tr)
+			if tr != null and sim.tram.trams.has(tr) and not tr.held:
+				_send_crew(Show.TRAM_OFF, int(e["x"]), int(e["y"]), 0, tr)
+		elif FIT_OFF.has(e.get("what", "")):
+			_send_crew(FIT_OFF[e["what"]], int(e["x"]), int(e["y"]), 0)
 		else:
 			entries.append(e)
-	if not entries.is_empty():
-		var job := _make_job(entries)
+	# rails are lifted by a crew of their own, roads are broken up by another
+	var groups: Array = [[], []]
+	for e in entries:
+		groups[1 if e.get("what", "") == "rail" else 0].append(e)
+	for g in groups:
+		if g.is_empty():
+			continue
+		var job := _make_job(g)
 		jobs.append(job)
 		for c in job["cells"]:
 			var ck := key_of(int(c["x"]), int(c["y"]))
@@ -1000,7 +1129,7 @@ func _make_job(entries: Array) -> Dictionary:
 	var cells: Array = []
 	var ok := {}
 	for e in entries:
-		cells.append({"x": int(e["x"]), "y": int(e["y"]), "k": int(e["k"]), "cost": int(e["cost"]), "fee": int(e.get("fee", 0)), "stage": 0, "shown": false, "ok": true, "ri": 0, "br": bool(e.get("bridge", false)), "rail": bool(e.get("rail", false)), "demo": bool(e.get("demo", false))})
+		cells.append({"x": int(e["x"]), "y": int(e["y"]), "k": int(e["k"]), "cost": int(e["cost"]), "fee": int(e.get("fee", 0)), "stage": 0, "shown": false, "ok": true, "ri": 0, "br": bool(e.get("bridge", false)), "rail": bool(e.get("rail", false)), "demo": bool(e.get("demo", false)), "lift": str(e.get("what", "")) == "rail"})
 		ok[int(e["y"]) * COLS + int(e["x"])] = true
 	# the crew's drive: in from the map edge on the cheapest way (roads first, never through buildings),
 	# along the planned tiles (detours between separate pieces), and out again
@@ -1055,7 +1184,7 @@ func _make_job(entries: Array) -> Dictionary:
 	var exitp := _edge_point(pts[pts.size() - 1])
 	var la: float = entry.distance_to(pts[0])
 	var lx: float = (pts[pts.size() - 1] as Vector2).distance_to(exitp)
-	return {"bridge": all_br, "demo": all_demo, "rail": all_rail, "cells": cells, "pts": pts, "cum": cum, "ltot": d, "entry": entry, "exit": exitp, "la": la, "lx": lx, "t": 0.0,
+	return {"bridge": all_br, "demo": all_demo, "rail": all_rail, "lift": bool(cells[0]["lift"]), "cells": cells, "pts": pts, "cum": cum, "ltot": d, "entry": entry, "exit": exitp, "la": la, "lx": lx, "t": 0.0,
 		"lead": -la, "hist": [Vector2(0.0, -la)], "wa": wa, "wb": wb, "ca": _centre(first), "cb": _centre(lastc), "ok": ok,
 		"u": [-9999.0, -9999.0, -9999.0], "bump": 0.0, "pend_road": false, "pend_clear": false,
 		"dig": dig, "dig_i": 0, "dstate": 1 if not dig.is_empty() else 3, "dpos": Vector2.ZERO, "dang": 0.0, "dwork": 0.0, "dfx": 0.0,
@@ -1269,6 +1398,9 @@ func _step_job(job: Dictionary, delta: float) -> bool:
 					working = true
 			if lead >= cap_now - 0.5 and cap_now < 1.0e8:
 				sim.sfx.emit("w_brake")                          # the crew waits behind the excavator
+			elif working and bool(job.get("lift", false)):
+				sim.sfx.emit("w_clank")
+				sim.sfx.emit("w_crane")
 			elif working and bool(job.get("demo", false)):
 				sim.sfx.emit("w_breaker")
 			elif working and bool(job.get("rail", false)):
@@ -1297,6 +1429,7 @@ func _step_job(job: Dictionary, delta: float) -> bool:
 			job["pend_clear"] = true
 			_burst(job, int(c["ri"]), Color(0.55, 0.42, 0.28, 0.7), 6)
 		c["stage"] = st
+		c["since"] = float(job["t"])
 		if st >= 3:
 			var laid: bool
 			if bool(c["demo"]):
@@ -1419,7 +1552,9 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 			var y: int = int(c["y"])
 			var o := Vector2(x * CELL, y * CELL)
 			var stage: int = int(c["stage"])
-			if bool(c["demo"]):
+			if bool(c["lift"]):
+				_lift_cell(ci, x, y, stage, float(job["t"]) - float(c.get("since", 0.0)), at)
+			elif bool(c["demo"]):
 				_demo_cell(ci, o, x, y, stage, at)
 			elif bool(c["rail"]):
 				if stage == 0 or sim.road[sim.idx(x, y)] > 0:
@@ -1458,7 +1593,10 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 				S.glow(ci, mp, 52.0, Color(1.0, 0.2, 0.15, 0.4))
 			continue
 		if bool(e.get("demo", false)):
-			_demo_cell(ci, o2, px, py, -1, at)
+			if str(e.get("what", "")) == "":
+				_demo_cell(ci, o2, px, py, -1, at)
+			else:
+				_mark_extra(ci, px, py, at)
 			continue
 		if bool(e.get("rail", false)):
 			TramArt.blueprint(ci, sim, self, px, py, live, short)
@@ -1536,6 +1674,68 @@ func _demo_cell(ci: CanvasItem, o: Vector2, x: int, y: int, stage: int, at: floa
 		S.fill(ci, r.grow(-1.0), Color(1.0, 0.8, 0.3, 0.35 + 0.2 * pulse), false, 2.0)
 
 
+## A track, station or camera that is going to be taken away: a red frame and a little cross, the ground underneath stays.
+func _mark_extra(ci: CanvasItem, x: int, y: int, at: float) -> void:
+	var r := Rect2(x * CELL, y * CELL, CELL, CELL)
+	S.fill(ci, r, Color(1.0, 0.2, 0.15, 0.16 + 0.08 * sin(at * 5.0)))
+	S.fill(ci, r.grow(-1.0), Color(1.0, 0.3, 0.2, 0.9), false, 2.0)
+	var c := r.get_center()
+	S.dot(ci, c, 8.0, Color(1, 1, 1, 0.95))
+	S.dot(ci, c, 6.8, Color(0.88, 0.2, 0.15))
+	S.seg(ci, c + Vector2(-3, -3), c + Vector2(3, 3), Color.WHITE, 1.8)
+	S.seg(ci, c + Vector2(-3, 3), c + Vector2(3, -3), Color.WHITE, 1.8)
+
+
+## Rails being lifted. First the crane takes the two tracks off in one piece, then the sleepers and the ballast go and the soil is
+## levelled. On a level crossing the road stays as it is: only the plates come out and the gap is filled with asphalt.
+func _lift_cell(ci: CanvasItem, x: int, y: int, stage: int, since: float, at: float) -> void:
+	var i: int = sim.idx(x, y)
+	var o := Vector2(x, y) * CELL
+	var c := o + Vector2(CELL, CELL) * 0.5
+	if stage <= 0:
+		S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.45, 0.2, 0.7), false, 1.6)
+		return
+	var up: float = smoothstep(0.0, 1.0, clampf(since / 1.1, 0.0, 1.0)) if stage == 1 else 1.0
+	var ax: int = sim.rail_axis(i)
+	if sim.road[i] > 0:
+		var along: bool = ax == 0
+		for off in [-7.6, 7.6]:                          # two strips of fresh asphalt where the tracks were
+			var strip := Rect2(o.x, c.y + off - 7.3, CELL, 14.6) if along else Rect2(c.x + off - 7.3, o.y, 14.6, CELL)
+			S.fill(ci, strip, Color(0.17, 0.17, 0.19))
+			if stage == 2:
+				S.fill(ci, strip.grow(-1.2), Color(0.115, 0.115, 0.13))
+		if stage == 2:                                   # still steaming
+			for k in 2:
+				var ph: float = fposmod(at * 0.5 + k * 0.5, 1.0)
+				S.dot(ci, c + Vector2(-8.0 + k * 15.0, 6.0 - ph * 20.0), 2.0 + ph * 3.5, Color(1, 1, 1, 0.16 * (1.0 - ph)))
+	elif stage == 1:
+		TramArt.works(ci, sim, self, x, y, false)
+	else:
+		var lv: float = clampf(since / 0.8, 0.0, 1.0)
+		S.fill(ci, Rect2(o, Vector2(CELL, CELL)), Color(0.5, 0.48, 0.46).lerp(Color(0.46, 0.37, 0.25), lv))
+		for k in 14:                                     # stones on the way out, then the first tufts of grass
+			var q := o + Vector2(3.0 + Art.hash2(x, y, 600 + k) * (CELL - 6.0), 3.0 + Art.hash2(x, y, 620 + k) * (CELL - 6.0))
+			if k < int(14.0 * (1.0 - lv)):
+				S.dot(ci, q, 1.4, Color(0.68, 0.66, 0.62))
+			else:
+				S.dot(ci, q, 1.1, Color(0.4, 0.55, 0.26) if k % 2 == 0 else Color(0.36, 0.28, 0.18))
+		for k in 2:
+			S.fill(ci, Rect2(o.x if ax != 1 else o.x + 10.0 + k * 15.0, o.y + 10.0 + k * 15.0 if ax != 1 else o.y, CELL if ax != 1 else 1.8, 1.8 if ax != 1 else CELL), Color(0, 0, 0, 0.12))
+	if stage == 1 and up < 1.0:                          # the panel of rails in the air
+		var h: float = up * 26.0
+		var a: float = 1.0 - clampf((up - 0.75) / 0.25, 0.0, 1.0)
+		for s in ([[Vector2(-1, 0), Vector2(1, 0)]] if ax != 1 else [[Vector2(0, -1), Vector2(0, 1)]]):
+			var side: Vector2 = Vector2(0, 1) if ax != 1 else Vector2(1, 0)
+			for off in [-12.0, -3.2, 3.2, 12.0]:
+				var p0: Vector2 = c + s[0] * 18.0 + side * off
+				var p1: Vector2 = c + s[1] * 18.0 + side * off
+				S.seg(ci, p0 + Vector2(4, 5) * up, p1 + Vector2(4, 5) * up, Color(0, 0, 0, 0.25 * a), 1.8)
+				S.seg(ci, p0 - Vector2(0, h), p1 - Vector2(0, h), Color(0.3, 0.3, 0.33, a), 2.4)
+				S.seg(ci, p0 - Vector2(0.3, h + 0.4), p1 - Vector2(0.3, h + 0.4), Color(0.85, 0.87, 0.9, a), 1.1)
+			for e in [-1.0, 1.0]:
+				S.line(ci, c + s[1] * 12.0 * e - Vector2(0, h), c - Vector2(0, h + 16.0), Color(0.1, 0.1, 0.12, a), 0.9)
+
+
 func _dirt(ci: CanvasItem, o: Vector2, x: int, y: int) -> void:
 	var r := Rect2(o, Vector2(CELL, CELL))
 	var dirt := Color(0.47, 0.36, 0.24)
@@ -1576,16 +1776,24 @@ func _fresh(ci: CanvasItem, o: Vector2, x: int, y: int, k: int, at: float) -> vo
 
 ## Signals / roundabouts being fitted: cones round the junction, a technician's pickup, the post or ring growing, welding sparks.
 func draw_fixtures(ci: CanvasItem, at: float) -> void:
+	for f in leaving:
+		Show.draw(ci, sim, f, at)
 	for f in fixtures:
+		if int(f["c"]) >= 4:
+			Show.draw(ci, sim, f, at)
+			var pr: float = Show.progress(f)
+			if pr >= 0.0:
+				var b := Rect2(int(f["x"]) * CELL + 3, int(f["y"]) * CELL + CELL + 3.0, CELL - 6, 4.0)
+				S.fill(ci, b, Color(0, 0, 0, 0.55))
+				S.fill(ci, Rect2(b.position + Vector2(0.5, 0.5), Vector2((b.size.x - 1.0) * pr, 3.0)), Color(0.4, 0.9, 0.5) if int(f["c"]) < 14 else Color(1.0, 0.62, 0.25))
+			continue
 		var o := Vector2(int(f["x"]) * CELL, int(f["y"]) * CELL)
 		var cp := o + Vector2(CELL * 0.5, CELL * 0.5)
 		var p: float = clampf(float(f["t"]) / float(f["dur"]), 0.0, 1.0)
 		var pulse: float = 0.5 + 0.5 * sin(at * 8.0)
 		S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.7, 0.2, 0.16 + 0.1 * pulse))
 		S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.7, 0.2, 0.9), false, 2.0)
-		if int(f["c"]) >= 4:
-			TramArt.fitting(ci, sim, f, p, at)
-		elif int(f["c"]) == 2:
+		if int(f["c"]) == 2:
 			ci.draw_arc(cp, 12.0, -PI * 0.5, -PI * 0.5 + TAU * p, 28, Color(0.95, 0.95, 1.0, 0.95), 3.0)
 			S.dot(ci, cp, 5.0 * p, Color(0.3, 0.6, 0.3, 0.9))
 		else:
@@ -1805,6 +2013,15 @@ func draw_vehicles(ci: CanvasItem, at: float) -> void:
 				continue
 			var pos := _path_pos(job, u)
 			var ang := _path_ang(job, u)
+			if bool(job.get("lift", false)):
+				match q:
+					0:
+						CArt.crane(ci, pos, ang, at)
+					1:
+						CArt.flatbed(ci, pos, ang, at, 1 if u > float(job["wa"]) + 20.0 else 3)      # takes the rails along
+					_:
+						CArt.dozer(ci, pos, ang, at)
+				continue
 			if bool(job.get("demo", false)):
 				match q:
 					0:

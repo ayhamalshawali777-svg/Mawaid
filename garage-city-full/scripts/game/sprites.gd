@@ -163,15 +163,15 @@ static func frame(ci: CanvasItem, r: Rect2, w: float, col: Color) -> void:
 
 # ------------------------------------------------------------------ pictures
 ## A car seen from above; looks exactly like Art.car.
-static func car(ci: CanvasItem, pos: Vector2, angle: float, em: bool, t: float, crashed: bool, kind: int) -> void:
+static func car(ci: CanvasItem, pos: Vector2, angle: float, em: bool, t: float, crashed: bool, kind: int, tint: Color = Color.WHITE) -> void:
 	var sz := Vector2(CAR_TILE) / CAR_PX
 	var dst := Rect2(-sz * 0.5, sz)
 	ci.draw_set_transform(pos + Vector2(2.8, 4.0), angle, Vector2.ONE)
 	ci.draw_texture_rect_region(tex, dst, Rect2(Vector2(6 * CAR_TILE.x, CAR_Y), CAR_TILE), Color.WHITE, false, false)
 	ci.draw_set_transform(pos + Vector2(0, 2.8), angle, Vector2.ONE)
-	ci.draw_texture_rect_region(tex, dst, Rect2(Vector2((6 if crashed else kind) * CAR_TILE.x, CAR_Y + (3 if not crashed else 1) * CAR_TILE.y), CAR_TILE), Color.WHITE, false, false)
+	ci.draw_texture_rect_region(tex, dst, Rect2(Vector2((6 if crashed else kind) * CAR_TILE.x, CAR_Y + (3 if not crashed else 1) * CAR_TILE.y), CAR_TILE), tint, false, false)
 	ci.draw_set_transform(pos, angle, Vector2.ONE)
-	ci.draw_texture_rect_region(tex, dst, Rect2(Vector2(kind * CAR_TILE.x, CAR_Y + (2 if crashed else 0) * CAR_TILE.y), CAR_TILE), Color.WHITE, false, false)
+	ci.draw_texture_rect_region(tex, dst, Rect2(Vector2(kind * CAR_TILE.x, CAR_Y + (2 if crashed else 0) * CAR_TILE.y), CAR_TILE), tint, false, false)
 	if em and not crashed:
 		var fl := int(t * 8.0) % 2 == 0
 		box(ci, Rect2(-3.5, -4.4, 3.0, 4.2), Color(1, 0.1, 0.1) if fl else Color(0.2, 0.3, 1.0))
@@ -179,11 +179,24 @@ static func car(ci: CanvasItem, pos: Vector2, angle: float, em: bool, t: float, 
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## The trams in another paint (chosen in the album): every paint but the first has a small picture of its own.
+static func paint_tram(n: int) -> void:
+	_tram_tex = load(tram_picture(n)) if n > 0 else null
+
+
+static func tram_picture(n: int) -> String:
+	return "res://assets/pics/tram_paint%d.res" % n
+
+
+static var _tram_tex: Texture2D
+
+
 ## One part of a tram (see TRAM_Y), centred at `pos`.
 static func tram_part(ci: CanvasItem, n: int, pos: Vector2, angle: float, tint: Color = Color.WHITE) -> void:
 	var sz := Vector2(TRAM_TILE) / CAR_PX
 	ci.draw_set_transform(pos, angle, Vector2.ONE)
-	ci.draw_texture_rect_region(tex, Rect2(-sz * 0.5, sz), Rect2(Vector2(n % 8 * TRAM_TILE.x, TRAM_Y + n / 8 * TRAM_TILE.y), TRAM_TILE), tint, false, false)
+	var from: Texture2D = tex if _tram_tex == null else _tram_tex
+	ci.draw_texture_rect_region(from, Rect2(-sz * 0.5, sz), Rect2(Vector2(n % 8 * TRAM_TILE.x, (TRAM_Y if _tram_tex == null else 0) + n / 8 * TRAM_TILE.y), TRAM_TILE), tint, false, false)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

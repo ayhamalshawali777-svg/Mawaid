@@ -210,6 +210,7 @@ func _bake(delta: float) -> void:
 		if k != float(t["k"]):
 			t["k"] = k
 			t["dirty"] = true
+			t["empty"] = true               # a new size empties the picture: it is drawn again in this very frame
 			var vp: SubViewport = t["vp"]
 			var r: Rect2 = t["rect"]
 			vp.size = Vector2i((r.size * k).round()) + Vector2i(BLEED, BLEED) * 2
@@ -221,7 +222,7 @@ func _bake(delta: float) -> void:
 	var best := -1
 	for t in _tiles:
 		if t["dirty"]:
-			var rank: int = (2 if float(t["seen"]) == 0.0 else 0) + (1 if t["first"] else 0)
+			var rank: int = (2 if float(t["seen"]) == 0.0 else 0) + (1 if t["first"] else 0) + (4 if t.get("empty", false) and not _first else 0)
 			if rank > best:
 				best = rank
 				next = t
@@ -230,6 +231,7 @@ func _bake(delta: float) -> void:
 		return
 	next["dirty"] = false
 	next["first"] = false
+	next["empty"] = false
 	(next["vp"] as SubViewport).render_target_update_mode = SubViewport.UPDATE_ONCE
 
 

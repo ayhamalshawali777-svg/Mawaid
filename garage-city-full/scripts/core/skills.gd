@@ -129,6 +129,7 @@ static func progress(levels: Dictionary) -> Vector2i:
 
 # ------------------------------------------------------------------ coins earned at the end of a stage
 const STAR_COINS := [0, 5, 10, 17]  # by the number of stars, before the difficulty factor
+const RATE := 5.5                  # a player with two stars per stage can buy the whole tree before the last stage
 const DAILY_BONUS := 1.25          # the daily challenge pays a quarter more than a normal stage of the same level
 
 
@@ -150,9 +151,22 @@ static func _level_of(stage: Dictionary) -> int:
 	return int(stage["level"]) if stage.has("level") else (15 if int(stage.get("id", 1)) == 0 else absi(int(stage.get("id", 1))))
 
 
+## Coins per point on a stage of this level.
+static func scale_of(level: int) -> float:
+	return (1.0 + 0.035 * float(level)) * RATE
+
+
+## What `n` stars of a stage paid under the old, smaller rate less than they would pay today (for saves from before).
+static func back_pay(stage: Dictionary, n: int) -> int:
+	if n < 1:
+		return 0
+	var pts: float = float(int(float(stage["duration"]) / 30.0) + STAR_COINS[n] + clampi(int(stage["goal"]) / 7, 0, 13) + [0, 0, 3, 6][n])
+	return int(round(pts * scale_of(int(stage["id"])) * (1.0 - 1.0 / RATE)))
+
+
 ## Later stages are harder, so everything pays more there.
 static func _scale(level: int, daily: bool, levels: Dictionary) -> float:
-	return (1.0 + 0.035 * float(level)) * (DAILY_BONUS if daily else 1.0) * (1.0 + amount("e_coin", int(levels.get("e_coin", 0))) / 100.0)
+	return scale_of(level) * (DAILY_BONUS if daily else 1.0) * (1.0 + amount("e_coin", int(levels.get("e_coin", 0))) / 100.0)
 
 
 ## What a finished stage pays: more for a longer stage, more stars, more cars served and clean driving, times its difficulty.

@@ -23,6 +23,9 @@ const CREAM := Color(0.97, 0.96, 0.93)
 const LAWN := {"meadow": Color(0.47, 0.66, 0.33), "autumn": Color(0.55, 0.62, 0.3), "oldtown": Color(0.46, 0.6, 0.35), "desert": Color(0.6, 0.6, 0.34), "snow": Color(0.86, 0.91, 0.96)}
 
 
+static var body := RED                # the paint while the pictures are made (tools/art); the game takes the finished ones
+
+
 static func ctr(p: Vector2i) -> Vector2:
 	return Vector2(p) * C + Vector2(H, H)
 
@@ -197,7 +200,8 @@ static func station_ground(ci: CanvasItem, sim, p: Vector2i, d: int) -> void:
 
 
 ## The shelter with its sign.
-static func shelter(ci: CanvasItem, p: Vector2i, d: int, with_sign: bool) -> void:
+## `walls`: how much of glass and posts stands (0..1, below 0 = none); `top`: draw the roof (below 0 = not), moved by `off`.
+static func shelter(ci: CanvasItem, p: Vector2i, d: int, with_sign: bool, walls := 1.0, top := 1.0, off := Vector2.ZERO) -> void:
 	var c := ctr(p)
 	var n: Vector2 = DV[d]
 	var back := c - n * 9.5
@@ -205,6 +209,17 @@ static func shelter(ci: CanvasItem, p: Vector2i, d: int, with_sign: bool) -> voi
 	var size := Vector2(29, 10.5) if hz else Vector2(10.5, 27)
 	var h := 13.0
 	var r := Rect2(back - size * 0.5, size)
+	if walls > 0.0:
+		_shelter_walls(ci, r, d, h * walls)
+	if top > 0.0:
+		r.position += off
+		_shelter_roof(ci, r, hz, h)
+	if with_sign:
+		sign_t(ci, c + (Vector2(16.0, 8.0 * n.y + 2.0) if hz else Vector2(6.0 * n.x, 17.0)))
+
+
+static func _shelter_walls(ci: CanvasItem, r: Rect2, d: int, h: float) -> void:
+	var hz := d % 2 == 0
 	ci.draw_rect(Rect2(r.position + Vector2(5, 3), r.size), Color(0, 0, 0, 0.2))
 	# bench + glass walls
 	Icons.rrp(ci, Rect2(r.position + r.size * 0.2 + Vector2(0, -2.0), r.size * 0.6), Color(0.62, 0.42, 0.24), 0.8)
@@ -214,14 +229,16 @@ static func shelter(ci: CanvasItem, p: Vector2i, d: int, with_sign: bool) -> voi
 		ci.draw_rect(Rect2(r.position.x, by - h, r.size.x, h), gl)
 		for k in 4:
 			ci.draw_line(Vector2(r.position.x + k * r.size.x / 3.0, by), Vector2(r.position.x + k * r.size.x / 3.0, by - h), Color(0.2, 0.23, 0.27), 1.2)
-		if d == 0:
+		if d == 0 and h > 12.0:
 			ci.draw_rect(Rect2(r.position.x + 1.2, by - h + 2.0, 7.4, 9.0), Color(0.95, 0.55, 0.25))
 			ci.draw_rect(Rect2(r.position.x + 2.2, by - h + 3.0, 5.4, 4.0), Color(1, 0.9, 0.6))
 	else:
 		ci.draw_rect(Rect2(r.position.x, r.end.y - h, r.size.x, h), gl)
 		for q in [r.position, Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y), r.end]:
 			ci.draw_line(q, q + Vector2(0, -h), Color(0.2, 0.23, 0.27), 1.2)
-	# roof
+
+
+static func _shelter_roof(ci: CanvasItem, r: Rect2, hz: bool, h: float) -> void:
 	var rf := Rect2(r.position + Vector2(-1.8, -h - 1.8), r.size + Vector2(3.6, 3.2))
 	Icons.rr(ci, Rect2(rf.position + Vector2(0, 2.0), rf.size), Color(0.13, 0.17, 0.22), 2.4)
 	Icons.rr(ci, rf, Color(0.2, 0.42, 0.55), 2.4)
@@ -233,8 +250,6 @@ static func shelter(ci: CanvasItem, p: Vector2i, d: int, with_sign: bool) -> voi
 		for k in 3:
 			ci.draw_line(rf.position + Vector2(1, rf.size.y * (k + 1) / 4.0), rf.position + Vector2(rf.size.x - 1, rf.size.y * (k + 1) / 4.0), Color(0.2, 0.42, 0.55), 0.9)
 	ci.draw_line(rf.position + Vector2(2, 2.2), rf.position + Vector2(rf.size.x - 2, 2.2), Color(1, 1, 1, 0.55), 0.9)
-	if with_sign:
-		sign_t(ci, c + (Vector2(16.0, 8.0 * n.y + 2.0) if hz else Vector2(6.0 * n.x, 17.0)))
 
 
 static func sign_t(ci: CanvasItem, b: Vector2) -> void:
@@ -305,7 +320,21 @@ static func camera(ci: CanvasItem, b: Vector2, f: float) -> void:
 	ci.draw_rect(Rect2(b + Vector2(-2.6, -1.4), Vector2(5.2, 2.6)), Color(0.4, 0.41, 0.45))
 	ci.draw_line(b, b + Vector2(0, -19), Color(0.28, 0.3, 0.35), 2.4)
 	ci.draw_line(b + Vector2(-0.5, 0), b + Vector2(-0.5, -19), Color(0.62, 0.65, 0.7), 0.8)
-	var q := b + Vector2(f * 1.5, -21.5)
+	camera_box(ci, b + Vector2(f * 1.5, -21.5), f)
+
+
+## Where the pole of a speed camera stands on its road cell: [offset from the middle, 0 = looks right, 1 = looks left].
+static func camera_spot(sim, i: int) -> Array:
+	var up: int = sim.step_cell(i, 3)
+	var down: int = sim.step_cell(i, 2)
+	if (up >= 0 and sim.road[up] > 0) or (down >= 0 and sim.road[down] > 0):
+		return [Vector2(15, 13.5), 1]
+	if down >= 0 and sim.rail[down] > 0:
+		return [Vector2(12, -14.5), 1]
+	return [Vector2(-15, 13.5), 0]
+
+
+static func camera_box(ci: CanvasItem, q: Vector2, f: float) -> void:
 	Icons.rr(ci, Rect2(q + Vector2(-7.2, -4.4), Vector2(14.4, 9.6)), Color(0.42, 0.44, 0.48), 2.4)
 	Icons.rr(ci, Rect2(q + Vector2(-7.2, -5.0), Vector2(14.4, 8.8)), Color(0.97, 0.97, 0.98), 2.4)
 	ci.draw_rect(Rect2(q + Vector2(-7.2, 0.8), Vector2(14.4, 1.7)), Color(1.0, 0.72, 0.1))
@@ -326,7 +355,7 @@ static func slice(ci: CanvasItem, middle: bool, z: int) -> void:
 	if z < 1:
 		col = Color(0.13, 0.13, 0.15)
 	elif z < 5:
-		col = RED.darkened(0.3 - z * 0.035)
+		col = body.darkened(0.3 - z * 0.035)
 	elif glass:
 		col = Color(0.12, 0.19, 0.27).lightened((z - 5) * 0.03)
 	Icons.rrp(ci, Rect2(-l * 0.5, -WIDE * 0.5, l, WIDE), col, cut)
@@ -346,8 +375,8 @@ static func roof(ci: CanvasItem, k: int) -> void:
 	var cut := 1.0 if k == 1 else 3.4
 	Icons.rrp(ci, Rect2(-l * 0.5, -WIDE * 0.5, l, WIDE), CREAM.darkened(0.12), cut)
 	Icons.rrp(ci, Rect2(-l * 0.5 + 0.6, -WIDE * 0.5 + 0.7, l - 1.2, WIDE - 1.4), CREAM, cut)
-	ci.draw_rect(Rect2(-l * 0.5 + 2.6, -WIDE * 0.5 + 0.7, l - 5.2, 1.5), RED)
-	ci.draw_rect(Rect2(-l * 0.5 + 2.6, WIDE * 0.5 - 2.2, l - 5.2, 1.5), RED)
+	ci.draw_rect(Rect2(-l * 0.5 + 2.6, -WIDE * 0.5 + 0.7, l - 5.2, 1.5), body)
+	ci.draw_rect(Rect2(-l * 0.5 + 2.6, WIDE * 0.5 - 2.2, l - 5.2, 1.5), body)
 	if k == 1:
 		ci.draw_rect(Rect2(-5.5, -3.0, 11.0, 6.0), Color(0.55, 0.57, 0.6))
 		ci.draw_rect(Rect2(-5.5, -3.0, 11.0, 1.2), Color(0.72, 0.74, 0.77))
@@ -355,7 +384,7 @@ static func roof(ci: CanvasItem, k: int) -> void:
 	var f := 1.0 if k == 0 else -1.0     # windscreen, colour cap, lights, air conditioner
 	ci.draw_colored_polygon(PackedVector2Array([Vector2(f * (l * 0.5 - 0.4), -3.4), Vector2(f * (l * 0.5 - 0.4), 3.4), Vector2(f * (l * 0.5 - 3.2), 5.6), Vector2(f * (l * 0.5 - 4.4), 5.0), Vector2(f * (l * 0.5 - 4.4), -5.0), Vector2(f * (l * 0.5 - 3.2), -5.6)]), Color(0.1, 0.16, 0.23))
 	ci.draw_line(Vector2(f * (l * 0.5 - 1.6), -3.6), Vector2(f * (l * 0.5 - 1.6), 0.6), Color(0.7, 0.86, 0.96, 0.8), 0.8)
-	ci.draw_rect(Rect2(f * (l * 0.5 - 7.4) - 1.4, -WIDE * 0.5 + 0.7, 2.8, WIDE - 1.4), RED)
+	ci.draw_rect(Rect2(f * (l * 0.5 - 7.4) - 1.4, -WIDE * 0.5 + 0.7, 2.8, WIDE - 1.4), body)
 	for sy in [-4.4, 4.4]:
 		ci.draw_circle(Vector2(f * (l * 0.5 + 0.1), sy), 1.1, Color(1, 0.96, 0.75) if k == 0 else Color(1, 0.2, 0.15))
 	ci.draw_rect(Rect2(-5.0 - f * 2.0, -3.2, 10.0, 6.4), Color(0.62, 0.64, 0.66))
@@ -404,6 +433,15 @@ static func tram(ci: CanvasItem, at: Callable) -> void:
 				S.glow(ci, c + Vector2(Tram.CARS[0] * 0.5 + 1.5, sy).rotated(g[1]) + Vector2(0, 1), 6.5, Color(1, 0.94, 0.7, 0.4))
 
 
+## One section of a tram on its own (0 front, 1 middle, 2 rear), `lift` px above the ground: on the lorry or on the hook.
+static func section(ci: CanvasItem, k: int, pos: Vector2, angle: float, lift := 0.0) -> void:
+	S.tram_part(ci, S.TRAM_SHADOW, pos + Vector2(4.0, 5.0) + Vector2(0.5, 0.45) * lift, angle, Color(1, 1, 1, 0.24))
+	var c := pos - Vector2(0, lift)
+	for z in 12:
+		S.tram_part(ci, (12 if k == 1 else 0) + z, c + Vector2(0, 4.0 - z), angle)
+	S.tram_part(ci, S.TRAM_ROOF + k, c + Vector2(0, -8.0), angle)
+
+
 ## A planned piece of track.
 static func blueprint(ci: CanvasItem, sim, build, x: int, y: int, alpha: float, short: bool) -> void:
 	var base := Color(1.0, 0.3, 0.25) if short else Color(0.1, 0.62, 0.45)
@@ -411,7 +449,7 @@ static func blueprint(ci: CanvasItem, sim, build, x: int, y: int, alpha: float, 
 
 
 ## Ballast, sleepers and the first rails: the crew is at it.
-static func works(ci: CanvasItem, sim, build, x: int, y: int) -> void:
+static func works(ci: CanvasItem, sim, build, x: int, y: int, rails := true) -> void:
 	var c := ctr(Vector2i(x, y))
 	S.fill(ci, Rect2(c - Vector2(H, H), Vector2(C, C)), Color(0.5, 0.48, 0.46))
 	for k in 12:
@@ -423,7 +461,8 @@ static func works(ci: CanvasItem, sim, build, x: int, y: int) -> void:
 			for off in [-OFF, OFF]:
 				var m: Vector2 = c + n * (3.5 + k * 6.3) + t * off
 				S.fill(ci, Rect2(m - t * 6.4 - n.abs() * 1.4, t * 12.8 + n.abs() * 2.8), Color(0.42, 0.3, 0.2))
-	_plan_track(ci, sim, build, x, y, Color(0, 0, 0, 0), Color(0.75, 0.77, 0.8), 15.0)
+	if rails:
+		_plan_track(ci, sim, build, x, y, Color(0, 0, 0, 0), Color(0.75, 0.77, 0.8), 15.0)
 
 
 static func _plan_track(ci: CanvasItem, sim, build, x: int, y: int, fill: Color, steel: Color, half: float) -> void:
@@ -450,31 +489,6 @@ static func _plan_track(ci: CanvasItem, sim, build, x: int, y: int, fill: Color,
 		for off in [-OFF - GAUGE, -OFF + GAUGE, OFF - GAUGE, OFF + GAUGE]:
 			for k in 5:
 				S.seg(ci, k0 + va.rotated(an * k / 5.0) * (H + off), k0 + va.rotated(an * (k + 1) / 5.0) * (H + off), steel, 1.5)
-
-
-## A camera, a station or a tram on its way (p = 0..1).
-static func fitting(ci: CanvasItem, sim, f: Dictionary, p: float, at: float) -> void:
-	var c := ctr(Vector2i(int(f["x"]), int(f["y"])))
-	match int(f["c"]):
-		4:
-			var h := 21.0 * clampf(p / 0.6, 0.0, 1.0)
-			S.fill(ci, Rect2(c.x - 1.2, c.y + 12.0 - h, 2.4, h), Color(0.4, 0.42, 0.47))
-			if p > 0.6:
-				S.rr(ci, Rect2(c.x - 7.2, c.y - 14.0, 14.4, 9.0), Color(0.97, 0.97, 0.98), 2.4)
-				S.fill(ci, Rect2(c.x - 7.2, c.y - 8.0, 14.4, 1.7), Color(1.0, 0.72, 0.1))
-				S.dot(ci, Vector2(c.x + 3.2, c.y - 10.6), 2.3, Color(0.1, 0.14, 0.22))
-		5:
-			S.fill(ci, Rect2(c - Vector2(17, 17), Vector2(34.0 * clampf(p / 0.4, 0.0, 1.0), 34)), Color(0.8, 0.77, 0.72))
-			if p > 0.4:
-				var h := 13.0 * clampf((p - 0.4) / 0.4, 0.0, 1.0)
-				for x in [-12.0, 0.0, 12.0]:
-					S.fill(ci, Rect2(c.x + x - 0.7, c.y + 6.0 - h, 1.4, h), Color(0.2, 0.23, 0.27))
-			if p > 0.8:
-				S.rr(ci, Rect2(c.x - 15.0, c.y - 13.0, 30.0, 11.0), Color(0.42, 0.68, 0.8), 2.4)
-		_:
-			S.dot(ci, c, 15.0, Color(1, 1, 1, 0.95))
-			S.arc(ci, c, 16.0, p, Color(0.25, 0.8, 0.42))
-			S.icon(ci, "tram", c + Vector2(0, sin(at * 6.0) * 0.8), 9.0)
 
 
 ## A house asks for a station: `v` = time left (0..1), the ring turns red when `late`; `done` = a tram stops nearby now.

@@ -3,6 +3,9 @@ extends RefCounted
 
 const Skills = preload("res://scripts/core/skills.gd")
 const Lv = preload("res://scripts/core/levels.gd")
+const Goals = preload("res://scripts/core/goals.gd")
+const Ch = preload("res://scripts/core/challenges.gd")
+const Ach = preload("res://scripts/core/achievements.gd")
 
 const PATH := "user://garage_city_save.json"
 
@@ -30,8 +33,17 @@ const SETTING_RANGES := {              # numeric settings: [min, max]
 	"sfx_vol": [0.0, 1.0], "music_vol": [0.0, 1.0], "city_vol": [0.0, 1.0], "music_track": [0, 2], "text_size": [0, 2],
 }
 
-static var data := {"stars": {}, "best_endless": 0, "settings": {}, "coins": 0, "skills": {}, "paid_stars": {}}
+const COIN_RATE := 2                   # 2 = coins are paid at Skills.RATE; older saves are topped up once when they are read
+const STATS := ["served", "clean", "bridges", "perks", "fines", "rescued", "vip", "riders", "combo", "daily"]
+const PAINTS := ["tram", "car", "garage"]
+
+static var data := _blank()
 static var _loaded := false
+
+
+static func _blank() -> Dictionary:
+	return {"stars": {}, "best_endless": 0, "settings": {}, "coins": 0, "skills": {}, "paid_stars": {}, "rate": COIN_RATE,
+		"chal": {}, "stat": {}, "stickers": {}, "seen": {}, "paint": {}}
 
 
 static func load_data() -> void:
@@ -66,7 +78,7 @@ static func _read_json(path: String):
 ## Rebuilds the save from known keys only, forcing every value into a valid type and range,
 ## so a corrupted or hand-edited file can never crash the game or inject unexpected data.
 static func _sanitize(raw: Dictionary) -> Dictionary:
-	var out := {"stars": {}, "best_endless": 0, "settings": {}, "coins": 0, "skills": {}, "paid_stars": {}}
+	var out := _blank()
 	if _is_num(raw.get("coins", 0)):
 		out["coins"] = int(clampf(float(raw.get("coins", 0)), 0.0, 100000000.0))
 	var sk = raw.get("skills", {})
@@ -91,6 +103,35 @@ static func _sanitize(raw: Dictionary) -> Dictionary:
 				out["paid_stars"][pid] = int(clampf(float(pd[k]), 0.0, 3.0))
 	elif out["coins"] > 0 or not out["skills"].is_empty():
 		out["paid_stars"] = out["stars"].duplicate()     # a save from before 1.8.2: its stars were paid when they were won
+	if not _is_num(raw.get("rate", null)) or int(raw["rate"]) < COIN_RATE:
+		for pid in out["paid_stars"]:                     # paid at the old rate: the difference comes on top
+			var sid := int(pid)
+			if sid <= Lv.LEVEL_COUNT:
+				out["coins"] += Skills.back_pay({"id": sid, "duration": 240 + sid * 8, "goal": int(Goals.G.get(sid, 100))}, int(out["paid_stars"][pid]))
+	var ch = raw.get("chal", {})
+	if typeof(ch) == TYPE_DICTIONARY:
+		for k in ch:
+			var cid := str(k)
+			if cid.is_valid_int() and Ch.OF.has(int(cid)) and _is_num(ch[k]):
+				out["chal"][cid] = int(ch[k]) & 3
+	var sn = raw.get("stat", {})
+	if typeof(sn) == TYPE_DICTIONARY:
+		for k in STATS:
+			if _is_num(sn.get(k, null)):
+				out["stat"][k] = int(clampf(float(sn[k]), 0.0, 100000000.0))
+	for key in ["stickers", "seen"]:
+		var d2 = raw.get(key, {})
+		if typeof(d2) == TYPE_DICTIONARY and d2.size() <= 100:
+			for k in d2:
+				if typeof(d2[k]) == TYPE_BOOL and d2[k] and str(k).length() <= 16 and (key == "seen" or Ach.has(str(k))):
+					out[key][str(k)] = true
+	var pa = raw.get("paint", {})
+	if typeof(pa) == TYPE_DICTIONARY:
+		for k in PAINTS:
+			if _is_num(pa.get(k, null)):
+				var pn := int(clampf(float(pa[k]), 0.0, float(Ach.PAINT[k].size() - 1)))
+				if pn > 0 and out["stickers"].has(Ach.source(k, pn)):
+					out["paint"][k] = pn
 	if _is_num(raw.get("best_endless", 0)):
 		out["best_endless"] = int(clampf(float(raw.get("best_endless", 0)), 0.0, 100000000.0))
 	var ss = raw.get("settings", {})
@@ -289,6 +330,8 @@ static func reset_progress() -> void:
 	data["paid_stars"] = {}
 	data["coins"] = 0
 	data["skills"] = {}
+	for k in ["chal", "stat", "stickers", "seen", "paint"]:
+		data[k] = {}
 	save_data()
 
 
@@ -357,3 +400,109 @@ static func buy_skill(id: String) -> String:
 	data["skills"][id] = cur + 1
 	save_data()
 	return ""
+
+
+# ---- challenges, album, tutorials ----------------------------------------------
+## Bit mask of the challenges of a stage that are done.
+static func challenges(id: int) -> int:
+	load_data()
+	return int(data["chal"].get(str(id), 0))
+
+
+static func challenges_done() -> int:
+	load_data()
+	var n := 0
+	for k in data["chal"]:
+		n += (int(data["chal"][k]) & 1) + (int(data["chal"][k]) >> 1 & 1)
+	return n
+
+
+## Pays the challenges in `mask` that were not done before; returns the coins added.
+static func claim_challenges(id: int, mask: int) -> int:
+	var fresh: int = mask & ~challenges(id)
+	if fresh == 0:
+		return 0
+	data["chal"][str(id)] = challenges(id) | fresh
+	var add: int = Ch.reward(id) * ((fresh & 1) + (fresh >> 1 & 1))
+	add_coins(add)
+	return add
+
+
+## Adds a finished stage to the numbers the album counts.
+static func count_up(add: Dictionary) -> void:
+	load_data()
+	for k in add:
+		if STATS.has(k) and int(add[k]) > 0:
+			data["stat"][k] = mini(int(data["stat"].get(k, 0)) + int(add[k]), 100000000)
+	save_data()
+
+
+## Everything the stickers look at.
+static func album_numbers() -> Dictionary:
+	load_data()
+	var v: Dictionary = data["stat"].duplicate()
+	v["stages"] = finished_stages()
+	v["stars"] = total_stars()
+	v["chal"] = challenges_done()
+	v["endless"] = best_endless()
+	var p := Skills.progress(data["skills"])
+	v["skills"] = int(100.0 * float(p.x) / float(p.y))
+	return v
+
+
+static func sticker(id: String) -> bool:
+	load_data()
+	return data["stickers"].has(id)
+
+
+static func stickers() -> int:
+	load_data()
+	return data["stickers"].size()
+
+
+## Sticks in every sticker that has been reached since the last time, pays its coins and returns the new ones.
+static func claim_stickers() -> Array:
+	var v := album_numbers()
+	var fresh: Array = []
+	var pay := 0
+	for id in Ach.ORDER:
+		if not sticker(id) and Ach.reached(id, v):
+			data["stickers"][id] = true
+			fresh.append(id)
+			pay += int(Ach.LIST[id][4])
+	if not fresh.is_empty():
+		add_coins(pay)
+	return fresh
+
+
+## The chosen paint of "tram", "car" or "garage" (0 = the usual one).
+static func paint(kind: String) -> int:
+	load_data()
+	return int(data["paint"].get(kind, 0))
+
+
+static func paint_open(kind: String, n: int) -> bool:
+	return n == 0 or sticker(Ach.source(kind, n))
+
+
+static func set_paint(kind: String, n: int) -> void:
+	if PAINTS.has(kind) and n >= 0 and n < Ach.PAINT[kind].size() and paint_open(kind, n):
+		data["paint"][kind] = n
+		save_data()
+
+
+## Has this lesson been shown?
+static func seen(topic: String) -> bool:
+	load_data()
+	return data["seen"].has(topic)
+
+
+static func set_seen(topic: String) -> void:
+	if not seen(topic):
+		data["seen"][topic] = true
+		save_data()
+
+
+## The furthest stage the player may enter: what appears later is not explained yet in the help.
+static func reached() -> int:
+	return daily_level()

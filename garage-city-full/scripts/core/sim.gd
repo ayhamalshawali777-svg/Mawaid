@@ -6,6 +6,8 @@ const Venues = preload("res://scripts/core/venues.gd")
 const D = preload("res://scripts/core/data.gd")
 const Sk = preload("res://scripts/core/skills.gd")
 const Tram = preload("res://scripts/core/tram.gd")
+const Ambulance = preload("res://scripts/core/ambulance.gd")
+const Commute = preload("res://scripts/core/commute.gd")
 const COLS := D.COLS
 const ROWS := D.ROWS
 const CELL := D.CELL
@@ -14,11 +16,14 @@ const DX := [1, -1, 0, 0]   # direction index: 0=E 1=W 2=S 3=N  (opposite = d ^ 
 const DY := [0, 0, 1, -1]
 const DI := [1, -1, COLS, -COLS]   # the same steps as cell index offsets
 const LANE := 6.0
+const PULL := 5.5           # how far a car moves over for the ambulance
 const BIG := 1 << 28
 const REFUND := 0.75        # demolition is free and gives back three quarters of what was paid
 const FINE := 10             # $ a speeding driver pays when a camera catches them
 const SPEEDERS := 1.0 / 12.0 # share of the drivers who speed
 const ROCK_FEE := 10        # $ to break up and haul away one rock
+const STAR2_ANGRY := 6        # two stars: at most this many people lost their patience
+const STAR3_ANGRY := 3        # three stars: the same
 const COST_PER_SEC := 25.0  # pathfinding cost units a car covers in one second on a street (10 per tile)
 
 signal popup(pos: Vector2, text: String, color: Color)
@@ -112,6 +117,8 @@ class Car:
 	var ang_to := 0.0
 	var cd := 0.0
 	var speeder := false     # drives too fast; a speed camera fines it once
+	var goal: Building = null   # a private car in the rush hour: just drives there and is gone (no service, no patience)
+	var pull := 0.0          # 0..1 pulled over to the side for the ambulance
 	var v := 0.0             # current speed (cells/s): cars accelerate, brake for a blocked road and slow in turns
 
 
@@ -134,6 +141,12 @@ var radar_flash := {}              # camera cell -> time of its last flash
 var radar_count := 0
 var fines := 0
 var tram := Tram.new()
+var amb := Ambulance.new()
+var commute := Commute.new()
+var tally := {}                    # what the player had built: tool id -> how often (for the challenges)
+var upset := 0                     # people who lost their patience waiting for a garage (what the stars look at)
+var heat := PackedFloat32Array()   # traffic of the last while on every cell: 0 = flows, 1 = jammed
+var _heat_t := 0.0
 var _drng := RandomNumberGenerator.new()      # who speeds (its own dice, so cameras do not change the rest of the stage)
 var slot_car: Array = []
 var buildings: Array = []
@@ -220,6 +233,7 @@ var _flow_t := PackedFloat32Array()
 var busy_cells: Array = []         # junctions where crossing traffic is heavy enough to crash (shown with a warning)
 var _busy := PackedByteArray()
 var _busy_t := 0.0
+const HEAT_TAU := 14.0             # seconds until the traffic view forgets
 const FLOW_TAU := 40.0             # seconds until counted traffic fades
 const BUSY_ON := 7.0               # crossing traffic (cars on one axis times cars on the other) that calls for a signal
 const BUSY_OFF := 3.5
@@ -306,6 +320,10 @@ func setup(stage: Dictionary, seed_val: int = 7) -> void:
 	tools = st["tools"]
 	_drng.seed = seed_val * 31 + 3
 	tram.setup(self, seed_val)
+	amb.setup(self, seed_val)
+	commute.setup(seed_val)
+	heat.resize(NCELLS)
+	heat.fill(0.0)
 	types = st["types"]
 	weather = st["weather"]
 	match weather:
@@ -704,7 +722,7 @@ func rush_mult() -> float:
 	var h := hour()
 	var a := exp(-pow((h - 8.5) / 1.1, 2.0))
 	var b := exp(-pow((h - 17.5) / 1.3, 2.0))
-	return 1.0 + 0.5 * maxf(a, b)
+	return 1.0 + 0.32 * maxf(a, b)
 
 
 func ramp() -> float:
@@ -778,11 +796,20 @@ func stars() -> int:
 	if not win:
 		return 0
 	var s := 1
-	if accidents == 0 and angry <= 2:
+	if accidents == 0 and upset <= STAR2_ANGRY:
 		s = 2
-		if angry <= int(st.get("star_angry", 1)) and avg_wait() <= float(st["star_wait"]):
+		if upset <= STAR3_ANGRY and avg_wait() <= float(st["star_wait"]):
 			s = 3
-	return s
+	return maxi(1, s - amb.missed)          # every patient the ambulance did not reach costs a star
+
+
+## Cars that count for the traffic limit (private cars in the rush hour do not).
+func traffic() -> int:
+	return cars.size() - commute.on_road
+
+
+func _built(tool_id: String) -> void:
+	tally[tool_id] = int(tally.get(tool_id, 0)) + 1
 
 
 func garage_at_cell(x: int, y: int) -> Building:
@@ -891,6 +918,7 @@ func place_road_prepaid(x: int, y: int, k: int, bump: bool = true) -> bool:
 	if road_problem(i) != "":
 		return false
 	road[i] = k
+	_built("road" if k == 1 else "avenue")
 	if bump:
 		net_ver += 1
 	return true
@@ -921,6 +949,7 @@ func _place_ctrl(x: int, y: int, c: int) -> String:
 		free_signals -= 1
 	money += refund - cost
 	ctrl[i] = c
+	_built("signal" if c == 1 else "round")
 	net_ver += 1
 	sfx.emit("place")
 	return ""
@@ -940,6 +969,7 @@ func place_ctrl_prepaid(x: int, y: int, c: int) -> bool:
 	elif ctrl[i] == 2:
 		money += ctrl_refund(2)
 	ctrl[i] = c
+	_built("signal" if c == 1 else "round")
 	net_ver += 1
 	sfx.emit("place")
 	return true
@@ -1016,6 +1046,7 @@ func place_bridge_prepaid(x: int, y: int) -> bool:
 	if road[i] == 0:
 		road[i] = 1
 	ctrl[i] = 3
+	_built("bridge")
 	return true
 
 
@@ -1210,6 +1241,7 @@ func place_extra_prepaid(tool: String, x: int, y: int, bump: bool = true) -> boo
 	if extra_problem(tool, x, y) != "" or (tool == "rail" and terrain[idx(x, y)] != 0):
 		return false
 	var i := idx(x, y)
+	_built(tool)
 	match tool:
 		"rail":
 			rail[i] = 1
@@ -1275,6 +1307,8 @@ func _erase_extra(i: int) -> void:
 
 ## Is a car on this cell, or not quite off it yet?
 func car_on(i: int) -> bool:
+	if amb.at_cell(i):
+		return true
 	for d in 4:
 		if slot_car[i * 4 + d] != null:
 			return true
@@ -1568,6 +1602,7 @@ func place_garage_prepaid(type: int, x: int, y: int, paid: int = -1) -> bool:
 	for r in rocks_under(x, y):
 		clear_rock(r.x, r.y)
 	var g := _add_garage(type, x, y)
+	_built("garage")
 	if paid >= 0:
 		g.paid = paid
 	sfx.emit("done")
@@ -1587,6 +1622,7 @@ func _place_garage(type: int, x: int, y: int) -> String:
 	for r in rocks:
 		clear_rock(r.x, r.y)
 	_add_garage(type, x, y).paid = cost
+	_built("garage")
 	sfx.emit("place")
 	popup.emit(Vector2((x + 1) * CELL, (y + 1) * CELL), "pop.newgarage", Color(1, 1, 1))
 	return ""
@@ -1865,7 +1901,10 @@ func update(dt: float) -> void:
 	_update_venue(dt)
 	_update_houses(dt)
 	tram.update(self, dt)
+	amb.update(self, dt)
+	commute.update(self, dt)
 	_update_cars(dt)
+	_update_heat(dt)
 	_update_busy(dt)
 	_update_crashes()
 	_update_garages(dt)
@@ -2214,8 +2253,11 @@ func _spawn_req(h: Building) -> void:
 	req_count += 1
 
 
-func _angry(pos: Vector2, n: int) -> void:
+## Somebody gave up waiting. `n` counts for the limit of the stage; tram passengers (`tram_guest`) do not touch the stars.
+func _angry(pos: Vector2, n: int, tram_guest: bool = false) -> void:
 	angry += n
+	if not tram_guest:
+		upset += 1
 	popup.emit(pos, "pop.angry" if n == 1 else "pop.missed", Color(1.0, 0.35, 0.3))
 	sfx.emit("angry")
 
@@ -2302,8 +2344,44 @@ func _try_dispatch(h: Building) -> bool:
 	return true
 
 
+## A private car sets off from one building to another (see commute.gd).
+func launch_commuter(from: Building, to: Building, look: int) -> bool:
+	var targets := {}
+	for d in doors_of(to):
+		targets[d] = [to]
+	var trip := _best_trip(doors_of(from), targets)
+	if not trip.has("path") or (trip["path"] as Array).size() < 3:
+		return false
+	var c := Car.new()
+	c.goal = to
+	c.type = look
+	c.born = time
+	_launch(c, trip, {})
+	return true
+
+
+## How the traffic is on every road cell, for the traffic view: standing cars weigh much more than driving ones.
+func _update_heat(dt: float) -> void:
+	_heat_t += dt
+	if _heat_t < 0.5:
+		return
+	var keep := exp(-_heat_t / HEAT_TAU)
+	_heat_t = 0.0
+	var now := {}
+	for c in cars:
+		var slow: bool = c.v < 0.5 or c.crash_until >= 0.0
+		now[c.cur] = float(now.get(c.cur, 0.0)) + (1.0 if slow else 0.3)
+		if c.nxt >= 0:
+			now[c.nxt] = float(now.get(c.nxt, 0.0)) + 0.15
+	for i in NCELLS:
+		if heat[i] > 0.0 or now.has(i):
+			heat[i] = 0.0 if road[i] == 0 else heat[i] * keep + minf(float(now.get(i, 0.0)), 2.0) * (1.0 - keep) * 1.5
+
+
 # ---------------------------------------------------------------- cars
 func _remove_car(c: Car) -> void:
+	if c.goal != null:
+		commute.on_road -= 1
 	if c.nxt >= 0:
 		var k: int = c.nxt * 4 + c.ndir
 		if slot_car[k] == c:
@@ -2331,8 +2409,11 @@ func _update_cars(dt: float) -> void:
 func _update_car(c: Car, dt: float) -> bool:
 	if c.crash_until >= 0.0:
 		return time >= c.crash_until
-	c.p -= dt
 	c.cd -= dt
+	var yields: bool = amb.on and amb.hears(c.pos)
+	c.pull = move_toward(c.pull, 1.0 if yields else 0.0, dt * 2.6)
+	if not yields and c.goal == null:          # nobody loses patience while the ambulance passes
+		c.p -= dt
 	if c.p <= 0.0:
 		_angry(c.pos, 2 if (c.em or c.vip) else 1)
 		return true
@@ -2384,6 +2465,8 @@ func _update_car(c: Car, dt: float) -> bool:
 		if c.nxt >= 0:
 			return false
 	# at rest on c.cur
+	if c.goal != null and (c.path.is_empty() or c.wait > Commute.GIVE_UP):
+		return true                                         # at work / at home (or the driver gave up)
 	if c.path.is_empty():
 		if _try_enter_garage(c, dt):
 			return true
@@ -2414,8 +2497,11 @@ func _update_car(c: Car, dt: float) -> bool:
 		c.ang_from = c.ang_to
 		c.ang_to = c.ang_from + angle_difference(c.ang_from, dir_vec(nd).angle())
 		slot_car[nxt * 4 + nd] = c
-		if _nb[nxt] >= 3:
+		if _nb[nxt] >= 3 and c.goal == null:
 			_count_flow(nxt, nd >> 1)
+		_update_car_pos(c)
+	elif yields:
+		c.v = 0.0
 		_update_car_pos(c)
 	else:
 		c.v = 0.0
@@ -2440,9 +2526,21 @@ func _update_car_pos(c: Car) -> void:
 	else:
 		c.pos = a + c.off_to
 		c.angle = c.ang_to
+	if c.pull > 0.0:                       # over to the kerb
+		c.pos += Vector2.from_angle(c.angle).orthogonal() * -PULL * c.pull
+
+
+## A driver who hears the siren stops, but never in the middle of a junction or on the tram track.
+func _makes_way(c: Car, ni: int) -> bool:
+	if not amb.hears(c.pos):
+		return false
+	var at: int = c.nxt if c.nxt >= 0 else c.cur
+	return (_nb[at] < 3 and rail[at] == 0) or amb.at_cell(ni)
 
 
 func _can_enter(c: Car, ni: int, nd: int) -> bool:
+	if amb.on and _makes_way(c, ni):
+		return false
 	if slot_car[ni * 4 + nd] != null:
 		return false
 	if blocked[ni] > time:
@@ -2485,6 +2583,14 @@ func _adjacent_to(cell: int, g: Building) -> bool:
 
 
 func _repath(c: Car, strict: bool) -> bool:
+	if c.goal != null:
+		var to := {}
+		for d in doors_of(c.goal):
+			to[d] = true
+		var way = null if c.goal.removed else find_path([c.cur * 4 + c.dir], to)
+		c.path = way if way != null else []
+		c.ver = net_ver
+		return way != null
 	var targets := _garage_targets(c.type, strict, null if strict else c.garage)
 	if targets.is_empty():
 		return false
@@ -2658,7 +2764,7 @@ func junction_busy(i: int) -> bool:
 func _update_crashes() -> void:
 	var buckets := {}
 	for c in cars:
-		if c.crash_until >= 0.0:
+		if c.crash_until >= 0.0 or c.goal != null or c.pull > 0.0:      # (private drivers are careful, and so is everybody who hears the siren)
 			continue
 		var cx := clampi(int(c.pos.x / CELL), 0, COLS - 1)
 		var cy := clampi(int(c.pos.y / CELL), 0, ROWS - 1)
@@ -2713,7 +2819,7 @@ func _check_end() -> void:
 		_finish(false, "lose.acc")
 	elif angry >= int(st["max_angry"]):
 		_finish(false, "lose.angry")
-	elif cars.size() >= int(st["max_cars"]):
+	elif traffic() >= int(st["max_cars"]):
 		_finish(false, "lose.gridlock")
 	elif int(st["duration"]) > 0 and time >= float(st["duration"]):
 		if st.get("score_mode", false):

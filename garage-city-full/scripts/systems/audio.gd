@@ -10,17 +10,19 @@ extends Node
 const Save = preload("res://scripts/systems/save.gd")
 const Music = preload("res://scripts/systems/music.gd")
 
-const EFFECTS := ["click", "place", "undo", "enter", "cash", "crash", "angry", "error", "poweroff", "poweron", "ding", "done", "perk", "win", "lose"]
-const MIN_GAP_MS := {"cash": 220, "place": 90, "enter": 260, "ding": 120, "error": 250, "angry": 400, "crash": 250, "done": 900}
+const EFFECTS := ["click", "place", "undo", "enter", "cash", "crash", "angry", "error", "poweroff", "poweron", "ding", "done", "perk", "win", "lose",
+	"amb_ok", "amb_late", "rush", "tram_bell", "challenge", "sticker", "lesson", "film", "layer_on", "layer_off"]
+const MIN_GAP_MS := {"cash": 220, "place": 90, "enter": 260, "ding": 120, "error": 250, "angry": 400, "crash": 250, "done": 900, "tram_bell": 900}
 
 const BEAT := 0.5                     # seconds; the sounds themselves are made on the same grid
 const FRESH_MS := 1300                # a report older than this is no longer true
 const WORK_GAIN_DB := -3.0
 const CITY_GAIN_DB := -13.0           # the ambience stays well below the music: just audible
 const RAIN_GAIN_DB := -15.0
+const SIREN_GAIN_DB := -17.0
 ## name: [how many versions, importance (what must be heard with the picture goes first), seconds until it may come again]
 const WORK := {"demolish": [2, 4, 3.5], "rock": [1, 4, 2.0], "tree": [1, 4, 2.0], "breaker": [1, 3, 3.0], "pile": [1, 2, 3.0], "drill": [2, 2, 4.0],
-	"saw": [1, 1, 5.0], "hammer": [3, 1, 2.0]}
+	"saw": [1, 1, 5.0], "hammer": [3, 1, 2.0], "crane": [1, 3, 2.5], "clank": [2, 3, 2.0], "screw": [1, 3, 1.5], "beep": [1, 1, 6.0]}
 const STREET := {"horn": [2, 2, 9.0], "brake": [1, 1, 9.0], "truck": [1, 0, 6.0]}
 
 var _sounds := {}                     # name -> stream
@@ -29,6 +31,8 @@ var _next := 0
 var _music: AudioStreamPlayer
 var _city: AudioStreamPlayer          # quiet city ambience, only while a stage is open
 var _rain: AudioStreamPlayer
+var _siren: AudioStreamPlayer          # the ambulance, while it is on its way
+var _siren_on := false
 var _city_users := 0
 var _night := false
 var _raining := false
@@ -57,6 +61,8 @@ func _ready() -> void:
 	add_child(_city)
 	_rain = AudioStreamPlayer.new()
 	add_child(_rain)
+	_siren = AudioStreamPlayer.new()
+	add_child(_siren)
 	for i in 2:
 		var wp := AudioStreamPlayer.new()
 		add_child(wp)
@@ -188,6 +194,14 @@ func city_preview() -> void:
 	get_tree().create_timer(2.5).timeout.connect(city_leave)
 
 
+## The siren of the ambulance: a loop, on while it drives to a patient (belongs to the sound effects).
+func siren(on: bool) -> void:
+	if on == _siren_on:
+		return
+	_siren_on = on
+	_apply_city()
+
+
 ## Day or night, dry or raining: picks the ambience of the stage.
 func city_mood(night: bool, raining: bool) -> void:
 	_night = night
@@ -201,6 +215,8 @@ func _apply_city() -> void:
 	var vol := _city_volume()
 	_loop(_city, "city_night" if _night else "city_day", vol, CITY_GAIN_DB)
 	_loop(_rain, "rain", vol if _raining else 0.0, RAIN_GAIN_DB)
+	var fx: float = float(Save.get_setting("sfx_vol")) if _siren_on and _city_users > 0 and Save.get_setting("sfx_on") else 0.0
+	_loop(_siren, "siren", fx, SIREN_GAIN_DB)
 	if vol <= 0.001:
 		_wish.clear()
 		for wp in _voices:

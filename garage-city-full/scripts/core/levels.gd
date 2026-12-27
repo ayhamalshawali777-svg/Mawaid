@@ -177,7 +177,11 @@ static func _campaign(id: int) -> Dictionary:
 	var ar: Array = s["core"]
 	var fill := clampf((float(int(ar[2]) * int(ar[3])) / float(D.TOWN_COLS * D.TOWN_ROWS) - 0.17) / 0.83, 0.0, 1.0)
 	s["star_wait"] = float(s["star_wait"]) * lerpf(0.7, 1.0, fill)
-	s["star_angry"] = 2 if id <= 8 else 1
+	s["amb"] = id >= AMB_FROM
+	if id >= RUSH_FROM:                    # private cars and the siren cost a little time
+		s["star_wait"] = float(s["star_wait"]) * 1.1
+		s["patience_k"] = float(s["patience_k"]) * 1.07
+	s["commute"] = 0.0 if id < RUSH_FROM else (1.5 if s["rush"] else 0.8)
 	s["grow"] = {"first": int(38 - id * 0.3), "every": int(31 - id * 0.25)}
 	# landmarks (special buildings with their own road requirement) appear only in advanced stages
 	if id >= 12:
@@ -191,6 +195,8 @@ static func _campaign(id: int) -> Dictionary:
 
 const RADAR_FROM := 10             # first stage with speed cameras
 const TRAM_FROM := 19              # first stage with trams
+const AMB_FROM := 11               # first stage with ambulance emergencies
+const RUSH_FROM := 6               # first stage with a rush hour in the morning and in the evening
 
 
 ## The garages of the stage behind the other tools, then the speed camera and the tram.
@@ -260,6 +266,8 @@ static func _endless(seed_override: int) -> Dictionary:
 	s["landmarks"] = ["depot", "clinic"]
 	s["lm_max"] = 3
 	s["venue"] = 1 + int(rng.randi() % 30)
+	s["amb"] = true
+	s["commute"] = 1.2
 	s["seed"] = sd
 	return s
 
@@ -337,6 +345,7 @@ static func _daily(seed_override: int, level: int) -> Dictionary:
 	s["money"] = int(float(s["money"]) * (0.5 if mod == "poor" else 1.0))
 	s["max_angry"] = int(s["max_angry"]) + 1
 	s["rush"] = bool(s["rush"]) or mod == "rush"
+	s["commute"] = 1.5 if s["rush"] else float(s["commute"])
 	s["festival"] = bool(s["festival"]) or mod == "festival"
 	s["vip"] = maxf(float(s["vip"]), 0.3 if mod == "vip" else 0.0)
 	s["combo"] = maxf(float(s["combo"]), 0.35 if mod == "combo" else 0.0)

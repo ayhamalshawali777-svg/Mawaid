@@ -10,6 +10,8 @@ const SettingsView = preload("res://scripts/ui/settings_view.gd")
 const BackupView = preload("res://scripts/ui/backup_view.gd")
 const HelpView = preload("res://scripts/ui/help_view.gd")
 const SkillTreeView = preload("res://scripts/ui/skill_tree_view.gd")
+const AlbumView = preload("res://scripts/ui/album_view.gd")
+const Ch = preload("res://scripts/core/challenges.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const W = preload("res://scripts/ui/widgets.gd")
 const City = preload("res://scripts/ui/menu_city.gd")
@@ -246,10 +248,12 @@ func _show_home() -> void:
 			_show_notice(Tr.t("menu.endless2"), Tr.t("menu.endless_need", [Save.finished_stages(), Lv.LEVEL_COUNT])))      # a tap explains what is missing
 	mode_row.add_child(be)
 
-	var row2 := HBoxContainer.new()
-	row2.add_theme_constant_override("separation", 12)
+	var row2 := GridContainer.new()
+	row2.columns = 2
+	row2.add_theme_constant_override("h_separation", 12)
+	row2.add_theme_constant_override("v_separation", 10)
 	pv.add_child(row2)
-	for it in [["help", "menu.howto", _show_help], ["gear", "menu.settings", _show_settings], ["cloud", "backup.menu", _open_backup]]:
+	for it in [["album", "menu.album", _show_album], ["help", "menu.howto", _show_help], ["gear", "menu.settings", _show_settings], ["cloud", "backup.menu", _open_backup]]:
 		var act: Callable = it[2]
 		var sb := _small_button(it[0], Tr.t(it[1]))
 		sb.pressed.connect(func(): _snd(); act.call())
@@ -320,7 +324,7 @@ func _mode_button(icon: String, text: String, line: String, col: Color, open: bo
 
 func _small_button(icon: String, text: String) -> Button:
 	var ar := Tr.is_ar()
-	var b := Ui.button(text, Vector2((HOME_W - 24.0) / 3.0, 52))
+	var b := Ui.button(text, Vector2((HOME_W - 12.0) / 2.0, 50))
 	Ui.fit(b, b.custom_minimum_size.x - 54.0, _size(16))
 	for st in [["normal", Color(0.24, 0.295, 0.375)], ["hover", Color(0.31, 0.38, 0.48)], ["pressed", Color(0.2, 0.25, 0.32)], ["hover_pressed", Color(0.2, 0.25, 0.32)]]:
 		var bx := Ui.box(st[1], 12)
@@ -628,6 +632,17 @@ func _stage_card(s: Dictionary) -> Control:
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.clip_text = true
 	low.add_child(info)
+	if unlocked:                                   # the two challenges: done ones light up
+		var mask: int = Save.challenges(id)
+		for k in Ch.of(id).size():
+			var on: bool = mask & (1 << k) != 0
+			var cv := W.IconView.new("check" if on else Ch.icon(Ch.of(id)[k]), 24, Color.WHITE if on else Color(1, 1, 1, 0.5), Color(0.9, 0.58, 0.15) if on else Color(0.28, 0.33, 0.42))
+			cv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			low.add_child(cv)
+		var gap := Control.new()
+		gap.custom_minimum_size = Vector2(8, 0)
+		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		low.add_child(gap)
 	for ti in s["types"]:
 		var ink := Color(0.1, 0.12, 0.18) if ti == D.T_WASH else (Color(0.9, 0.12, 0.12) if ti == D.T_ER else Color.WHITE)
 		var iv := W.IconView.new("t%d" % ti, 24, ink if unlocked else LOCKED_INK, D.TYPES[ti]["color"] if unlocked else Color(0.25, 0.3, 0.38))
@@ -635,6 +650,14 @@ func _stage_card(s: Dictionary) -> Control:
 		low.add_child(iv)
 	b.pressed.connect(func(): _snd(); play_stage.emit(id))
 	return b
+
+
+func _show_album() -> void:
+	screen = "album"
+	_clear_content()
+	var av := AlbumView.new()
+	av.closed.connect(_show_home)
+	content.add_child(av)
 
 
 func _show_help() -> void:

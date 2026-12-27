@@ -15,6 +15,8 @@ const Save = preload("res://scripts/systems/save.gd")
 const Render = preload("res://tools/art/render.gd")
 const SpriteSheet = preload("res://tools/art/sprite_sheet.gd")
 const Draw = preload("res://tools/art/stage_pictures.gd")
+const TramArt = preload("res://scripts/game/tram_art.gd")
+const Ach = preload("res://scripts/core/achievements.gd")
 const DIR := "res://assets/pics/"
 const SHARP := 1.5                 # pixels per unit of the stage and region pictures
 const RADIUS := 12.0
@@ -51,6 +53,11 @@ func _sprites() -> void:
 	var got: Image = await Render.render(root, SpriteSheet.new(), Vector2i(S.SIZE.x, S.SIZE.y - S.CAR_Y))
 	img.blit_rect(got, Rect2i(Vector2i.ZERO, got.get_size()), Vector2i(0, S.CAR_Y))
 	Render.save(img, S.PICTURE, true, true)
+	for n in range(1, Ach.PAINT["tram"].size()):
+		TramArt.body = Ach.PAINT["tram"][n]
+		var one := Render.Canvas.new(func(ci: CanvasItem) -> void: SpriteSheet.tram_only(ci))
+		Render.save(await Render.render(root, one, Vector2i(S.TRAM_TILE.x * 8, S.TRAM_TILE.y * 4)), S.tram_picture(n), true, true)
+	TramArt.body = TramArt.RED
 
 
 func _trees(theme: String) -> void:
