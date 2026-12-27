@@ -732,8 +732,11 @@ func _pay_coins() -> Control:
 	var daily: bool = int(stage["id"]) < 0
 	var cr: Dictionary = Sk.coins_for(sim, stage, Save.skill_levels())
 	var total: int = int(cr["total"])
+	var before: int = Save.paid_stars(stage_id) if int(stage["id"]) > 0 else 0
 	if daily:
 		total = Save.claim_daily(Lv.daily_key(), total)   # paid once a day; a better run pays the difference
+	elif int(stage["id"]) > 0:
+		total = Save.claim_stage(stage_id, cr)            # every star of a stage is paid only once
 	else:
 		Save.add_coins(total)
 	var box := VBoxContainer.new()
@@ -757,6 +760,12 @@ func _pay_coins() -> Control:
 		det_text = Tr.t("coins.none")
 	elif daily and total == 0:
 		det_text = Tr.t("daily.already")
+	elif before >= 3:
+		det_text = Tr.t("coins.all")
+	elif before > 0 and total == 0:
+		det_text = Tr.t("coins.again")
+	elif before > 0:
+		det_text = Tr.t("coins.new%d" % (int(cr["n"]) - before))
 	else:
 		det_text = Tr.t("coins.detail", [int(cr["time"]), int(cr["stars"]), int(cr["served"]), int(cr["quality"]), "%.1f" % float(cr["scale"])])
 	var det := Ui.label(det_text, 14, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)

@@ -30,7 +30,7 @@ const SETTING_RANGES := {              # numeric settings: [min, max]
 	"sfx_vol": [0.0, 1.0], "music_vol": [0.0, 1.0], "city_vol": [0.0, 1.0], "music_track": [0, 2], "text_size": [0, 2],
 }
 
-static var data := {"stars": {}, "best_endless": 0, "settings": {}, "coins": 0, "skills": {}}
+static var data := {"stars": {}, "best_endless": 0, "settings": {}, "coins": 0, "skills": {}, "paid_stars": {}}
 static var _loaded := false
 
 
@@ -66,7 +66,7 @@ static func _read_json(path: String):
 ## Rebuilds the save from known keys only, forcing every value into a valid type and range,
 ## so a corrupted or hand-edited file can never crash the game or inject unexpected data.
 static func _sanitize(raw: Dictionary) -> Dictionary:
-	var out := {"stars": {}, "best_endless": 0, "settings": {}, "coins": 0, "skills": {}}
+	var out := {"stars": {}, "best_endless": 0, "settings": {}, "coins": 0, "skills": {}, "paid_stars": {}}
 	if _is_num(raw.get("coins", 0)):
 		out["coins"] = int(clampf(float(raw.get("coins", 0)), 0.0, 100000000.0))
 	var sk = raw.get("skills", {})
@@ -83,6 +83,14 @@ static func _sanitize(raw: Dictionary) -> Dictionary:
 			var id := str(k)
 			if id.is_valid_int() and int(id) >= 1 and int(id) <= MAX_STAGE and _is_num(st[k]):
 				out["stars"][id] = int(clampf(float(st[k]), 0.0, 3.0))
+	var pd = raw.get("paid_stars", null)
+	if typeof(pd) == TYPE_DICTIONARY:
+		for k in pd:
+			var pid := str(k)
+			if pid.is_valid_int() and int(pid) >= 1 and int(pid) <= MAX_STAGE and _is_num(pd[k]):
+				out["paid_stars"][pid] = int(clampf(float(pd[k]), 0.0, 3.0))
+	elif out["coins"] > 0 or not out["skills"].is_empty():
+		out["paid_stars"] = out["stars"].duplicate()     # a save from before 1.8.2: its stars were paid when they were won
 	if _is_num(raw.get("best_endless", 0)):
 		out["best_endless"] = int(clampf(float(raw.get("best_endless", 0)), 0.0, 100000000.0))
 	var ss = raw.get("settings", {})
@@ -278,6 +286,7 @@ static func reset_progress() -> void:
 	load_data()
 	data["stars"] = {}
 	data["best_endless"] = 0
+	data["paid_stars"] = {}
 	data["coins"] = 0
 	data["skills"] = {}
 	save_data()
@@ -293,6 +302,23 @@ static func add_coins(n: int) -> void:
 	load_data()
 	data["coins"] = clampi(int(data["coins"]) + n, 0, 100000000)
 	save_data()
+
+
+## Stars of a campaign stage that have been paid. Not the same as stars(): those can come from a backup code, without coins.
+static func paid_stars(id: int) -> int:
+	load_data()
+	return int(data.get("paid_stars", {}).get(str(id), 0))
+
+
+## Pays a finished campaign stage (see Skills.stage_payout) and remembers its stars; returns the coins added.
+static func claim_stage(id: int, result: Dictionary) -> int:
+	var add: int = Skills.stage_payout(result, paid_stars(id))
+	if add > 0:
+		if not data.has("paid_stars"):
+			data["paid_stars"] = {}
+		data["paid_stars"][str(id)] = int(result["n"])
+		add_coins(add)
+	return add
 
 
 ## Pays `n` coins if the player has them. True = paid.

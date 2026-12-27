@@ -255,6 +255,31 @@ func _after_start() -> void:
 	game.sim.win = true
 	game._show_result()
 	check("a won stage does", Save.coins() > c0)
+	# every star of a stage is paid once
+	Save.data["paid_stars"] = {}
+	Save.data["coins"] = 0
+	var three: Dictionary = cr_win
+	var two: Dictionary = cr_win.duplicate()
+	two["n"] = 2
+	var p1: int = Save.claim_stage(1, one_star)
+	check("first win pays the whole run", p1 == int(one_star["total"]) and Save.coins() == p1)
+	check("the same star again pays nothing", Save.claim_stage(1, one_star) == 0 and Save.coins() == p1)
+	var p3: int = Save.claim_stage(1, three)
+	check("1 -> 3 stars pays two stars only (%d, then %d)" % [p1, p3], p3 == int(round(12.0 * float(three["scale"]))) and Save.coins() == p1 + p3)
+	check("a finished stage never pays again", Save.claim_stage(1, one_star) + Save.claim_stage(1, two) + Save.claim_stage(1, three) == 0)
+	var q: int = Save.claim_stage(2, one_star) + Save.claim_stage(2, two) + Save.claim_stage(2, three)
+	check("star by star pays the same as 1 -> 3", absi(q - p1 - p3) <= 1)
+	Save.data["paid_stars"][str(game.stage_id)] = 3
+	var c2: int = Save.coins()
+	game._pay_coins().free()
+	check("the result screen follows the rule too", Save.coins() == c2)
+	Save.data = Save._sanitize({"stars": {"1": 2, "2": 3}, "coins": 40})
+	check("old saves: won stars count as paid", Save.paid_stars(1) == 2 and Save.paid_stars(2) == 3)
+	Save.data = Save._sanitize(JSON.parse_string(JSON.stringify(Save.data)))
+	Save.set_stars(3, 3)
+	check("stars from a backup code are not paid yet", Save.paid_stars(3) == 0 and Save.paid_stars(1) == 2)
+	Save.data = Save._sanitize({"stars": {"1": 2}, "coins": 0})
+	check("restored stars without any coins can still earn", Save.paid_stars(1) == 0)
 	# ---- the tree screen
 	game.queue_free()
 	view = View.new()

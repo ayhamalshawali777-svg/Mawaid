@@ -128,6 +128,7 @@ static func progress(levels: Dictionary) -> Vector2i:
 
 
 # ------------------------------------------------------------------ coins earned at the end of a stage
+const STAR_COINS := [0, 5, 10, 17]  # by the number of stars, before the difficulty factor
 const DAILY_BONUS := 1.25          # the daily challenge pays a quarter more than a normal stage of the same level
 
 
@@ -162,12 +163,23 @@ static func coins_for(sim, stage: Dictionary, levels: Dictionary) -> Dictionary:
 		return {"total": 0, "time": 0, "stars": 0, "served": 0, "quality": 0, "scale": 1.0, "n": 0}
 	var secs: float = float(stage["duration"]) if int(stage["duration"]) > 0 else minf(sim.time, 600.0)
 	var time_c: int = int(secs / 30.0)
-	var star_c: int = [0, 5, 10, 17][n]
+	var star_c: int = STAR_COINS[n]
 	var served_c: int = clampi(int(sim.served / 7), 0, 13)
 	var qual_c: int = maxi(0, 6 - sim.accidents * 3 - sim.angry)
 	var scale := _scale(_level_of(stage), int(stage.get("id", 1)) < 0, levels)
 	var total: int = maxi(1, int(round(float(time_c + star_c + served_c + qual_c) * scale)))
 	return {"total": total, "time": time_c, "stars": star_c, "served": served_c, "quality": qual_c, "scale": scale, "n": n}
+
+
+## What a campaign stage pays when `paid` of its stars were paid before: everything the first time, later only the stars that
+## are new, and nothing for a run without a new star.
+static func stage_payout(cr: Dictionary, paid: int) -> int:
+	var n := int(cr["n"])
+	if n <= paid:
+		return 0
+	if paid <= 0:
+		return int(cr["total"])
+	return maxi(1, int(round(float(STAR_COINS[n] - STAR_COINS[paid]) * float(cr["scale"]))))
 
 
 ## The most a perfect daily challenge pays at this level.
