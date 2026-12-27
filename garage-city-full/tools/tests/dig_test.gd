@@ -187,7 +187,7 @@ func _init() -> void:
 		check("whole run is paved", s3.road[tc.y * D.COLS + tc.x] > 0 and s3.road[first_cell] > 0)
 	check("tree felling and rock breaking are heard", int(heard.get("w_tree", 0)) > 0 and int(heard.get("w_rock", 0)) > 0)
 	check("crew engines are heard", int(heard.get("w_truck", 0)) > 0)
-	check("reversing beeper while the road crew waits (%d)" % int(heard.get("w_beep", 0)), int(heard.get("w_beep", 0)) > 0)
+	check("air brakes while the road crew waits (%d)" % int(heard.get("w_brake", 0)), int(heard.get("w_brake", 0)) > 0)
 	print("heard: ", heard)
 	print("fails: ", fails)
 	quit()

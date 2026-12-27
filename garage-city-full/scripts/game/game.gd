@@ -89,6 +89,7 @@ var pending_cell := Vector2i(-1, -1)
 var planner: Planner
 var _ptr := Vector2.ZERO           # the pointer on the screen while a plan is dragged
 var _ptr_down := Vector2.ZERO
+var _dark := false                 # power cut going on
 var _bar_ver := -1
 var _bar_money := -1
 var _erase_ver := -1               # plan version when a demolition stroke began (-1 = none)
@@ -144,6 +145,7 @@ func _ready() -> void:
 	rain = w == "rain" or w == "storm"
 	snow = w == "snow"
 	sand = w == "sand"
+	Snd.city_mood(night, rain)
 	tool = ""
 
 	build = Construction.new()
@@ -593,7 +595,7 @@ func _show_perks() -> void:
 	var best := 0
 	for ch in sim.perk_choices:
 		best = maxi(best, int(ch["r"]))
-	Snd.sfx("win")
+	Snd.sfx("perk")
 	if best >= 3:
 		Snd.sfx("ding")          # an epic or legendary card is in the hand
 	var row := HBoxContainer.new()
@@ -1475,7 +1477,7 @@ func cancel_plan() -> void:
 func undo_plan() -> void:
 	if phase == "play" and pending_tool == "" and not planner.active and planner.can_undo():
 		planner.undo()
-		Snd.sfx("click")
+		Snd.sfx("undo")
 
 
 func _report(msg: String) -> void:
@@ -1486,6 +1488,7 @@ func _report(msg: String) -> void:
 		return
 	_last_msg = msg
 	_last_msg_t = now
+	Snd.sfx("error")
 	_toast(msg, 2.0)
 
 
@@ -1504,6 +1507,10 @@ func _process(delta: float) -> void:
 			_show_perks()
 	if phase == "play":
 		build.update(minf(delta, 0.1))
+	if sim.is_blackout() != _dark:
+		_dark = sim.is_blackout()
+		if not _dark:
+			Snd.sfx("poweron")
 	if pending_tool != "" or (_plan_shown and sim.money != _bar_money):
 		_bar_money = sim.money
 		_bar_ver = build.plan_ver

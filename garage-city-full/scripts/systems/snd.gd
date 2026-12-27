@@ -22,6 +22,11 @@ static func city_enter() -> void:
 	if n:
 		n.city_enter()
 
+static func city_mood(night: bool, raining: bool) -> void:
+	var n := _node()
+	if n:
+		n.city_mood(night, raining)
+
 static func city_leave() -> void:
 	var n := _node()
 	if n:

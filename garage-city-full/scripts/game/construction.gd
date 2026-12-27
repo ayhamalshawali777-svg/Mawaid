@@ -930,6 +930,8 @@ func update(delta_real: float) -> void:
 			for c in jobs[i]["cells"]:
 				if not bool(c.get("cancel", false)):        # (a cancelled tile may already belong to a new job)
 					reserved.erase(key_of(int(c["x"]), int(c["y"])))
+			if not bool(jobs[i]["demo"]):
+				sim.sfx.emit("done")
 			jobs.remove_at(i)
 		else:
 			i += 1
@@ -1122,7 +1124,7 @@ func _step_job(job: Dictionary, delta: float) -> bool:
 				if int(c0["stage"]) == 1 or int(c0["stage"]) == 2:
 					working = true
 			if lead >= cap_now - 0.5 and cap_now < 1.0e8:
-				sim.sfx.emit("w_beep")                          # the crew waits behind the excavator
+				sim.sfx.emit("w_brake")                          # the crew waits behind the excavator
 			elif working and bool(job.get("demo", false)):
 				sim.sfx.emit("w_breaker")
 			elif working and bool(job.get("bridge", false)):

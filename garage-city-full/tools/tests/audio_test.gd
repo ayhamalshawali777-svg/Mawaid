@@ -2,8 +2,6 @@ extends SceneTree
 ## City ambience + cash sound: runs through the real main scene (dummy audio driver is fine).
 ## xvfb-run godot --path . --rendering-driver opengl3 -s tools/tests/audio_test.gd   (expect "fails: 0")
 const Save := preload("res://scripts/systems/save.gd")
-const Sfx := preload("res://scripts/systems/sfx.gd")
-const Work := preload("res://scripts/systems/work_sound.gd")
 var main
 var frame := 0
 var fails := 0
@@ -38,71 +36,72 @@ func _process(_d: float) -> bool:
 			for i in 10:
 				a.sfx("cash")
 			for p in a._sfx_players:
-				if p.playing and p.stream == Sfx.get_sound("cash"):
+				if p.playing and p.stream == a._sounds["cash"]:
 					started += 1
 			check("cash sound throttled", started == 1)
-			check("cash is quieter than the old ding", _rms(Sfx.get_sound("cash")) < _rms(Sfx.get_sound("ding")) * 0.6)
-			# worksite / traffic sounds follow the city switch and slider
-			var wsum := 0
-			for nm in Work.names():
-				var w: AudioStreamWAV = Work.get_sound(nm)
-				var secs: float = float(w.data.size() / 2) / float(w.mix_rate)
+			check("cash is quieter than the ding", _rms(a._sounds["cash"]) < _rms(a._sounds["ding"]) * 0.8)
+			var odd := 0
+			for nm in a._sounds:
+				var w: AudioStreamWAV = a._sounds[nm]
+				if w == null:
+					odd += 1
+					print("  missing sound ", nm)
+					continue
+				if w.loop_mode != AudioStreamWAV.LOOP_DISABLED:
+					continue
+				var secs: float = w.get_length()
 				var peak := 0.0
-				for i in range(0, w.data.size() / 2):
+				for i in w.data.size() / 2:
 					peak = maxf(peak, absf(float(w.data.decode_s16(i * 2)) / 32768.0))
-				if secs >= 0.5 and secs <= 2.0 and peak > 0.3 and peak < 0.7:
-					wsum += 1
-				else:
+				if secs > 3.0 or peak > 0.8 or peak < 0.03 or absf(float(w.data.decode_s16(w.data.size() - 2))) > 200.0:
+					odd += 1
 					print("  odd sound ", nm, " secs ", secs, " peak ", peak)
-			check("all %d worksite sounds are 0.5-2 s with a sane peak" % Work.names().size(), wsum == Work.names().size())
-			Save.set_setting("city_vol", 0.5); Save.set_setting("city_on", true); a.apply()
-			a._last_played.clear()
+			check("all %d sounds are there, short, not clipped and end silently" % a._sounds.size(), odd == 0 and a._sounds.size() >= 30)
+			# the conductor of the worksites
+			_calm(a)
+			for k in 5:
+				for nm in ["w_hammer", "w_saw", "w_demolish", "w_rock", "w_pile", "w_drill"]:
+					a.sfx(nm)
+			check("reports alone make no sound", _playing(a) == 0)
+			a.beat()
+			check("six sites at once: one sound", _playing(a) == 1)
+			var first = a._voices[0].stream
+			check("what matters most goes first", first in [a._sounds["w_demolish0"], a._sounds["w_demolish1"], a._sounds["w_rock"]])
 			a.sfx("w_hammer")
-			var played := 0
-			for p in a._work_players:
-				if p.playing:
-					played += 1
-			check("w_ sounds play through the city sounds", played == 1)
-			var hv: float = 0.0
-			for p in a._work_players:
-				if p.playing:
-					hv = p.volume_db
-			check("worksite volume follows the slider (slider + base + trim)", absf(hv - (linear_to_db(0.5) + a.WORK_GAIN_DB + a.WORK_DB["hammer"])) < 0.5)
+			a._clock += 0.5
+			a.beat()
+			check("nothing starts on top of it", a._voices[0].stream == first)
+			a.sfx("w_truck")
+			a.beat()
+			check("the street has a second voice", _playing(a) == 2)
+			a._clock += 8.0
 			a.sfx("w_hammer")
-			var again := 0
-			for p in a._work_players:
-				if p.playing:
-					again += 1
-			check("a repeated sound inside its gap is ignored", again == 1)
+			a.beat()
+			check("after a rest the next one follows", a._voices[0].stream != first)
+			check("worksites follow the slider and stay below it", a._voices[0].volume_db <= linear_to_db(0.5) + a.WORK_GAIN_DB + 0.01)
 			Save.set_setting("city_on", false); a.apply()
-			for p in a._work_players:
-				check("switching city sounds off silences worksite sounds", not p.playing)
-				break
-			a._last_played.clear()
+			check("switching city sounds off silences the worksites", _playing(a) == 0)
+			_calm(a)
 			a.sfx("w_demolish")
-			var off := 0
-			for p in a._work_players:
-				if p.playing:
-					off += 1
-			check("no worksite sounds with the city sounds off", off == 0)
+			a.beat()
+			check("no worksite sounds with the city sounds off", _playing(a) == 0)
 			Save.set_setting("city_on", true); Save.set_setting("sfx_on", false); a.apply()
+			_calm(a)
 			a.sfx("w_demolish")
-			var offsfx := 0
-			for p in a._work_players:
-				if p.playing:
-					offsfx += 1
-			check("effects switch does not mute them (they belong to the city sounds)", offsfx == 1)
+			a.beat()
+			check("effects switch does not mute them (they belong to the city sounds)", _playing(a) == 1)
 			Save.set_setting("sfx_on", true); a.apply()
+			a.city_mood(true, true)
+			check("night and rain have their own ambience", a._city.stream == a._sounds["city_night"] and a._rain.playing)
+			a.city_mood(false, false)
+			check("and it changes back", a._city.stream == a._sounds["city_day"] and not a._rain.playing)
 			main.cur._to_menu()
 		60:
 			check("stops when back on the menu", not a._city.playing)
-			a._last_played.clear()
+			_calm(a)
 			a.sfx("w_horn")
-			var menu_w := 0
-			for p in a._work_players:
-				if p.playing:
-					menu_w += 1
-			check("no worksite sounds on the menu", menu_w == 0)
+			a.beat()
+			check("no worksite sounds on the menu", _playing(a) == 0)
 			main._start(3)
 		90:
 			check("plays again in the next stage", a._city.playing)
@@ -121,3 +120,18 @@ func _rms(w: AudioStreamWAV) -> float:
 		var v := float(w.data.decode_s16(i * 2)) / 32768.0
 		s += v * v
 	return sqrt(s / n)
+
+
+func _playing(a) -> int:
+	var n := 0
+	for p in a._voices:
+		n += int(p.playing)
+	return n
+
+
+func _calm(a) -> void:
+	a._last_played.clear()
+	a._wish.clear()
+	a._free_at = [0.0, 0.0]
+	for p in a._voices:
+		p.stop()

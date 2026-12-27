@@ -721,7 +721,6 @@ func _restore_power(msg: String) -> void:
 	blackout_until = -1.0
 	toast.emit(msg)
 	popup.emit(Vector2((area.position.x + area.size.x * 0.5) * CELL, (area.position.y + 1) * CELL), "pop.power", Color(0.6, 1.0, 0.7))
-	sfx.emit("place")
 
 
 func is_festival() -> bool:
@@ -1250,7 +1249,7 @@ func place_garage_prepaid(type: int, x: int, y: int, paid: int = -1) -> bool:
 	var g := _add_garage(type, x, y)
 	if paid >= 0:
 		g.paid = paid
-	sfx.emit("place")
+	sfx.emit("done")
 	popup.emit(Vector2((x + 1) * CELL, (y + 1) * CELL), "pop.newgarage", Color(1, 1, 1))
 	return true
 
@@ -1568,7 +1567,7 @@ func _update_events(dt: float) -> void:
 		blackout_until = time + 16.0
 		toast.emit("toast.blackout")
 		popup.emit(Vector2((area.position.x + area.size.x * 0.5) * CELL, (area.position.y + 1) * CELL), "pop.blackout", Color(1.0, 0.85, 0.3))
-		sfx.emit("angry")
+		sfx.emit("poweroff")
 		return
 	if kind == "festival":
 		festival_until = time + 26.0
