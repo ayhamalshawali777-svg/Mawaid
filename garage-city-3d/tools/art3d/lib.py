@@ -12,6 +12,9 @@ def mat(name):
     if name not in _mats:
         m = bpy.data.materials.new(name)
         m.use_nodes = True
+        if name.startswith(("leaf_", "feather")):              # the exporter only writes vertex colours that a material uses
+            c = m.node_tree.nodes.new("ShaderNodeVertexColor"); c.layer_name = "Col"
+            m.node_tree.links.new(c.outputs["Color"], m.node_tree.nodes["Principled BSDF"].inputs["Base Color"])
         _mats[name] = m
     return _mats[name]
 
@@ -179,6 +182,8 @@ class Model:
             me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get())); ob.modifiers.clear(); ob.data = me
         ob = join(([ob] if ob else []) + soft)
         ob.name = self.name; ob.data.name = self.name
+        if ob.data.color_attributes:                           # after a join none is chosen, and only the chosen one is exported
+            ob.data.color_attributes.render_color_index = 0; ob.data.color_attributes.active_color_index = 0
         ob.location = self.at
         sc.objects.unlink(ob); _done.append(ob)
         return ob

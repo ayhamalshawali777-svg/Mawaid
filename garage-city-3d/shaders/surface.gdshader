@@ -3,6 +3,7 @@ shader_type spatial;
 // snow on whatever looks up.
 global uniform float wet;
 global uniform float snow;
+#include "res://shaders/rays.gdshaderinc"
 uniform sampler2D tex_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_r : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -44,4 +45,18 @@ void fragment() {
 	METALLIC = r.b * metal * (1.0 - s);
 	AO = r.r;
 	AO_LIGHT_AFFECT = 0.35;
+	if (wet > 0.5 && up > 0.92 && no_snow > 0.5) {        // puddles on the asphalt
+		float pud = smoothstep(0.50, 0.66, vnoise(wpos.xz * 0.33) * 0.7 + vnoise(wpos.xz * 1.3 + 4.0) * 0.3);
+		float ring = sin(length(fract(wpos.xz * 1.7) - 0.5) * 60.0 - TIME * 14.0) * step(0.55, fract(sin(dot(floor(wpos.xz * 1.7), vec2(12.9, 78.2)) + floor(TIME * 2.2)) * 437.5));
+		ROUGHNESS = mix(ROUGHNESS, 0.05, pud);
+		ALBEDO *= 1.0 - 0.45 * pud;
+		NORMAL_MAP = mix(NORMAL_MAP, vec3(0.5 + ring * 0.02, 0.5 + ring * 0.02, 1.0), pud * 0.9);
+		SPECULAR = mix(0.5, 0.75, pud);
+		if (rt_on > 0.5 && pud > 0.05 && VERTEX.z > -150.0) {
+			vec3 rd = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
+			rd.y = abs(rd.y) + 0.01;
+			vec4 hit = rt_trace(wpos + vec3(0.0, 0.05, 0.0), normalize(rd), 16);
+			RADIANCE = vec4(hit.rgb, hit.a * pud);
+		}
+	}
 }

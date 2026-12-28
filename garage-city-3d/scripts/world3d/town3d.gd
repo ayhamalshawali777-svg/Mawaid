@@ -13,6 +13,7 @@ const Emergency3D = preload("res://scripts/world3d/emergency3d.gd")
 const Life3D = preload("res://scripts/world3d/life3d.gd")
 const Works3D = preload("res://scripts/world3d/works3d.gd")
 const Rig = preload("res://scripts/world3d/rig.gd")
+const Rays = preload("res://scripts/world3d/rays.gd")
 const Save = preload("res://scripts/systems/save.gd")
 
 var sim
@@ -29,6 +30,7 @@ var emergency := Emergency3D.new()
 var life := Life3D.new()
 var works := Works3D.new()
 var rig := Rig.new()
+var rays := Rays.new()           # the map of the town for the ray-traced reflections
 var t := 0.0
 var hour := -1.0                 # a fixed time of day (-1: the sim's clock)
 var _hour_t := 0.0
@@ -89,6 +91,7 @@ func refresh(delta: float, dt: float) -> void:
 	_hour_t -= delta
 	if _hour_t <= 0.0:
 		_hour_t = 0.25
+		rays.update(sim, theme, build, buildings)
 		_light()
 	rig.update(delta)
 	env.update(delta, rig.s_focus, rig.s_dist)
@@ -105,6 +108,7 @@ func _paint_ground() -> void:
 
 func set_quality() -> void:
 	env.quality()
+	rays.take_over()
 	buildings._lkey = 0
 	buildings._ver = -1
 	nature._ver = -1

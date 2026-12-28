@@ -87,6 +87,8 @@ func _build() -> void:
 	_pair(grid, Tr.t("set.full"), "fullscreen")
 	_pair(grid, Tr.t("set.symbols"), "symbols")
 	_pair(grid, Tr.t("set.fps"), "show_fps")
+	_pair(grid, Tr.t("set.rays"), "rays")
+	_pair(grid, Tr.t("set.blur"), "motion_blur")
 
 	var brow := _row(v, Tr.t("backup.title"), "cloud")
 	var bb := Ui.button(Tr.t("backup.menu"), Vector2(260, 48))
@@ -151,6 +153,9 @@ func _onoff(key: String) -> Button:
 		Save.set_setting(key, not bool(Save.get_setting(key)))
 		if key == "fullscreen":
 			apply_window()
+		elif key in ["rays", "motion_blur"]:
+			for t in get_tree().get_nodes_in_group("town3d"):
+				t.env.quality()
 		Snd.apply()
 		Snd.sfx("click"))
 	return b

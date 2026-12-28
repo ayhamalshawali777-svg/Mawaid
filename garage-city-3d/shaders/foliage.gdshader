@@ -32,7 +32,7 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(tex, 0));
-	vec3 col = c.rgb * tint * mix(0.45, 1.0, shade) * (0.88 + 0.24 * phase);
+	vec3 col = c.rgb * tint * mix(0.55, 1.08, shade) * (0.88 + 0.24 * phase);
 	float s = snow * smoothstep(0.25, 0.75, up_n.y);
 	ALBEDO = mix(col, vec3(0.88, 0.92, 0.97), s * 0.85);
 	ROUGHNESS = mix(0.72, 0.4, wet);

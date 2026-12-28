@@ -233,6 +233,30 @@ def water():
         os.remove(f"{OUT}/water_{k}.webp")
 
 
+# ------------------------------------------------------------------ fine relief for plain materials: only a normal map
+def relief(name, height, depth=1.0, size=512):
+    height = height[:size, :size] if height.shape[0] != size else height
+    dx = (np.roll(height, -1, 1) - np.roll(height, 1, 1)) * 0.5 * depth; dy = (np.roll(height, -1, 0) - np.roll(height, 1, 0)) * 0.5 * depth
+    nz = 1.0 / np.sqrt(dx * dx + dy * dy + 1)
+    Image.fromarray((np.stack([-dx * nz, dy * nz, nz], -1) * 127.5 + 128).clip(0, 255).astype(np.uint8)).save(f"{OUT}/{name}_n.webp", quality=95, method=4)
+    print(name)
+
+
+def details():
+    r = np.random.default_rng(5)                                  # metal flakes in the paint: every speck has its own tilt
+    _, _, ids = cells(181, 170); a = r.random(170 * 170)[ids] * 2 * np.pi; t = 0.34 * r.random(170 * 170)[ids] ** 2
+    n = np.stack([np.cos(a) * t, np.sin(a) * t, np.sqrt(1 - t * t)], -1)
+    Image.fromarray((n * 127.5 + 128).clip(0, 255).astype(np.uint8)).resize((512, 512), Image.LANCZOS).save(f"{OUT}/flakes_n.webp", quality=95, method=4); print("flakes")
+    y, x = np.mgrid[0:512, 0:512] / 512
+    k = 48                                                        # woven cloth: threads over and under each other
+    over = (np.floor(x * k) + np.floor(y * k)) % 2
+    fx, fy = np.abs(np.sin(x * k * np.pi)), np.abs(np.sin(y * k * np.pi))
+    relief("weave", np.where(over > 0.5, fy * 1.0 + fx * 0.35, fx * 1.0 + fy * 0.35) * 2.2, 0.8)
+    relief("brushed", np.repeat(np.repeat(r.random((512, 1)) * 0.9, 512, 1), 1, 0) + noise(182, 0.6, 4, 256)[::2, ::2] * 0.12, 0.8)   # brushed metal
+    relief("rubber", noise(183, 0.4, 30, 256)[::2, ::2] * 0.5 + (np.abs(((x * 8 + np.abs(y * 8 % 2 - 1) * 0.6) % 1) - 0.5) > 0.36) * -5.0, 0.8)     # tread
+    relief("skin", cells(184, 90)[0][::2, ::2] * 2.0 + noise(185, 0.8, 8, 200)[::2, ::2] * 0.3, 0.6)
+
+
 # ------------------------------------------------------------------ leaves: cards with a transparent background
 def leaves(name, seed, size, count, dark, light, shape, radius=0.46):
     M = 512
@@ -279,7 +303,7 @@ def foliage():
     leaves("leaf_dry", 7, 0.05, 900, [0.35, 0.32, 0.16], [0.63, 0.60, 0.33], "leaf")
 
 
-ALL = [asphalt, paving, concrete, grass, dirt, sand, snow, gravel, rock, brick, plaster, tiles, shingle, wood, metal, panel, bark, water, foliage]
+ALL = [asphalt, paving, concrete, grass, dirt, sand, snow, gravel, rock, brick, plaster, tiles, shingle, wood, metal, panel, bark, water, foliage, details]
 if __name__ == "__main__":
     want = sys.argv[1:]
     for f in ALL:

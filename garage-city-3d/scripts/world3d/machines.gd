@@ -3,10 +3,16 @@ extends RefCounted
 
 const Models = preload("res://scripts/world3d/models.gd")
 const Mats = preload("res://scripts/world3d/mats.gd")
+const IK = preload("res://scripts/world3d/ik.gd")
 
 var crowd
-## turn of the cab, boom, stick, bucket
-const DIG := [[0.0, 0.16, -0.95, 0.3], [0.0, -0.10, -1.15, -0.75], [0.0, 0.02, -1.55, -1.45], [0.0, 0.52, -1.45, -1.25], [1.7, 0.50, -1.10, -1.15], [1.75, 0.46, -0.85, 0.35], [0.4, 0.42, -0.95, 0.3]]
+## The way of the bucket's teeth: turn of the cab, distance from the boom's foot, height over the ground, tilt of the bucket.
+## Boom and stick follow from that (inverse kinematics).
+const DIG := [[0.0, 5.3, 0.55, 0.40], [0.0, 5.0, -0.28, 0.20], [0.0, 3.5, -0.38, -0.35], [0.0, 2.9, 0.40, -1.25], [0.0, 3.4, 1.9, -1.45], [1.7, 3.8, 2.3, -1.45], [1.78, 4.4, 1.9, 0.50], [0.5, 5.0, 1.6, 0.45]]
+const TEETH := Vector2(-0.46, -0.64)          # from the joint of the bucket
+const BOOM := Vector2(3.72, 0.12)             # the joints at the ends of boom and stick, and how high the boom's foot is
+const STICK := 2.32
+const FOOT := 1.58
 const FOLDED := [0.0, 0.62, -2.35, -1.0]
 
 
@@ -68,7 +74,21 @@ func excavator(t: Transform3D, pose: Array, tool := "ex_bucket") -> void:
 	crowd.add("ex_boom", boom)
 	var stick := boom * at(_place("ex_stick"), rz(pose[2]))
 	crowd.add("ex_stick", stick)
-	crowd.add(tool, stick * at(_place(tool), rz(pose[3])))
+	var end := stick * at(_place(tool), rz(pose[3]))
+	crowd.add(tool, end)
+	var foot := _place("ex_boom")
+	for z in [-0.30, 0.30]:
+		ram(top * Vector3(foot.x + 0.32, 0.10, foot.z + z), boom * Vector3(1.72, 0.60, z), 1.05)
+	ram(boom * Vector3(1.72, 1.12, 0), stick * Vector3(-0.42, 0.50, 0), 1.25)
+	ram(stick * Vector3(0.25, 0.50, 0), end * Vector3(0.30, 0.09, 0), 1.35)
+
+
+## A hydraulic cylinder between two joints: the sleeve keeps its length, the rod slides out of it.
+func ram(a: Vector3, b: Vector3, sleeve: float) -> void:
+	var l := a.distance_to(b)
+	var end := a.lerp(b, minf(sleeve / maxf(l, 0.01), 0.94))
+	crowd.add("ex_tube", IK.bone(a, end, Vector3.UP))
+	crowd.add("ex_rod", IK.bone(end, b, Vector3.UP))
 
 
 ## `time` runs while it works.
@@ -78,14 +98,20 @@ static func digging(time: float, speed := 0.42) -> Array:
 	var f := smoothstep(0.0, 1.0, u - i)
 	var a: Array = DIG[i % DIG.size()]
 	var b: Array = DIG[(i + 1) % DIG.size()]
-	return [lerpf(a[0], b[0], f), lerpf(a[1], b[1], f), lerpf(a[2], b[2], f), lerpf(a[3], b[3], f)]
+	return pose(lerpf(a[0], b[0], f), Vector2(lerpf(a[1], b[1], f), lerpf(a[2], b[2], f)), lerpf(a[3], b[3], f), TEETH)
+
+
+## The angles [cab, boom, stick, tool] that bring the tip of the tool to `to` (x: in front of the boom's foot, y: height over
+## the ground) while the tool is tilted by `tilt`; `tip`: from the joint of the tool to its tip.
+static func pose(turn: float, to: Vector2, tilt: float, tip: Vector2) -> Array:
+	var a := IK.arm(to - tip.rotated(tilt) - Vector2(0, FOOT), BOOM.length(), STICK)
+	var boom := a.x - BOOM.angle()
+	return [turn, boom, a.y + BOOM.angle(), tilt - (a.x + a.y)]
 
 
 static func breaking(time: float, turn := 0.0, high := 0.0) -> Array:
 	var hit := absf(sin(time * 26.0)) * 0.03
-	var boom := 0.30 + hit + 0.05 * sin(time * 1.3) + high * 0.35
-	var stick := -1.02 + high * 0.45
-	return [turn + 0.14 * sin(time * 0.9), boom, stick, -(boom + stick)]
+	return pose(turn + 0.14 * sin(time * 0.9), Vector2(4.9 + 0.25 * sin(time * 1.3), 0.02 + hit * 1.6 + high * 2.4), 0.0, Vector2(0.05, -1.85))
 
 
 # ------------------------------------------------------------------ mobile crane: `load_at` = the place of the hook (null: folded)

@@ -145,7 +145,7 @@ def cards(m, x, y, z, rx, ry, rz, n, size, mat, rnd, keep_uv=True):
             co.append((1.0, max(0.12, min(1.0, 0.42 + 0.42 * (q_.z - z) / rz + 0.22 * nn.length)), 0, 1))
         fs.append((i, i + 1, i + 2, i + 3))
     me = bpy.data.meshes.new("p"); me.from_pydata(vs, [], fs); me.materials.append(mat_(mat))
-    uv = me.uv_layers.new(name="uv"); ca = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    uv = me.uv_layers.new(name="uv"); me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER"); uv = me.uv_layers[0]; ca = me.color_attributes[0]
     for p in me.polygons:
         p.use_smooth = True
         for q_, li in enumerate(p.loop_indices):

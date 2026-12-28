@@ -5,32 +5,227 @@ from lib import *
 from buildings import B, icon, boat, cards
 
 
-def person(k, shirt, trousers, hair, skin, helmet=False):
-    b = B(f"person_{k}")          # without legs: those swing
-    b.lathe(0, 0, 0.82, [(0.13, 0), (0.17, 0.05), (0.165, 0.25), (0.20, 0.48), (0.16, 0.58), (0.06, 0.62)], shirt, 12)
-    b.cyl(0, 0, 1.42, 0.05, 0.1, skin, seg=8); b.ball(0, 0, 1.62, 0.125, skin, sy=0.95, sz=1.15)
+def rings(m, secs, material, seg=10, sub=1, caps=True):
+    """A body from rings [(x, y, z, rx, ry), ...] rounded with SUBDIVISION SURFACES: few points, a smooth skin."""
+    vs, fs = [], []
+    for x, y, z, rx, ry in secs:
+        for k in range(seg):
+            a = 2 * math.pi * k / seg; vs.append((x + math.cos(a) * rx, y + math.sin(a) * ry, z))
+    for i in range(len(secs) - 1):
+        for k in range(seg):
+            j = (k + 1) % seg; fs.append((i * seg + k, i * seg + j, (i + 1) * seg + j, (i + 1) * seg + k))
+    if caps:
+        for i in (0, len(secs) - 1):
+            x, y, z, _, _ = secs[i]; vs.append((x, y, z)); c = len(vs) - 1
+            for k in range(seg):
+                fs.append((i * seg + k, i * seg + (k + 1) % seg, c))
+    return m.mesh(vs, fs, material, sub=sub, smooth=180)
+
+
+def person(k, shirt, trousers, hair, skin, helmet=False, long_hair=False):
+    """Body and head; arms and legs are single bones ("limb_...") that inverse kinematics puts in place."""
+    b = B(f"person_{k}"); sh = shirt.replace("flat", "cloth"); tr = trousers.replace("flat", "cloth"); sk = skin.replace("flat", "skin")
+    rings(b, [(0, 0, 0.80, 0.10, 0.14), (0, 0, 0.86, 0.125, 0.175), (0, 0, 0.98, 0.12, 0.165)], tr)
+    rings(b, [(0, 0, 0.93, 0.125, 0.17), (0, 0, 1.02, 0.115, 0.155), (0.008, 0, 1.16, 0.125, 0.175), (0.012, 0, 1.31, 0.13, 0.205), (0, 0, 1.40, 0.10, 0.185), (-0.004, 0, 1.445, 0.06, 0.085)], sh)
+    rings(b, [(0, 0, 1.41, 0.05, 0.052), (0.004, 0, 1.52, 0.046, 0.048)], sk, 8, 1, False)
+    rings(b, [(0.018, 0, 1.49, 0.045, 0.045), (0.016, 0, 1.525, 0.088, 0.066), (0.008, 0, 1.60, 0.108, 0.082), (0.0, 0, 1.68, 0.108, 0.086), (-0.006, 0, 1.745, 0.066, 0.058)], sk, 10, 1)
+    b.ball(0.118, 0, 1.592, 0.018, sk, sz=1.5, sub=1)
+    for s in (1, -1):
+        b.ball(0.0, s * 0.086, 1.605, 0.022, sk, sy=0.5, sz=1.4, sub=1); b.ball(0.100, s * 0.034, 1.628, 0.0125, "trim", sub=1)
     if helmet:
-        b.lathe(0, 0, 1.66, [(0.19, 0), (0.145, 0.02), (0.13, 0.09), (0.03, 0.15)], "machine", 14); b.box(0, 0, 0.98, 0.42, 0.36, 0.05, "glow#C8F020"); b.box(0, 0, 1.2, 0.42, 0.36, 0.04, "satin#E8E8E8")
+        b.lathe(0, 0, 1.665, [(0.165, 0), (0.135, 0.02), (0.125, 0.08), (0.075, 0.125), (0.02, 0.14)], "machine", 16)
+        for z in (0.99, 1.20):
+            b.lathe(0, 0, z, [(0.150 if z < 1.1 else 0.142, 0), (0.150 if z < 1.1 else 0.142, 0.05)], "glow#C8F020", 14)
     else:
-        b.ball(-0.02, 0, 1.68, 0.135, hair, sz=0.85)
-    b.ball(0.12, 0, 1.6, 0.025, skin, sub=1); b.done()
-    a = B(f"arm_{k}"); a.bar((0, 0, 0), (0, 0, -0.32), 0.09, shirt, round_=True); a.bar((0, 0, -0.30), (0.05, 0, -0.56), 0.065, skin, round_=True); a.done()
-    l = B(f"leg_{k}"); l.bar((0, 0, 0.03), (0, 0, -0.78), 0.135, trousers, round_=True); l.box(0.05, 0, -0.86, 0.26, 0.10, 0.09, "trim", 0.03, 2); l.done()
+        rings(b, [(-0.030, 0, 1.585, 0.085, 0.090), (-0.022, 0, 1.66, 0.105, 0.097), (-0.004, 0, 1.715, 0.108, 0.094), (-0.008, 0, 1.765, 0.068, 0.062)], hair, 10, 1)
+        if long_hair:
+            rings(b, [(-0.075, 0, 1.42, 0.03, 0.07), (-0.075, 0, 1.52, 0.045, 0.092), (-0.05, 0, 1.66, 0.06, 0.092)], hair, 10, 1)
+    b.done()
+
+
+def limbs():
+    """One metre long, hanging from the joint at the origin; all people share them (the colour comes with every copy)."""
+    def bone(n, r):
+        m = B("limb_" + n); rings(m, [(0, 0, -z, a, b) for z, a, b in r], "limb", 8, 1); m.done()
+    bone("thigh", [(-0.06, 0.05, 0.05), (0.0, 0.086, 0.080), (0.45, 0.078, 0.070), (0.92, 0.056, 0.055), (1.05, 0.045, 0.045)])
+    bone("shin", [(-0.05, 0.045, 0.045), (0.0, 0.058, 0.056), (0.30, 0.066, 0.058), (0.80, 0.056, 0.052), (1.0, 0.060, 0.056)])
+    bone("upper", [(-0.10, 0.03, 0.03), (0.0, 0.060, 0.056), (0.5, 0.050, 0.047), (0.95, 0.043, 0.041), (1.06, 0.03, 0.03)])
+    bone("fore", [(-0.06, 0.028, 0.028), (0.0, 0.042, 0.040), (0.35, 0.044, 0.040), (0.95, 0.030, 0.027), (1.04, 0.022, 0.02)])
+    m = B("limb_hand"); rings(m, [(0, 0, 0.02, 0.026, 0.018), (0.004, 0, -0.03, 0.036, 0.018), (0.010, 0, -0.08, 0.034, 0.016), (0.022, 0, -0.125, 0.022, 0.012)], "limb", 8, 1); m.bar((0.02, 0, -0.02), (0.055, 0, -0.065), 0.018, "limb", round_=True, seg=6); m.done()
+    m = B("limb_shoe"); m.box(0.045, 0, -0.075, 0.26, 0.095, 0.035, "limb", 0.015, 2); rings(m, [(0.045, 0, -0.045, 0.125, 0.046), (0.030, 0, -0.005, 0.105, 0.044), (-0.02, 0, 0.045, 0.055, 0.042)], "limb", 10, 1); m.done()
+    m = B("limb_paw"); rings(m, [(0, 0, 0.04, 0.02, 0.02), (0, 0, 0, 0.034, 0.026), (0, 0, -0.5, 0.024, 0.02), (0, 0, -0.96, 0.018, 0.016), (0.015, 0, -1.0, 0.03, 0.022)], "limb", 8, 1); m.done()
+
+
+# ------------------------------------------------------------------ feathers: every bird is groomed with single feathers
+def feather(vs, fs, uv, co, root, tip, up, width, col, bend=0.12):
+    """A narrow curved strip from root to tip; the shader draws shaft and barbs on it."""
+    root, tip, up = Vector(root), Vector(tip), Vector(up).normalized()
+    d = tip - root; side = d.cross(up).normalized(); n = side.cross(d).normalized(); b = len(vs); L = d.length
+    seed = (b * 0.6180339) % 1.0
+    for q in range(4):
+        t = q / 3.0; mid = root + d * t - n * (bend * L * t * t)
+        for s in (-1, 1):
+            vs.append(mid + side * (s * width / 2) + n * (0.0 if s < 0 else width * 0.08)); uv.append(((s + 1) / 2, t)); co.append((*col, seed))
+        if q:
+            fs.append((b + q * 2 - 2, b + q * 2 - 1, b + q * 2 + 1, b + q * 2))
+
+
+def plumage(m, vs, fs, uv, co, gloss=False):
+    me = bpy.data.meshes.new("p"); me.from_pydata([tuple(v) for v in vs], [], fs); me.materials.append(mat("feather_gloss" if gloss else "feather"))
+    me.uv_layers.new(name="uv"); me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    u = me.uv_layers[0]; ca = me.color_attributes[0]           # (looked up again: a new layer moves the ones before it in memory)
+    for p in me.polygons:
+        p.use_smooth = True
+        for li in p.loop_indices:
+            k = me.loops[li].vertex_index; u.data[li].uv = uv[k]; ca.data[li].color = co[k]
+    ob = bpy.data.objects.new("p", me); ob["cards"] = 1; ob.matrix_world = m.m.copy(); m.parts.append(ob)
+
+
+def coat(sec, rows, around, L, W, colour, gloss=None):
+    """Covers a body with feathers that lie on each other like roof tiles. sec(t) -> (x, z, radius y, radius z), t from tail to head."""
+    a = ([], [], [], []); g = ([], [], [], [])
+    for i in range(rows):
+        t = 1 - i / (rows - 1)
+        x, z, ry, rz = sec(t); x0, z0, _, _ = sec(max(t - 0.16, 0.0))
+        k = max(5, int(around * (ry + 0.02) / 0.12))
+        for q in range(k):
+            w = 2 * math.pi * (q + 0.5 * (i % 2)) / k
+            no = Vector((0, math.sin(w), math.cos(w))); p = Vector((x, math.sin(w) * ry, z + math.cos(w) * rz))
+            back = Vector((x0 - x, 0, z0 - z)).normalized() if x0 != x else Vector((-1, 0, 0))
+            out = a if not gloss or not gloss(t) else g
+            feather(*out, p - no * 0.004, p + back * L + no * (0.10 * L), no, W, colour(t, math.cos(w), i * 31 + q), 0.10)
+    return a, g
+
+
+def wing_part(m, x0, y0, y1, n, long_, col, tipcol, sweep, cover, s=1):
+    """Flight feathers side by side along the arm of the wing, and two rows of shorter ones over their roots. y: outwards."""
+    out = ([], [], [], [])
+    for q in range(n):
+        f = q / max(n - 1, 1); y = y0 + (y1 - y0) * f
+        L = long_ * (1.0 - 0.10 * f); a = sweep[0] + (sweep[1] - sweep[0]) * f
+        root = Vector((x0 - 0.02 * f, s * y, 0.002 * q)); tip = root + Vector((-math.cos(a) * L, s * math.sin(a) * L, 0))
+        c = [col[i] * (1 - f) + tipcol[i] * f for i in range(3)]
+        feather(*out, root, tip, (0, 0, 1), (y1 - y0) / n * 1.9 + 0.012, c, 0.07)
+    for r in range(cover):
+        for q in range(n + 1):
+            f = q / n; y = y0 + (y1 - y0) * f; root = Vector((x0 + 0.035 - 0.02 * r, s * y, 0.012 + 0.006 * r)); L = long_ * (0.36 - 0.07 * r)
+            feather(*out, root, root + Vector((-L, s * 0.02, -0.006)), (0, 0, 1), (y1 - y0) / n * 1.8 + 0.01, [min(1, v * (1.08 + 0.06 * r)) for v in col], 0.10)
+    plumage(m, *out)
+    m.bar((x0 + 0.03, s * y0, 0.022), (x0 + 0.018, s * y1, 0.010), 0.028, "flat#" + "".join("%02X" % int(min(1, max(0, v)) ** (1 / 2.2) * 255) for v in col), round_=True, seg=6)
+
+
+def birds():
+    r = random.Random(4)
+    vary = lambda c, k, a=0.06: [max(0.01, v * (1 + a * math.sin(k * 12.9898))) for v in c]
+    # flying: gull-like, white with grey wings and black tips
+    m = B("bird")
+    prof = [(0.0, -0.26, 0.0, 0.02, 0.018), (0.3, -0.12, -0.004, 0.075, 0.06), (0.6, 0.06, -0.006, 0.088, 0.078), (0.82, 0.20, 0.012, 0.055, 0.055), (0.92, 0.27, 0.030, 0.050, 0.050), (1.0, 0.335, 0.030, 0.018, 0.018)]
+    def along(p):
+        def f(t):
+            for a, b in zip(p, p[1:]):
+                if t <= b[0]:
+                    u = (t - a[0]) / (b[0] - a[0]); return tuple(a[i] + (b[i] - a[i]) * u for i in range(1, 5))
+            return p[-1][1:]
+        return f
+    def core(m, p, c):
+        vs = []; fs = []; n = 8
+        for _, x, z, ry, rz in p:
+            for k in range(n):
+                a = 2 * math.pi * k / n; vs.append((x, math.sin(a) * ry * 0.96, z + math.cos(a) * rz * 0.96))
+        for i in range(len(p) - 1):
+            for k in range(n):
+                j = (k + 1) % n; fs.append((i * n + k, i * n + j, (i + 1) * n + j, (i + 1) * n + k))
+        fs.append(tuple(range(n))); fs.append(tuple((len(p) - 1) * n + k for k in range(n)))
+        m.mesh(vs, fs, c, sub=1, smooth=180)
+    core(m, prof, "flat#E8E8EA")
+    a, _ = coat(along(prof), 10, 11, 0.085, 0.055, lambda t, up, k: vary([0.80, 0.81, 0.83] if up < 0.3 or t > 0.8 else [0.60, 0.64, 0.69], k)); plumage(m, *a)
+    tail = ([], [], [], [])
+    for q in range(9):
+        w = (q - 4) * 0.13; feather(*tail, (-0.22, w * 0.05, 0), (-0.22 - math.cos(w) * 0.22, math.sin(w) * 0.24, -0.01 + 0.002 * abs(q - 4)), (0, 0, 1), 0.055, [0.82, 0.83, 0.85], 0.04)
+    plumage(m, *tail)
+    m.bar((0.325, 0, 0.030), (0.40, 0, 0.018), 0.022, "flat#F0A020", round_=True, seg=6)
+    for s in (1, -1):
+        m.ball(0.295, s * 0.043, 0.046, 0.009, "trim", sub=1)
+    m.done()
+    for s, e in ((1, "_l"), (-1, "_r")):
+        m = B("wing" + e); wing_part(m, 0.10, 0.03, 0.36, 9, 0.22, [0.58, 0.62, 0.67], [0.58, 0.62, 0.67], (0.02, 0.12), 2, s); m.done()
+        m = B("wing_tip" + e); wing_part(m, 0.08, 0.0, 0.26, 9, 0.30, [0.56, 0.60, 0.65], [0.03, 0.03, 0.035], (0.12, 1.25), 2, s); m.done()
+    # on the ground: a pigeon with folded wings, legs and a neck that shimmers; the head nods on its own
+    P = [(0.0, -0.15, 0.115, 0.016, 0.014), (0.25, -0.075, 0.135, 0.050, 0.044), (0.6, 0.015, 0.155, 0.064, 0.062), (0.85, 0.075, 0.182, 0.046, 0.048), (1.0, 0.10, 0.205, 0.032, 0.034)]
+    m = B("pigeon"); core(m, P, "flat#6A7078")
+    a, g = coat(along(P), 10, 12, 0.055, 0.034, lambda t, up, k: vary([0.20, 0.23, 0.28] if up < 0.2 else [0.27, 0.30, 0.35], k, 0.10), lambda t: t > 0.86); plumage(m, *a); plumage(m, *g, gloss=True)
+    for s in (1, -1):                                  # folded wings: long feathers along the flank, two dark bars
+        w = ([], [], [], [])
+        for row in range(5):
+            for q in range(5):
+                x = 0.055 - row * 0.036; z = 0.178 - q * 0.016 - row * 0.004; y = s * (0.052 + 0.012 * math.sin(q * 0.8) - row * 0.004)
+                feather(*w, (x, y, z), (x - 0.095 - row * 0.012, y * 0.72, z - 0.018), (0, s, 0.35), 0.026, [0.05, 0.055, 0.065] if row in (2, 4) else [0.33, 0.36, 0.41], 0.06)
+        plumage(m, *w); m.bar((0.0, s * 0.022, 0.10), (0.008, s * 0.024, 0.012), 0.010, "flat#C0483C", round_=True, seg=5)
+        for q in (-0.5, 0, 0.5):
+            m.bar((0.006, s * 0.024, 0.008), (0.036, s * 0.024 + q * 0.024, 0.004), 0.006, "flat#C0483C", seg=4)
+    tail = ([], [], [], [])
+    for q in range(7):
+        w = (q - 3) * 0.10; feather(*tail, (-0.12, w * 0.05, 0.122), (-0.12 - math.cos(w) * 0.13, math.sin(w) * 0.13, 0.098), (0, 0, 1), 0.030, [0.20, 0.22, 0.26], 0.03)
+    plumage(m, *tail); m.done()
+    def head(n, c, gl, bill, size, coln):
+        m = B(n); H = [(0.0, -0.028, -0.030, 0.030, 0.030), (0.4, -0.004, 0.012, 0.026, 0.028), (0.75, 0.018, 0.040, 0.026, 0.025), (1.0, 0.042, 0.038, 0.010, 0.010)]
+        H = [(t, x * size, z * size, a * size, b * size) for t, x, z, a, b in H]; core(m, H, c)
+        a, g = coat(along(H), 9, 26, 0.026 * size, 0.018 * size, lambda t, up, k: vary(coln, k, 0.08), gl); plumage(m, *a)
+        if g[0]:
+            plumage(m, *g, gloss=True)
+        bill(m)
+        for s in (1, -1):
+            m.ball(0.022 * size, s * 0.0235 * size, 0.045 * size, 0.0055 * size, "glow#E07020" if n == "pigeon_head" else "trim", sub=1)
+        m.done()
+    head("pigeon_head", "flat#5A6068", lambda t: t < 0.45, lambda m: m.bar((0.046, 0, 0.036), (0.070, 0, 0.026), 0.009, "trim", round_=True, seg=5), 1.0, [0.17, 0.19, 0.24])
+    # on the water: a drake and a duck (dark green head / all brown)
+    for n, body, flank, hd in (("duck_a", [0.24, 0.17, 0.12], [0.52, 0.51, 0.49], None), ("duck_b", [0.26, 0.17, 0.09], [0.33, 0.23, 0.13], [0.27, 0.18, 0.10])):
+        P = [(0.0, -0.27, 0.10, 0.02, 0.014), (0.2, -0.18, 0.055, 0.080, 0.055), (0.5, -0.02, 0.045, 0.115, 0.085), (0.8, 0.14, 0.055, 0.085, 0.080), (1.0, 0.20, 0.105, 0.040, 0.045)]
+        m = B(n); core(m, P, "flat#8A7A68")
+        a, _ = coat(along(P), 11, 13, 0.085, 0.052, lambda t, up, k: vary(body if up > 0.45 or t > 0.78 else flank, k, 0.12)); plumage(m, *a)
+        for s in (1, -1):
+            w = ([], [], [], [])
+            for row in range(5):
+                for q in range(4):
+                    x = 0.08 - row * 0.055; z = 0.120 - q * 0.022; y = s * (0.078 + 0.010 * q)
+                    feather(*w, (x, y, z), (x - 0.15, y * 0.72, z + 0.004), (0, s, 0.6), 0.042, [0.04, 0.10, 0.42] if (row == 3 and q > 1) else vary(body if hd else [0.36, 0.33, 0.30], row * 7 + q, 0.15), 0.05)
+            plumage(m, *w)
+        tail = ([], [], [], [])
+        for q in range(7):
+            w = (q - 3) * 0.14; feather(*tail, (-0.22, w * 0.05, 0.095), (-0.22 - math.cos(w) * 0.13, math.sin(w) * 0.13, 0.135), (0, 0, 1), 0.040, [0.75, 0.74, 0.72] if not hd else body, -0.05)
+        plumage(m, *tail); m.done()
+        def bill(m, c="flat#D8A828" if not hd else "flat#B07030"):
+            m.box(0.105, 0, 0.052, 0.085, 0.036, 0.014, c, 0.005, 1)
+        head(n + "_head", "flat#24402E" if not hd else "flat#7A5A3A", (lambda t: t > 0.12) if not hd else None, bill, 1.7, hd or [0.7, 0.7, 0.68])
+
+
+def dog():
+    c = "fur#A8743E"; d = "fur#6E4826"; m = B("dog")
+    def tube(p, mt, seg=8):
+        vs, fs = [], []
+        for x, z, ry, rz in p:
+            for k in range(seg):
+                a = 2 * math.pi * k / seg; vs.append((x, math.sin(a) * ry, z + math.cos(a) * rz))
+        for i in range(len(p) - 1):
+            for k in range(seg):
+                j = (k + 1) % seg; fs.append((i * seg + k, i * seg + j, (i + 1) * seg + j, (i + 1) * seg + k))
+        fs.append(tuple(range(seg))); fs.append(tuple((len(p) - 1) * seg + k for k in range(seg)))
+        m.mesh(vs, fs, mt, sub=1, smooth=180)
+    tube([(-0.29, 0.37, 0.05, 0.055), (-0.22, 0.365, 0.088, 0.092), (-0.05, 0.365, 0.082, 0.085), (0.12, 0.355, 0.100, 0.115), (0.22, 0.39, 0.085, 0.10), (0.29, 0.47, 0.058, 0.062), (0.33, 0.52, 0.052, 0.055)], c)
+    tube([(0.27, 0.535, 0.045, 0.045), (0.34, 0.55, 0.066, 0.062), (0.42, 0.54, 0.054, 0.050), (0.47, 0.522, 0.034, 0.032), (0.55, 0.515, 0.026, 0.026)], c)
+    m.ball(0.555, 0, 0.525, 0.017, "trim", sub=1); tube([(-0.27, 0.40, 0.030, 0.030), (-0.36, 0.47, 0.024, 0.026), (-0.43, 0.56, 0.020, 0.022), (-0.45, 0.63, 0.010, 0.012)], d)
+    for s in (1, -1):
+        m.ball(0.425, s * 0.040, 0.560, 0.010, "trim", sub=1); m.ball(0.325, s * 0.066, 0.545, 0.045, d, sx=0.7, sy=0.28, sz=1.25)
+    m.at_(0.255, 0, 0.435, 0, 38, 0); m.lathe(0, 0, 0, [(0.076, -0.012), (0.080, 0), (0.076, 0.012)], "satin#C8202A", 14); m.at_(); m.done()
 
 
 def main():
     clear()
     looks = [("#D8403C", "#2A3650", "#2A1C14", "#D8A480"), ("#3E78D0", "#4A4A52", "#5A3A20", "#B07850"), ("#F0B830", "#38445A", "#1A1614", "#8A5A3C"), ("#48A068", "#6A5A48", "#8A6030", "#E8BC98"), ("#9A5AC0", "#22262E", "#C8A050", "#D8A480"), ("#F2F2EE", "#3A5A88", "#241A14", "#6A4430")]
     for k, (a, b, c, d) in enumerate(looks):
-        person(k, "flat" + a, "flat" + b, "flat" + c, "flat" + d)
+        person(k, "flat" + a, "flat" + b, "flat" + c, "flat" + d, long_hair=k in (2, 4))
+    limbs(); birds(); dog()
     person("w", "cone", "flat#2A3A5A", "flat#2A1C14", "flat#D8A480", True)
-    m = B("dog"); m.box(0, 0, 0.24, 0.52, 0.18, 0.2, "flat#9A6A3C", 0.06, 2); m.box(0.33, 0, 0.40, 0.2, 0.15, 0.17, "flat#9A6A3C", 0.05, 2); m.box(0.45, 0, 0.42, 0.12, 0.09, 0.08, "flat#4A3220", 0.02)
-    for x in (-0.2, 0.2):
-        for y in (-0.06, 0.06):
-            m.box(x, y, 0, 0.06, 0.05, 0.27, "flat#8A5C32")
-    m.bar((-0.25, 0, 0.4), (-0.42, 0, 0.56), 0.05, "flat#9A6A3C", round_=True); m.done()
-    m = B("bird"); m.ball(0, 0, 0, 0.16, "flat#F4F4F6", sx=1.7, sy=0.7, sz=0.7); m.ball(0.26, 0, 0.05, 0.08, "flat#F4F4F6", sub=1); m.bar((0.3, 0, 0.05), (0.42, 0, 0.03), 0.035, "flat#F0A020"); m.mesh([(-0.2, 0.05, 0), (-0.2, -0.05, 0), (-0.45, -0.1, 0), (-0.45, 0.1, 0)], [(0, 1, 2, 3)], "flat#5A6068"); m.done()
-    m = B("wing"); m.mesh([(0.12, 0, 0), (-0.14, 0, 0), (-0.10, 0.4, 0.03), (0.10, 0.38, 0.03), (-0.14, 0.72, 0)], [(0, 1, 2, 3), (3, 2, 4)], "flat#D8DCE2"); m.done()
     m = B("boat"); boat(m, 1.0); m.done()
     # --- street
     m = B("lamp"); m.cyl(0, 0, 0, 0.13, 0.35, "trim", seg=10, r2=0.09); m.cyl(0, 0, 0.3, 0.055, 4.2, "trim", seg=8, r2=0.04); m.bar((0, 0, 4.45), (0, -0.95, 4.72), 0.055, "trim", round_=True); m.box(0, -1.15, 4.66, 0.24, 0.62, 0.09, "trim", 0.03, 2); m.box(0, -1.17, 4.645, 0.17, 0.48, 0.02, "nightlamp"); m.done()

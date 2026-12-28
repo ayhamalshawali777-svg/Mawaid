@@ -3,6 +3,7 @@ render_mode cull_disabled, depth_draw_opaque;
 global uniform float wind;
 global uniform float snow;
 global uniform float wet;
+#include "res://shaders/rays.gdshaderinc"
 uniform sampler2D waves : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 uniform sampler2D depth : hint_depth_texture, repeat_disable, filter_nearest;
@@ -48,4 +49,34 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = 0.55;
 	ALPHA = 1.0;
+	if (rt_on > 0.5 && f < 0.7) {
+		// the mirror image: first along the picture (cars, people, bridges: exactly as they are), then through the map of the town
+		vec3 r = reflect(-VIEW, normalize(mix(normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz), NORMAL, 0.55)));
+		vec3 rw = (INV_VIEW_MATRIX * vec4(r, 0.0)).xyz;
+		rw.y = abs(rw.y) + 0.01;
+		vec4 hit = rt_trace(w, normalize(rw), 26);
+		if (rt_on > 1.5) {
+			vec3 q = VERTEX;
+			float st = 0.35;
+			for (int k = 0; k < 22; k++) {
+				q += r * st;
+				st *= 1.16;
+				vec4 sp = PROJECTION_MATRIX * vec4(q, 1.0);
+				vec2 s2 = sp.xy / sp.w * 0.5 + 0.5;
+				if (sp.w <= 0.0 || s2.x < 0.0 || s2.y < 0.0 || s2.x > 1.0 || s2.y > 1.0) { break; }
+				float ds = texture(depth, s2).r;
+				vec4 vs = INV_PROJECTION_MATRIX * vec4(s2 * 2.0 - 1.0, ds, 1.0);
+				float behind = vs.z / vs.w - q.z;
+				if (behind > 0.02 && behind < st * 1.6 + 0.4) {
+					vec3 wp = (INV_VIEW_MATRIX * vec4(vs.xyz / vs.w, 1.0)).xyz;
+					if (wp.y > w.y + 0.12) {
+						vec2 rim = smoothstep(vec2(0.0), vec2(0.08), s2) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - s2);
+						hit = mix(hit, vec4(textureLod(screen, s2, 0.0).rgb, 1.0), rim.x * rim.y);
+					}
+					break;
+				}
+			}
+		}
+		RADIANCE = vec4(hit.rgb, hit.a);
+	}
 }

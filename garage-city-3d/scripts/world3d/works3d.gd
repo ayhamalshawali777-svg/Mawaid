@@ -256,7 +256,7 @@ func _job(job: Dictionary, bare: Dictionary) -> void:
 		if on and q == 1:                                # two workers walk beside it
 			for k in 2:
 				var side := 2.6 if k == 0 else -2.6
-				crowd.person("w", t * Vector3(-1.6 + k * 1.2, 0.0, side), t.basis.get_euler().y, sin(_t * 6.0 + k), 0.5 + 0.4 * sin(_t * 5.0 + k))
+				crowd.person("w", t * Vector3(-1.6 + k * 1.2, 0.0, side), t.basis.get_euler().y, 0.0, 0.5 + 0.4 * sin(_t * 5.0 + k), 1.0, (t.origin.x + t.origin.z) / (4.0 * Crowd.STEP) * signf(t.basis.x.x + t.basis.x.z + 0.001) + k * 0.4)
 
 
 func _cell_of(px: Vector2) -> int:

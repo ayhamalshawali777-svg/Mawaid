@@ -5,6 +5,7 @@ const W3 = preload("res://scripts/world3d/w3.gd")
 const D = preload("res://scripts/core/data.gd")
 const Mats = preload("res://scripts/world3d/mats.gd")
 const Models = preload("res://scripts/world3d/models.gd")
+const Crowd = preload("res://scripts/world3d/crowd.gd")
 const Art = preload("res://scripts/game/art.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const Save = preload("res://scripts/systems/save.gd")
@@ -12,6 +13,8 @@ const Ach = preload("res://scripts/core/achievements.gd")
 const Venues = preload("res://scripts/core/venues.gd")
 const PIT := 16.5 * W3.K
 const VARIANTS := 8
+## Colours of the neon tubes of the garages.
+const NEON := [Color(0.0, 0.22, 1.0), Color(1.0, 0.30, 0.0), Color(0.0, 1.0, 0.24), Color(1.0, 0.0, 0.04), Color(0.0, 0.80, 1.0), Color(1.0, 0.0, 0.10)]
 
 var sim
 var theme := "meadow"
@@ -24,11 +27,16 @@ var _hkey := 0
 var _lkey := 0
 var _lamps: Array = []
 var _omni: Array = []
-var _signals: Array = []        # [cell, axis, [red, yellow, green]]
+var _signals: Array = []        # {at, cell, axis}
+var _poles: Array = []
+var _lights := Crowd.new()      # the lamps of the signals that are on
+var _shafts: Array = []         # cones of light under the street lamps
 var _skey := 0
 var _ver := -1
 var _wheels: Array = []         # ferris wheels that turn
 var _lang := ""
+var _bright := 0.0
+var _signs_of := -1
 
 
 var _tops := {}
@@ -38,6 +46,7 @@ func setup(s, theme_name: String, r) -> void:
 	sim = s
 	theme = theme_name
 	roads = r
+	add_child(_lights)
 
 
 static func variant(b) -> int:
@@ -100,7 +109,8 @@ func update(delta: float, t: float) -> void:
 		if is_instance_valid(w):
 			w.rotation.z += delta * 0.16
 			for c in w.get_children():
-				c.rotation.z = -w.rotation.z
+				if not c.has_meta("shadow"):
+					c.rotation.z = -w.rotation.z
 	_switch_signals(t)
 
 
@@ -161,6 +171,34 @@ func _garage(b) -> void:
 	garages[b] = {"node": g, "key": key}
 
 
+static var _shutter: BoxMesh
+static var _frames := {}
+
+
+## Neon tubes in the colour of the service: around the sign and along the edge of the roof.
+static func _tubes(type: int) -> MeshInstance3D:
+	if not _frames.has(type):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var w := 3.78
+		for q: Array in [[Vector3(-w, 5.90, -1.10), Vector3(w, 5.90, -1.10)], [Vector3(-w, 7.62, -1.10), Vector3(w, 7.62, -1.10)], [Vector3(-w, 5.90, -1.10), Vector3(-w, 7.62, -1.10)], [Vector3(w, 5.90, -1.10), Vector3(w, 7.62, -1.10)],
+				[Vector3(-7.0, 4.53, -0.66), Vector3(7.0, 4.53, -0.66)]]:
+			var c := CapsuleMesh.new()
+			c.radius = 0.045
+			c.height = (q[0] as Vector3).distance_to(q[1])
+			c.radial_segments = 8
+			c.rings = 2
+			var up: Vector3 = ((q[1] as Vector3) - q[0]).normalized()
+			var b := Basis() if absf(up.y) > 0.9 else Basis(Vector3(0, 0, 1), PI * 0.5)
+			st.append_from(c, 0, Transform3D(b, ((q[0] as Vector3) + q[1]) * 0.5))
+		st.set_material(Mats.neon(NEON[type]))
+		_frames[type] = st.commit()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _frames[type]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
 static func bay_at(k: int) -> Vector3:
 	return Vector3(-8.0 + 15.0 * W3.K + k * PIT, 0.13, 2.95)
 
@@ -168,14 +206,16 @@ static func bay_at(k: int) -> Vector3:
 ## A garage with its open bays, its sign and its turbo units.
 static func make_garage(type: int, bays: int, turbo: int, bare := false) -> Node3D:
 	var g := Node3D.new()
-	g.add_child(Models.node("garage_%d" % type))
+	g.add_child(Models.shade(Models.node("garage_%d" % type)))
 	if bare:
 		return g
+	g.add_child(_tubes(type))
 	for k in range(bays, 4):                              # not built yet: the shutter is down
 		var s := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(2.9, 3.3, 0.12)
-		s.mesh = bm
+		if _shutter == null:                               # one mesh for all: the copies are drawn together
+			_shutter = BoxMesh.new()
+			_shutter.size = Vector3(2.9, 3.3, 0.12)
+		s.mesh = _shutter
 		s.material_override = Mats.of("metal#9FA6AE")
 		s.position = Vector3(bay_at(k).x, 1.75, -0.72)
 		g.add_child(s)
@@ -191,6 +231,7 @@ static func make_garage(type: int, bays: int, turbo: int, bare := false) -> Node
 	l.width = 820
 	l.modulate = Color(0.75, 0.06, 0.08) if type == D.T_ER else Color.WHITE
 	l.position = Vector3(0, 6.7, -0.38)
+	l.name = "sign"
 	l.double_sided = false
 	l.shaded = false
 	g.add_child(l)
@@ -261,9 +302,9 @@ func _landmark(b) -> void:
 
 static func make_landmark(lm: String, vid: int) -> Node3D:
 	var g := Node3D.new()
-	g.add_child(Models.node(("venue_%d" % vid) if lm == "venue" else lm))
+	g.add_child(Models.shade(Models.node(("venue_%d" % vid) if lm == "venue" else lm)))
 	if lm == "venue" and str(Venues.def(vid)["extra"]) == "ferris":
-		var w := Models.node("ferris")
+		var w := Models.shade(Models.node("ferris"))
 		w.position = Vector3(3.9, 6.1, 4.4)
 		w.set_meta("wheel", true)
 		g.add_child(w)
@@ -336,6 +377,21 @@ func _place_lamps() -> void:
 				others[kind].append(Transform3D(Basis(Vector3.UP, atan2(-f.x, -f.z)), at + r * 1.6))
 			break
 	others[model] = tr
+	_shafts.clear()
+	if real and not tr.is_empty():                         # the light of every lamp can be seen in the air
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = Mats.cone(4.75, 0.56, 0.045, Color(1.0, 0.80, 0.52), true) if model == "lamp" else Mats.cone(3.3, 0.85, 0.05, Color(1.0, 0.76, 0.46), true)
+		mm.instance_count = tr.size()
+		for k in tr.size():
+			mm.set_instance_transform(k, (tr[k] as Transform3D) * Transform3D(Basis(), Vector3(0, 4.66, -1.17) if model == "lamp" else Vector3(0, 3.25, 0)))
+		var ci := MultiMeshInstance3D.new()
+		ci.multimesh = mm
+		ci.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		ci.visible = false
+		add_child(ci)
+		_lamps.append(ci)
+		_shafts.append(ci)
 	for n in others:
 		if not others[n].is_empty():
 			var mi := Models.many(n, others[n])
@@ -349,21 +405,31 @@ func light(n: float, power: float) -> void:
 	for o in _omni:
 		o.light_energy = e
 		o.visible = e > 0.01
+	for c in _shafts:
+		c.visible = e > 0.01
+	var bright := 1.0 + 0.7 * smoothstep(0.3, 0.6, n) * power             # the lettering is lit from within after dark
+	if absf(bright - _bright) > 0.02 or _signs_of != garages.size():
+		_bright = bright
+		_signs_of = garages.size()
+		for b in garages:
+			var l := (garages[b]["node"] as Node3D).get_node_or_null("sign") as Label3D
+			if l != null:
+				var c: Color = Color(0.75, 0.06, 0.08) if b.type == D.T_ER else Color.WHITE
+				l.modulate = Color(c.r * bright, c.g * bright, c.b * bright)
 
 
 func _place_signals() -> void:
-	for s in _signals:
-		s["node"].queue_free()
+	for n in _poles:
+		n.queue_free()
+	_poles.clear()
 	_signals.clear()
+	var islands: Array = []
+	var poles: Array = []
 	for i in sim.NCELLS:
 		if sim.road[i] == 0:
 			continue
 		if sim.ctrl[i] == 2:
-			var g := Models.node("island")
-			g.scale = Vector3(0.78, 1.0, 0.78)
-			g.position = W3.cell(i, W3.ROAD_Y - 0.02)
-			add_child(g)
-			_signals.append({"node": g, "cell": -1})
+			islands.append(Transform3D(Basis.from_scale(Vector3(0.78, 1.0, 0.78)), W3.cell(i, W3.ROAD_Y - 0.02)))
 		elif sim.ctrl[i] == 1:
 			for d in 4:
 				var n: int = sim.step_cell(i, d)
@@ -371,27 +437,20 @@ func _place_signals() -> void:
 					continue
 				var f := W3.dir3(d)
 				var right := Vector3(f.z, 0, -f.x)               # right-hand side for somebody who comes from there
-				var g := make_signal()
-				g.position = W3.cell(i, W3.WALK_Y) + f * 3.72 + right * 3.72
-				g.rotation.y = atan2(f.x, f.z)
-				add_child(g)
-				_signals.append({"node": g, "cell": i, "axis": d >> 1, "lamps": [g.get_child(1), g.get_child(2), g.get_child(3)]})
-
-
-static func make_signal() -> Node3D:
-	var g := Node3D.new()
-	for n in ["signal", "sig_r", "sig_y", "sig_g"]:
-		var m := Models.node(n)
-		g.add_child(m)
-	return g
+				var at := Transform3D(Basis(Vector3.UP, atan2(f.x, f.z)), W3.cell(i, W3.WALK_Y) + f * 3.72 + right * 3.72)
+				poles.append(at)
+				_signals.append({"at": at, "cell": i, "axis": d >> 1})
+	for e: Array in [["island", islands], ["signal", poles]]:
+		if not e[1].is_empty():
+			var mi := Models.many(e[0], e[1])
+			add_child(mi)
+			_poles.append(mi)
 
 
 func _switch_signals(t: float) -> void:
 	var dark: bool = sim.is_blackout()
 	for s in _signals:
 		var i: int = s["cell"]
-		if i < 0:
-			continue
 		var on := [false, false, false]
 		if dark:
 			on[1] = int(t * 2.0) % 2 == 0
@@ -399,4 +458,7 @@ func _switch_signals(t: float) -> void:
 			var st: int = sim.signal_state(i)
 			on = [st != s["axis"], false, st == s["axis"]]
 		for k in 3:
-			(s["lamps"][k] as Node3D).visible = on[k]
+			if on[k]:
+				var n: String = ["sig_r", "sig_y", "sig_g"][k]
+				_lights.add(n, (s["at"] as Transform3D) * Transform3D(Basis(), Models.place(n)))
+	_lights.flush()

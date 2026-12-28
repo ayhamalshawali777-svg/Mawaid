@@ -20,6 +20,7 @@ var crowd := Crowd.new()
 var night := 0.0
 var away := false                    # not during the film
 var _yaw := {"amb": 0.0, "fire": 0.0}
+var _rot := {"amb": Quaternion(), "fire": Quaternion()}
 var _was := {"amb": false, "fire": false}
 var _fire := Node3D.new()            # flames, smoke and light over the burning house
 var _flames: Array = []
@@ -36,6 +37,7 @@ func setup(s, c, b) -> void:
 	crowd.have("ambulance", Models.swapped(Models.union(["ambulance", "ambulance_x", "ambulance_w"]), Mats.of("paint"), Mats.paint(Color(0.95, 0.96, 0.98))))
 	crowd.have("firetruck", Models.union(["firetruck", "firetruck_w"]))
 	crowd.have("beam", (cars.crowd._mm["beam"] as MultiMesh).mesh, true, false)
+	crowd.have("rays", (cars.crowd._mm["rays"] as MultiMesh).mesh, true, false)
 	if bool(s.st.get("fire", false)):
 		_make_fire()
 
@@ -62,6 +64,7 @@ func _vehicle(e, t: float, dt: float) -> void:
 	var on: bool = e.out()
 	if on and not _was[e.kind]:
 		_yaw[e.kind] = W3.yaw(e.angle)
+		_rot[e.kind] = Quaternion(Vector3.UP, _yaw[e.kind])
 	_was[e.kind] = on
 	if not on:
 		return
@@ -69,9 +72,12 @@ func _vehicle(e, t: float, dt: float) -> void:
 	var up: float = clampf(e.yard * 4.0, 0.0, 1.0) if e.state != "care" else e.aside * 0.6
 	tr.origin.y = lerpf(tr.origin.y, maxf(tr.origin.y, LOT_Y), up)
 	if dt > 0.0:
-		_yaw[e.kind] = lerp_angle(_yaw[e.kind], W3.yaw(e.angle), clampf(dt * 9.0, 0.0, 1.0))
+		var want := Quaternion(Vector3.UP, W3.yaw(e.angle)) * Quaternion(Vector3(0, 0, 1), asin(clampf(tr.basis.x.y, -0.7, 0.7)))
+		_rot[e.kind] = (_rot[e.kind] as Quaternion).slerp(want, clampf(dt * 9.0, 0.0, 1.0)).normalized()
+		var ahead: Vector3 = _rot[e.kind] * Vector3(1, 0, 0)
+		_yaw[e.kind] = atan2(-ahead.z, ahead.x)
 	var yaw: float = _yaw[e.kind]
-	tr.basis = Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), asin(clampf(tr.basis.x.y, -0.7, 0.7)))
+	tr.basis = Basis(_rot[e.kind] as Quaternion)
 	crowd.add(LOOK[e.kind], tr)
 	if e.state == "care" or e.siren():
 		var l := int(t * 5.0) % 2 == 0
@@ -79,6 +85,8 @@ func _vehicle(e, t: float, dt: float) -> void:
 		crowd.add("beam", Transform3D(Basis(Vector3.UP, yaw + (PI * 0.5 if l else -PI * 0.5)), tr.origin + Basis(Vector3.UP, yaw) * Vector3(0.8, 0.12, -3.2 if l else 3.2)), col * (1.0 if e.state != "care" else 0.6))
 	if night > 0.35:
 		crowd.add("beam", Transform3D(tr.basis, tr.origin + tr.basis * Vector3(7.0, 0.1, 0)), Color(1.0, 0.92, 0.75) * night * 0.6)
+		if cars.air:
+			crowd.add("rays", Cars3D.rays(tr.origin + tr.basis * Vector3(LENGTH[e.kind] * 0.5 + 0.9, 0.9, 0), tr.basis), Color(1.0, 0.92, 0.75) * night * 1.2)
 
 
 ## Both bays hold a vehicle; the one that is out has left its own empty.
@@ -121,15 +129,27 @@ func _crew(e, t: float) -> void:
 		var hy := atan2(-way.z, way.x)
 		crowd.add("stretcher", Transform3D(Basis(Vector3.UP, hy), at))
 		for s in [-1.0, 1.0]:
-			var busy := 0.0 if walk else 0.9 + 0.35 * sin(t * 5.0 + s)
-			crowd.person("m", at + way * 1.35 * s, hy + (0.0 if walk else (PI if s > 0.0 else 0.0)), sin(t * 9.0 + s) if walk else 0.0, busy)
+			var side := Vector3(-way.z, 0, way.x)
+			var hold: Array = []
+			if walk:                                    # both hands on the handles of the stretcher
+				hold = [at + way * 0.98 * s - side * 0.27 + Vector3(0, 0.80, 0), at + way * 0.98 * s + side * 0.27 + Vector3(0, 0.80, 0)]
+				var going: float = at.distance_to(back) / (4.0 * Crowd.STEP)
+				crowd.person("m", at + way * 1.32 * s, hy, 0.0, 0.0, 1.0, going * (1.0 if u < 0.5 else -1.0) + 0.25 * s, hold)
+			else:                                       # they care for somebody: hands on the blanket
+				for q in [-1.0, 1.0]:
+					hold.append(at - way * 0.25 * s + side * 0.14 * q * s + Vector3(0, 0.95 + 0.05 * sin(t * 5.0 + s * 1.7 + q), 0) + way * 0.05 * cos(t * 3.1 + q))
+				crowd.person("m", at - way * 0.25 * s + side * 0.62 * s, atan2(side.z * s, -side.x * s), 0.0, 0.0, 1.0, NAN, hold)
 		return
 	for s in [-1.0, 1.0]:                                     # two with a hose, one gives directions
 		var at: Vector3 = _hose(e, float(s)) + Vector3(0, 0.16, 0)
 		var look: Vector3 = (home - at) * Vector3(1, 0, 1)
-		crowd.person("f", at, atan2(-look.z, look.x), 0.0, 1.45 + 0.05 * sin(t * 7.0 + s))
+		var f := look.normalized()
+		var r := Vector3(-f.z, 0, f.x)
+		var tip := at + f * 0.55 + Vector3(0, 1.28 + 0.015 * sin(t * 17.0 + s), 0)       # one hand at the nozzle, one behind it on the hose
+		crowd.person("f", at, atan2(-f.z, f.x), 0.55, 0.0, 1.0, NAN, [tip - f * 0.36 - r * 0.02 - Vector3(0, 0.13, 0), tip])
 	var chief := _hose(e, 1.0) + along * (1.5 if along.dot(to) < 0.5 else -2.4) - to * 0.9 + Vector3(0, 0.16, 0)
-	crowd.person("f", chief, atan2(-to.z, to.x) + 0.3, 0.0, 1.2 + 0.7 * sin(t * 3.0))
+	var point := chief + to * 0.55 + Vector3(0, 1.45 + 0.28 * sin(t * 3.0), 0)              # shows the way with one arm
+	crowd.person("f", chief, atan2(-to.z, to.x) + 0.3, 0.0, 0.0, 1.0, NAN, [null, point])
 
 
 ## Where the two with the hoses stand: in front of and behind the engine, or beside it when the street ends at the house.

@@ -21,6 +21,8 @@ const DEFAULT_SETTINGS := {
 	"backup_email": "",    # optional address the player typed to e-mail a backup code to; stays on the device
 	"finger_offset": true,
 	"show_fps": false,
+	"rays": true,        # ray-traced reflections (medium and high quality)
+	"motion_blur": true,  # medium and high quality
 	"fx": true,          # moving life: leaves, birds, smoke, rain
 	"symbols": false,     # draw the service symbol on cars (helps colour-blind players)
 	"vibrate": true,

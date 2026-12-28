@@ -3,6 +3,8 @@ extends Node3D
 
 const Save = preload("res://scripts/systems/save.gd")
 const Mats = preload("res://scripts/world3d/mats.gd")
+const Air = preload("res://scripts/world3d/air.gd")
+const MotionBlur = preload("res://scripts/world3d/motion_blur.gd")
 
 var world := WorldEnvironment.new()
 var env := Environment.new()
@@ -24,6 +26,10 @@ var _bolt := 9.0
 var _shown_hour := -99.0
 signal thunder
 var _sky_h := -1.0
+var _far := Color(0.62, 0.76, 0.92)            # colour of the air in front of far hills
+var _far_e := 1.0
+const SKY_POWER := 9.0
+var blur := MotionBlur.new()
 
 
 func setup(theme_name: String, weather_name: String) -> void:
@@ -38,16 +44,16 @@ func setup(theme_name: String, weather_name: String) -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_white = 6.0
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES      # the film curve of the cinema: deep shadows, lights that burn out softly
+	env.tonemap_white = 7.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.08
-	env.adjustment_contrast = 1.06
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_sky_affect = 0.0
 	world.environment = env
 	world.camera_attributes = cam_attr
+	world.compositor = Compositor.new()
+	world.compositor.compositor_effects = [blur]
 	add_child(world)
 	for l: DirectionalLight3D in [sun, moon]:
 		l.shadow_enabled = true
@@ -87,9 +93,15 @@ func quality() -> void:
 	env.glow_bloom = 0.03
 	env.glow_hdr_threshold = 1.1
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT if q < 0 else Environment.GLOW_BLEND_MODE_ADDITIVE
-	env.volumetric_fog_enabled = q >= 2 and weather in ["fog", "nightfog", "storm"]
-	env.volumetric_fog_density = 0.006
-	env.volumetric_fog_length = 260.0
+	env.volumetric_fog_enabled = q >= 2                  # light becomes visible in the air: shafts between the houses
+	env.volumetric_fog_length = 200.0
+	env.volumetric_fog_detail_spread = 1.6
+	env.volumetric_fog_anisotropy = 0.55
+	env.volumetric_fog_ambient_inject = 0.05
+	env.volumetric_fog_sky_affect = 0.0
+	var rays: bool = q >= 1 and bool(Save.get_setting("rays"))
+	RenderingServer.global_shader_parameter_set("rt_on", (2.0 if q >= 2 else 1.0) if rays else 0.0)
+	blur.enabled = q >= 1 and bool(Save.get_setting("motion_blur"))
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][q]
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][q], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
@@ -112,8 +124,12 @@ func set_hour(h: float, pw: float) -> void:
 	var dull: float = {"rain": 0.75, "fog": 0.7, "snow": 0.45, "sand": 0.45}.get(weather, 0.0)
 	# the sun stays at the viewer's right: straight behind him the houses would hide their own shadows
 	sun.rotation_degrees = Vector3(-maxf(9.0, 12.0 + 37.0 * el), lerpf(98.0, 40.0, u), 0)
-	sun.light_color = Color(1.0, 0.955, 0.88).lerp(Color(1.0, 0.74, 0.5), warm).lerp(Color(0.8, 0.86, 0.95), dull * 0.7)
-	sun.light_energy = (1.0 - night) * lerpf(2.45, 1.7, warm) * (1.0 - dull * 0.72)
+	# how high it stands for the air (the lamp stays a little higher so that the streets are not all shadow)
+	var at := Basis.from_euler(Vector3(-deg_to_rad(3.0 + 48.0 * el), sun.rotation.y, 0)).z
+	var air := clampf((1.0 - night) * (1.0 - dull * 1.25), 0.0, 1.0)
+	var haze: float = {"snow": 1.6, "fog": 3.0, "rain": 2.0}.get(weather, 1.0)
+	sun.light_color = Air.sunlight(at.y, haze).linear_to_srgb().lerp(Color(1, 0.97, 0.93), 0.30).lerp(Color(0.8, 0.86, 0.95), dull * 0.7)
+	sun.light_energy = (1.0 - night) * lerpf(2.5, 1.9, warm) * (1.0 - dull * 0.72)
 	sun.visible = sun.light_energy > 0.01
 	sun.light_volumetric_fog_energy = 1.0
 	moon.light_energy = night * (1.15 if weather != "storm" else 0.7)
@@ -130,6 +146,16 @@ func set_hour(h: float, pw: float) -> void:
 		sky_mat.set_shader_parameter("top", top)
 		sky_mat.set_shader_parameter("horizon", hor)
 		sky_mat.set_shader_parameter("ground", hor.darkened(0.45))
+		sky_mat.set_shader_parameter("sun_dir", at)
+		sky_mat.set_shader_parameter("air", 0.0 if weather == "sand" else air)
+		sky_mat.set_shader_parameter("haze", haze)
+		sky_mat.set_shader_parameter("power", SKY_POWER)
+		# far hills fade into the light that the air itself scatters
+		var side := Vector3(-at.x, 0.06, -at.z)
+		var far := Air.scatter(side.rotated(Vector3.UP, 0.9), at, SKY_POWER, haze).lerp(hor.srgb_to_linear(), 1.0 - air if weather != "sand" else 1.0)
+		_far_e = maxf(far.r, maxf(far.g, far.b))
+		_far = (far / maxf(_far_e, 0.001)).linear_to_srgb()
+		_far.a = 1.0
 		sky_mat.set_shader_parameter("sun_col", sun.light_color)
 		sky_mat.set_shader_parameter("dark", night)
 		sky_mat.set_shader_parameter("cloud", {"clear": 0.42, "night": 0.3, "sand": 0.2}.get(weather, 0.95))
@@ -137,12 +163,22 @@ func set_hour(h: float, pw: float) -> void:
 	env.ambient_light_color = Color(0.72, 0.8, 0.95).lerp(Color(0.24, 0.32, 0.52), night)
 	env.ambient_light_energy = lerpf(0.72, 1.0, night)
 	env.background_energy_multiplier = 1.0
-	env.tonemap_exposure = lerpf(0.74 if theme == "snow" else 0.9 if theme == "desert" else 1.0, 1.2 if theme == "snow" else 1.5, night)
-	env.tonemap_exposure *= 1.0 + (0.75 * dull * (1.0 - night) if weather in ["rain", "fog"] else 0.0) + 0.5 * warm * (1.0 - night)
-	env.glow_hdr_threshold = lerpf(3.2, 1.25, night)      # white walls in the sun must not glow, windows at night should
-	env.adjustment_saturation = lerpf(1.08, 0.88, night)
-	env.fog_light_color = hor
-	env.fog_light_energy = 1.0
+	env.tonemap_exposure = lerpf(0.66 if theme == "snow" else 0.80 if theme == "desert" else 0.88, 1.15 if theme == "snow" else 1.45, night)
+	env.tonemap_exposure *= 1.0 + (0.45 * dull * (1.0 - night) if weather in ["rain", "fog"] else 0.0) + 0.5 * warm * (1.0 - night)
+	env.glow_hdr_threshold = lerpf(3.2, 1.0, night)      # white walls in the sun must not glow, windows at night should
+	env.adjustment_saturation = lerpf(0.80, 0.92, night)      # ACES makes colours fuller by itself
+	env.fog_light_color = _far
+	env.fog_light_energy = _far_e
+	env.volumetric_fog_albedo = Color(1, 1, 1)
+	env.volumetric_fog_density = {"fog": 0.006, "nightfog": 0.006, "storm": 0.005, "rain": 0.0022, "sand": 0.004}.get(weather, 0.0007 + 0.0016 * warm)
+	sun.light_volumetric_fog_energy = 1.0 + warm
+	RenderingServer.global_shader_parameter_set("rt_sun", at if night < 0.5 else moon.basis.z)
+	var lamp: DirectionalLight3D = sun if night < 0.5 else moon
+	var lc := lamp.light_color.srgb_to_linear() * lamp.light_energy
+	RenderingServer.global_shader_parameter_set("rt_light", Vector3(lc.r, lc.g, lc.b))
+	var sc := env.ambient_light_color.srgb_to_linear() * env.ambient_light_energy
+	RenderingServer.global_shader_parameter_set("rt_sky", Vector3(sc.r, sc.g, sc.b))
+	RenderingServer.global_shader_parameter_set("rt_lamps", smoothstep(0.3, 0.6, night) * pw)
 	env.fog_sun_scatter = 0.12 * (1.0 - night)
 	_fog = {"fog": 0.0048, "nightfog": 0.0045, "sand": 0.0042, "rain": 0.0014, "storm": 0.0018, "snow": 0.0019}.get(weather, 0.0009)
 	env.fog_aerial_perspective = 0.35

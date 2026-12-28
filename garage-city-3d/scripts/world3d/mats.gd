@@ -107,6 +107,57 @@ static func glow(c: Color, energy: float, base := Color(0, 0, 0, 0)) -> Standard
 	return m
 
 
+## Adds a fine relief (threads, brush marks, tread): `size` = metres of one tile of the picture.
+static func fine(m: StandardMaterial3D, relief: String, size: float, depth: float) -> StandardMaterial3D:
+	m.normal_enabled = true
+	m.normal_texture = load(TEX + relief + "_n.webp")
+	m.normal_scale = depth
+	m.uv1_scale = Vector3.ONE / size
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return m
+
+
+## A neon tube: a coloured glass by day, light after dark (when there is electricity).
+static func neon(c: Color, strength := 1.25) -> ShaderMaterial:
+	var key := "neon:%s:%.1f" % [c.to_html(), strength]
+	if not _cache.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/lamp.gdshader")
+		m.set_shader_parameter("lamp", c)
+		m.set_shader_parameter("strength", strength)
+		m.set_shader_parameter("tube", 1.0)
+		_cache[key] = m
+	return _cache[key]
+
+
+static var _cones := {}
+
+
+## A cone of light in the air whose tip is at the origin and that opens downwards (see cone.gdshader).
+static func cone(length: float, slope: float, strength: float, tint: Color, street: bool) -> Mesh:
+	var key := [length, slope, strength, tint, street]
+	if not _cones.has(key):
+		var c := CylinderMesh.new()
+		c.top_radius = 0.0
+		c.height = length
+		c.bottom_radius = length * slope / cos(PI / 20.0)
+		c.radial_segments = 20
+		c.rings = 0
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.append_from(c, 0, Transform3D(Basis(), Vector3(0, -length * 0.5, 0)))
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/cone.gdshader")
+		m.set_shader_parameter("len", length)
+		m.set_shader_parameter("slope", slope)
+		m.set_shader_parameter("strength", strength)
+		m.set_shader_parameter("tint", tint)
+		m.set_shader_parameter("street", 1.0 if street else 0.0)
+		st.set_material(m)
+		_cones[key] = st.commit()
+	return _cones[key]
+
+
 ## Car paint: a coloured layer with fine flakes under clear lacquer.
 static func paint(c: Color) -> StandardMaterial3D:
 	var key := "paint:" + c.to_html()
@@ -143,10 +194,29 @@ static func _make(n: String) -> Material:
 		var p := n.split("#")
 		if p[0] == "flat":
 			return plain(Color(p[1]), 0.65)
+		if p[0] == "cloth":
+			return fine(plain(Color(p[1]), 0.86), "weave", 0.22, 0.7)
+		if p[0] == "skin":                    # light goes a little way into skin: soft edges, a warm glow
+			var sk := fine(plain(Color(p[1]), 0.52), "skin", 0.10, 0.5)
+			sk.subsurf_scatter_enabled = true
+			sk.subsurf_scatter_strength = 0.35
+			sk.subsurf_scatter_skin_mode = true
+			sk.rim_enabled = true
+			sk.rim = 0.25
+			sk.rim_tint = 0.7
+			return sk
+		if p[0] == "fur":
+			var fu := fine(plain(Color(p[1]), 0.92), "brushed", 0.16, 1.0)
+			fu.rim_enabled = true
+			fu.rim = 0.45
+			fu.rim_tint = 0.6
+			return fu
+		if p[0] == "neon":
+			return neon(Color(p[1]))
 		if p[0] == "satin":
 			return plain(Color(p[1]), 0.32)
 		if p[0] == "glow":
-			return glow(Color(p[1]), 2.4)
+			return glow(Color(p[1]), 1.6)
 		if p[0] == "roof":
 			return surface("tiles", Color(p[1]))
 		if p[0] == "wet":
@@ -176,9 +246,9 @@ static func _make(n: String) -> Material:
 		"mirror":
 			return plain(Color(0.7, 0.75, 0.8), 0.05, 1.0)
 		"tyre":
-			return plain(Color(0.03, 0.03, 0.033), 0.88)
+			return fine(plain(Color(0.03, 0.03, 0.033), 0.84), "rubber", 0.5, 1.0)
 		"rim":
-			return plain(Color(0.72, 0.74, 0.77), 0.28, 0.9)
+			return fine(plain(Color(0.72, 0.74, 0.77), 0.26, 1.0), "brushed", 0.4, 0.35)
 		"trim":
 			return plain(Color(0.035, 0.037, 0.042), 0.6)
 		"seam":
@@ -186,7 +256,7 @@ static func _make(n: String) -> Material:
 		"chrome":
 			return plain(Color(0.86, 0.88, 0.9), 0.14, 1.0)
 		"steel":
-			return plain(Color(0.46, 0.48, 0.52), 0.42, 0.85)
+			return fine(plain(Color(0.46, 0.48, 0.52), 0.38, 1.0), "brushed", 0.6, 0.6)
 		"rail":
 			return plain(Color(0.55, 0.53, 0.52), 0.3, 0.9)
 		"plate":
@@ -194,11 +264,11 @@ static func _make(n: String) -> Material:
 		"track":
 			return plain(Color(0.07, 0.068, 0.065), 0.8, 0.2)
 		"drum":
-			return plain(Color(0.42, 0.43, 0.45), 0.36, 0.8)
+			return fine(plain(Color(0.42, 0.43, 0.45), 0.34, 1.0), "brushed", 0.6, 0.6)
 		"tar":
 			return surface("asphalt", Color(0.5, 0.5, 0.52))
 		"bellows":
-			return plain(Color(0.08, 0.08, 0.09), 0.9)
+			return fine(plain(Color(0.08, 0.08, 0.09), 0.9), "rubber", 0.5, 0.5)
 		"cone":
 			return plain(Color(1.0, 0.33, 0.04), 0.55)
 		"machine":
@@ -260,6 +330,16 @@ static func _make(n: String) -> Material:
 		"gold":
 			return plain(Color(1.0, 0.72, 0.18), 0.22, 0.85)
 		"skin":
-			return plain(Color(0.78, 0.56, 0.43), 0.6)
+			return of("skin#C78F6E")
+		"limb":                              # arms and legs: the colour comes with every single copy
+			var li := fine(plain(Color.WHITE, 0.8), "weave", 0.22, 0.5)
+			li.vertex_color_use_as_albedo = true
+			li.vertex_color_is_srgb = true
+			return li
+		"feather", "feather_gloss":
+			var fe := ShaderMaterial.new()
+			fe.shader = load("res://shaders/feather.gdshader")
+			fe.set_shader_parameter("gloss", 1.0 if n == "feather_gloss" else 0.0)
+			return fe
 	push_warning("no material called " + n)
 	return plain(Color(1, 0, 1))

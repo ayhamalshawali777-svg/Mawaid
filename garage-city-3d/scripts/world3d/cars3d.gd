@@ -28,6 +28,7 @@ var bays := {}                       # entry of a bay -> {b, k, look, col, from,
 var gone := {}                       # born -> last place of a car that drove into a garage
 var spots := {}                      # car -> place above its roof (for the signs over it)
 var night := 0.0
+var air := true                       # light cones in front of the cars (medium and high quality)
 var _smoke := {}
 var _fx := {}
 var _stripe := -1
@@ -40,12 +41,60 @@ func setup(s, r, b) -> void:
 	add_child(crowd)
 	paint_mat = ShaderMaterial.new()
 	paint_mat.shader = load("res://shaders/carpaint.gdshader")
+	paint_mat.set_shader_parameter("flakes", load("res://assets/3d/tex/flakes_n.webp"))
 	for n in LOOKS + ["police"]:
 		crowd.have(n, Models.swapped(Models.union([n, n + "_x", n + "_w"]), Mats.of("paint"), paint_mat), true)
 	var beam := PlaneMesh.new()
 	beam.size = Vector2(9.0, 4.4)
 	beam.material = _beam_mat()
 	crowd.have("beam", beam, true, false)
+	crowd.have("rays", Mats.cone(8.5, 0.21, 0.030, Color.WHITE, false), true, false)
+	crowd.have("brake", _brake_mesh(), false, false)
+
+
+## Two brake lights one metre apart (each copy is stretched to the width of its car): a bright glass and the glow around it.
+static func _brake_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for s in [-0.5, 0.5]:
+		var c := Vector3(0, 0, s)
+		var v := [Vector3(0, -0.36, -0.36), Vector3(0, -0.36, 0.36), Vector3(0, 0.36, 0.36), Vector3(0, 0.36, -0.36)]
+		var u := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+		for k in [0, 1, 2, 0, 2, 3]:
+			st.set_uv(u[k])
+			st.add_vertex(c + v[k])
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.disable_fog = true
+	m.albedo_color = Color(5.0, 0.30, 0.14)
+	var im := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var p := Vector2(x - 31.5, y - 31.5) / 32.0
+			var glass := (1.0 - smoothstep(0.24, 0.30, absf(p.x))) * (1.0 - smoothstep(0.11, 0.16, absf(p.y)))
+			im.set_pixel(x, y, Color(1, 1, 1, clampf(glass + 0.22 * pow(maxf(1.0 - p.length(), 0.0), 2.5), 0.0, 1.0)))
+	im.generate_mipmaps()
+	m.albedo_texture = ImageTexture.create_from_image(im)
+	st.set_material(m)
+	return st.commit()
+
+
+## The cone of light that head lamps throw into the air (`at`: the lamps, `b`: the turn of the vehicle).
+static func rays(at: Vector3, b: Basis) -> Transform3D:
+	return Transform3D(b * Basis(Vector3(0, 0, 1), PI * 0.5 - 0.075), at)
+
+
+static var _ends := {}
+
+
+## Length and width of a model.
+static func size_of(me: Mesh, n: String) -> Vector3:
+	if not _ends.has(n):
+		_ends[n] = me.get_aabb().size
+	return _ends[n]
 
 
 static func _beam_mat() -> StandardMaterial3D:
@@ -98,6 +147,7 @@ func update(dt: float, t: float) -> void:
 		_stripe = n
 		paint_mat.set_shader_parameter("stripe", Ach.PAINT["car"][n] if n > 0 else Color(0, 0, 0, 0))
 	spots.clear()
+	air = int(Save.get_setting("quality")) >= 1
 	var now := {}
 	for c in sim.cars:
 		now[c] = true
@@ -133,15 +183,30 @@ func _car(c, dt: float, t: float) -> void:
 	var tr := on_road(px, angle)
 	var s = seen.get(c)
 	if s == null:
-		s = {"at": tr.origin, "yaw": W3.yaw(angle), "off": Vector3.ZERO, "look": look}
+		s = {"at": tr.origin, "yaw": W3.yaw(angle), "off": Vector3.ZERO, "look": look, "px": c.pos, "v": 0.0, "red": 0.0,
+			"rot": Quaternion(Vector3.UP, W3.yaw(angle)) * Quaternion(Vector3(0, 0, 1), asin(clampf(tr.basis.x.y, -0.7, 0.7)))}
 		seen[c] = s
 		s["off"] = _start_from(c, tr.origin)
 	s["off"] = (s["off"] as Vector3).lerp(Vector3.ZERO, clampf(dt * 2.6, 0.0, 1.0))
-	var yaw: float = lerp_angle(s["yaw"], W3.yaw(angle), clampf(dt * 9.0, 0.0, 1.0)) if dt > 0.0 else s["yaw"]
-	s["yaw"] = yaw
 	var at: Vector3 = tr.origin + s["off"]
-	var pitch := tr.basis.x.y
-	var b := Basis(Vector3.UP, yaw) * Basis(Vector3(0, 0, 1), asin(clampf(pitch, -0.7, 0.7)))
+	# the turn of the car as a quaternion: bends and ramps blend into each other on the shortest way (slerp)
+	var rot: Quaternion = s["rot"]
+	if dt > 0.0:
+		var want := Quaternion(Vector3.UP, W3.yaw(angle)) * Quaternion(Vector3(0, 0, 1), asin(clampf(tr.basis.x.y, -0.7, 0.7)))
+		rot = rot.slerp(want, clampf(dt * 9.0, 0.0, 1.0)).normalized()
+		s["rot"] = rot
+		var v: float = (c.pos - s["px"] as Vector2).length() / dt
+		s["px"] = c.pos
+		if v < s["v"] - 1.5 or v < 1.0:
+			s["red"] = 0.25                              # the brake light stays on for a moment
+		else:
+			s["red"] = maxf(0.0, s["red"] - dt)
+		var dive := clampf((s["v"] - v) / dt * 0.00035, -0.022, 0.035)      # the nose dips when it brakes
+		s["dip"] = lerpf(s.get("dip", 0.0), dive, clampf(dt * 7.0, 0.0, 1.0))
+		s["v"] = v
+	var ahead := rot * Vector3(1, 0, 0)
+	s["yaw"] = atan2(-ahead.z, ahead.x)
+	var b := Basis(rot * Quaternion(Vector3(0, 0, 1), -float(s.get("dip", 0.0))))
 	s["at"] = at
 	var crashed: bool = c.crash_until >= 0.0
 	if crashed:
@@ -158,6 +223,11 @@ func _car(c, dt: float, t: float) -> void:
 	spots[c] = at + Vector3(0, 1.7 if look != "van" else 2.3, 0)
 	if night > 0.35 and not crashed:
 		crowd.add("beam", Transform3D(b, at + b * Vector3(6.4, 0.0, 0) + Vector3(0, 0.10, 0)), Color(1.0, 0.88, 0.62) * night * 0.5)
+		if air:
+			crowd.add("rays", rays(at + b * Vector3(1.75, 0.72, 0), b), Color(1.0, 0.90, 0.70) * night)
+	if float(s["red"]) > 0.0 or crashed:
+		var big := size_of((crowd._mm[look] as MultiMesh).mesh, look)
+		crowd.add("brake", Transform3D(b.scaled_local(Vector3(1, 1, big.z * 0.72)), at + b * Vector3(-big.x * 0.5 - 0.03, 0.80, 0)))
 
 
 ## A car that sets off comes out of its drive, or out of the bay it was served in.
@@ -391,3 +461,5 @@ func _trams() -> void:
 		if night > 0.35:
 			var q: Transform3D = s[0]
 			crowd.add("beam", q * Transform3D(Basis(), Vector3(7.4, 0.08, 0)), Color(1.0, 0.9, 0.7) * night * 0.6)
+			if air:
+				crowd.add("rays", rays(q * Vector3(2.6, 0.9, 0), q.basis), Color(1.0, 0.92, 0.75) * night * 1.2)

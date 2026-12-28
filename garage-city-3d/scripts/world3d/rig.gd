@@ -21,6 +21,7 @@ var s_focus := Vector3.ZERO            # ... and where it is right now
 var s_dist := 60.0
 var s_yaw := 0.0
 var s_pitch := 0.95
+var _turn := Quaternion()              # the turn of the camera; it glides to its goal on the shortest arc (slerp)
 var shake := Vector3.ZERO
 var home_pitch := 0.95
 var auto_tilt := true                  # the tilt follows the distance until the player sets it
@@ -70,8 +71,8 @@ func measure() -> void:
 func snap() -> void:
 	s_focus = focus
 	s_dist = dist
-	s_yaw = yaw
-	s_pitch = pitch
+	_turn = goal()
+	_angles()
 	_place()
 
 
@@ -95,13 +96,24 @@ func update(delta: float) -> void:
 	var k := 1.0 - exp(-delta * 13.0)
 	s_focus = s_focus.lerp(focus, k)
 	s_dist = lerpf(s_dist, dist, k)
-	s_yaw = lerp_angle(s_yaw, yaw, k)
-	s_pitch = lerpf(s_pitch, pitch, k)
+	_turn = _turn.slerp(goal(), k).normalized()
+	_angles()
 	_place()
 
 
+## Turn and tilt that the player asked for, as one rotation.
+func goal() -> Quaternion:
+	return Quaternion(Vector3.UP, yaw) * Quaternion(Vector3.RIGHT, -pitch)
+
+
+func _angles() -> void:
+	var d := _turn * Vector3(0, 0, 1)
+	s_yaw = atan2(d.x, d.z)
+	s_pitch = asin(clampf(d.y, -1.0, 1.0))
+
+
 func _place() -> void:
-	var dir := Vector3(sin(s_yaw) * cos(s_pitch), sin(s_pitch), cos(s_yaw) * cos(s_pitch))
+	var dir := _turn * Vector3(0, 0, 1)
 	var at := s_focus + dir * s_dist
 	if land != null:                                    # never inside a hill
 		at.y = maxf(at.y, land.height(at.x, at.z) + 1.6)

@@ -22,7 +22,7 @@ def limb(m, pts, r0, r1, mt="bark#FFFFFF", seg=7):
             j = (k + 1) % seg
             fs.append((i * seg + k, i * seg + j, (i + 1) * seg + j, (i + 1) * seg + k))
     fs.append(tuple((n - 1) * seg + k for k in range(seg)))
-    m.mesh(vs, fs, mt, smooth=170)
+    m.mesh(vs, fs, mt, smooth=170, sub=1 if r0 > 0.15 else 0)          # thick trunks are rounded by a subdivision surface
 
 
 def broad(name, leaf, k, h=5.6, w=2.0, bark="bark#FFFFFF", dens=1.0, tall=1.0):
@@ -80,7 +80,7 @@ def skirt(m, z, r, drop, n, leaf, rnd, size, tilt=0.0):
                 no.append((o * (0.35 + 0.5 * g) + Vector((0, 0, 0.75)) + s * sgn * 0.25).normalized())
         fs += [(i, i + 1, i + 3, i + 2), (i + 2, i + 3, i + 5, i + 4)]
     me = bpy.data.meshes.new("p"); me.from_pydata(vs, [], fs); me.materials.append(mat(leaf))
-    uv = me.uv_layers.new(name="uv"); ca = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    uv = me.uv_layers.new(name="uv"); me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER"); uv = me.uv_layers[0]; ca = me.color_attributes[0]
     for p in me.polygons:
         p.use_smooth = True
         for li in p.loop_indices:
@@ -127,7 +127,7 @@ def palm(name, h):
             for k in range(N - 1):
                 b = i + k * 2; fs.append((b, b + 1, b + 3, b + 2))
     me = bpy.data.meshes.new("p"); me.from_pydata(vs, [], fs); me.materials.append(mat("frond"))
-    uv = me.uv_layers.new(name="uv"); ca = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    uv = me.uv_layers.new(name="uv"); me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER"); uv = me.uv_layers[0]; ca = me.color_attributes[0]
     for p in me.polygons:
         p.use_smooth = True
         for li in p.loop_indices:
@@ -195,7 +195,7 @@ def tuft(name, col, h, n, spread, tip=None):
         fs += [(i, i + 1, i + 3, i + 2), (i + 2, i + 3, i + 4)]
         co += [(0, 0.35, 0, 1)] * 2 + [(0.5, 0.75, 0, 1)] * 2 + [(1, 1, 0, 1)]
     m = B(name)
-    me = bpy.data.meshes.new("p"); me.from_pydata(vs, [], fs); me.materials.append(mat(col)); ca = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER"); me.uv_layers.new(name="uv")
+    me = bpy.data.meshes.new("p"); me.from_pydata(vs, [], fs); me.materials.append(mat(col)); me.uv_layers.new(name="uv"); me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER"); ca = me.color_attributes[0]
     for li, l in enumerate(me.loops):
         ca.data[li].color = co[l.vertex_index]
     for p in me.polygons:
@@ -225,7 +225,10 @@ def rock(name, r0, mt="rock#FFFFFF", flat=0.62):
             if k > 0.01:
                 q = min(q, o / k)
         v.co = Vector((d.x * q * sx, d.y * q * sy, d.z * q * flat + 0.22)) * r0
-    m._add(bm, mt, smooth=28); m.done()
+    me = bpy.data.meshes.new("p"); bm.to_mesh(me); bm.free(); ob = bpy.data.objects.new("p", me); me.materials.append(mat(mt))
+    q = ob.modifiers.new("s", "SUBSURF"); q.levels = q.render_levels = 1                       # soft weathered edges, and small bumps on them
+    t = bpy.data.textures.new(name, "CLOUDS"); t.noise_scale = 0.28; d = ob.modifiers.new("d", "DISPLACE"); d.texture = t; d.strength = 0.07 * r0; d.mid_level = 0.5
+    ob.data = evaluated(ob); ob.modifiers.clear(); m._finish(ob, 60, True); m.done()
 
 
 if __name__ == "__main__":
