@@ -192,11 +192,25 @@ func _job(job: Dictionary, bare: Dictionary) -> void:
 	var ups: Array = job["u"]
 	var wa: float = float(job["wa"]) - 30.0
 	var wb: float = float(job["wb"]) + 30.0
+	var decks := {}                                      # bridge cells of this route that are not finished
+	for c in job["cells"]:
+		if bool(c["br"]) and not bool(c["demo"]) and not bool(c["shown"]) and not bool(c.get("cancel", false)):
+			decks[int(c["y"]) * COLS + int(c["x"])] = int(c["stage"])
+	var ahead := 1.0e9
 	for q in 3:
 		var u: float = float(ups[q])
 		if u < -float(job["la"]) or u > float(job["ltot"]) + float(job["lx"]):
 			continue
+		if not decks.is_empty():                         # nobody drives where there is no deck yet: they wait in front of it
+			var u0 := u
+			while u > -float(job["la"]) and _deck_stage(decks, build._path_pos(job, u + 22.0)) in [0, 1]:
+				u -= 6.0
+			if u < u0:
+				u = minf(u, ahead - 46.0)
+			ahead = u
 		var t := _on(build._path_pos(job, u), build._path_ang(job, u))
+		if _deck_stage(decks, build._path_pos(job, u)) >= 2:
+			t.origin.y = maxf(t.origin.y, _deck_height(_cell_of(build._path_pos(job, u))) + 0.12)
 		var on: bool = u >= wa and u <= wb
 		var hook = null
 		if bool(job.get("lift", false)):
@@ -243,6 +257,19 @@ func _job(job: Dictionary, bare: Dictionary) -> void:
 			for k in 2:
 				var side := 2.6 if k == 0 else -2.6
 				crowd.person("w", t * Vector3(-1.6 + k * 1.2, 0.0, side), t.basis.get_euler().y, sin(_t * 6.0 + k), 0.5 + 0.4 * sin(_t * 5.0 + k))
+
+
+func _cell_of(px: Vector2) -> int:
+	return clampi(int(px.y / 38.0), 0, sim.NCELLS / COLS - 1) * COLS + clampi(int(px.x / 38.0), 0, COLS - 1)
+
+
+## How far the bridge is under this place: -1 = there is none to build here.
+func _deck_stage(decks: Dictionary, px: Vector2) -> int:
+	return decks.get(_cell_of(px), -1)
+
+
+func _deck_height(i: int) -> float:
+	return 1.15 if sim.road[i] == 0 or sim.terrain[i] == 1 else 2.75
 
 
 func _steam(at: Vector3) -> void:
@@ -331,7 +358,7 @@ func _bridge_works(i: int, at: Vector3, stage: int, since: float) -> void:
 	var ax: int = build.bridge_dir(i % COLS, i / COLS)
 	var yaw := 0.0 if ax == 0 else -PI * 0.5
 	var f := Basis(Vector3.UP, yaw)
-	var h := 1.15 if sim.road[i] == 0 or sim.terrain[i] == 1 else 2.75
+	var h := _deck_height(i)
 	var grow := clampf(since / 0.8, 0.0, 1.0) if stage == 1 else 1.0
 	var low := -3.0 if sim.terrain[i] == 1 else 0.0
 	for s in [-3.6, 3.6]:                              # piers, then the girders
@@ -347,7 +374,7 @@ func _bridge_works(i: int, at: Vector3, stage: int, since: float) -> void:
 		for k in 5:
 			for s in [-3.8, 3.8]:
 				box("rebar", at + Vector3(0, h + 0.5, 0) + f * Vector3(-3.4 + k * 1.7, 0, s), Vector3(0.05, 0.9, 0.05), yaw)
-	for k in 2:
+	for k in 2 if grow >= 1.0 else 0:                    # (not before there is something to stand on)
 		crowd.person("w", at + Vector3(0, h - 0.08 if stage == 1 else h + 0.12, 0) + f * Vector3(-1.5 + k * 3.0, 0, 0.95 if k == 0 else -0.95), yaw + k * PI, 0.0, 1.2 + 0.5 * sin(_t * 7.0 + k * 2.0))
 
 

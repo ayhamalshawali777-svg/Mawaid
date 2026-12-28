@@ -44,7 +44,10 @@ func _process(_d: float) -> bool:
 			check("dialog opened", dlg != null)
 			check("shows the current code", Backup.decode(dlg._code_lbl.text)["ok"])
 			dlg._on_copy()
-			check("copy puts the code on the clipboard", DisplayServer.clipboard_get() == dlg._code_lbl.text)
+			if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):      # (only with a real window)
+				check("copy puts the code on the clipboard", DisplayServer.clipboard_get() == dlg._code_lbl.text)
+			else:
+				print("SKIP  copy puts the code on the clipboard: no clipboard without a window")
 			dlg._email.text = "not an email?cc=x"
 			dlg._on_email()
 			check("bad e-mail refused, not stored", Save.get_setting("backup_email") == "" and dlg._status.text != "")

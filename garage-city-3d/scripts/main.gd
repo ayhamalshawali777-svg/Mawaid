@@ -147,8 +147,8 @@ func _start(id: int) -> void:
 	g.go_stage.connect(_start)
 	add_child(g)
 	cur = g
-	# a few pictures behind the loading screen: the graphics card prepares its materials
-	for k in 4:
+	# a few pictures behind the loading screen: the graphics card prepares its materials and the sky its light
+	for k in 12:
 		await get_tree().process_frame
 	_veil.visible = false
 	_busy = false

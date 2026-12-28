@@ -141,7 +141,7 @@ func set_hour(h: float, pw: float) -> void:
 	env.fog_light_color = hor
 	env.fog_light_energy = 1.0
 	env.fog_sun_scatter = 0.12 * (1.0 - night)
-	_fog = {"fog": 0.0062, "nightfog": 0.0055, "sand": 0.0042, "rain": 0.0022, "storm": 0.0026, "snow": 0.0019}.get(weather, 0.0009)
+	_fog = {"fog": 0.0048, "nightfog": 0.0045, "sand": 0.0042, "rain": 0.0014, "storm": 0.0018, "snow": 0.0019}.get(weather, 0.0009)
 	env.fog_aerial_perspective = 0.35
 	RenderingServer.global_shader_parameter_set("night", night)
 	RenderingServer.global_shader_parameter_set("power", pw)

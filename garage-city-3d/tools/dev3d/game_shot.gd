@@ -12,7 +12,7 @@ func _go() -> void:
 	var a := OS.get_cmdline_user_args()
 	Save.load_data()
 	Save.data["settings"]["lang"] = "en" if a.has("en") else "ar"
-	Save.data["settings"]["quality"] = 1
+	Save.data["settings"]["quality"] = 0 if a.has("q0") else 1
 	var g := Game.new()
 	g.stage_id = int(a[1])
 	g.process_mode = Node.PROCESS_MODE_DISABLED
@@ -20,7 +20,7 @@ func _go() -> void:
 	var bot = load("res://tools/dev/bot.gd").new(g.sim)
 	var n := 0
 	for w in a.slice(3):
-		if w == "en":
+		if w in ["en", "q0"]:
 			continue
 		if w != "intro" and g.phase == "intro":
 			g._start_play()
@@ -37,8 +37,16 @@ func _go() -> void:
 				rig.yaw = 0.4
 			"plan":
 				g._select_tool("road")
-				for q in 8:
-					g.build.plan_add(c.x - 4 + q, c.y + 2, 1)
+				var most := 0
+				for y in range(g.sim.area.position.y + 1, g.sim.area.end.y - 1):      # the row with the most free cells
+					var free := 0
+					for q in 9:
+						free += int(g.sim.road[g.sim.idx(c.x - 4 + q, y)] == 0 and g.sim.bld[g.sim.idx(c.x - 4 + q, y)] < 0)
+					if free > most:
+						most = free
+						c.y = y
+				for q in 9:
+					g.build.plan_add(c.x - 4 + q, c.y, 1)
 			"garage":
 				for t in g.stage["tools"]:
 					if str(t).begins_with("g"):
@@ -57,9 +65,19 @@ func _go() -> void:
 			"film":
 				g.sim.win = true
 				g._show_result()
+			"result":
+				g.sim.win = true
+				g.sim.over = true
+				g._show_result()
+				if g.phase == "film":
+					g.on_back()
 			"perk":
 				g.sim.roll_perks() if g.sim.has_method("roll_perks") else null
 				g._show_perks()
+		if w in ["intro", "pause", "film", "perk", "result"]:       # windows move in by themselves
+			g.process_mode = Node.PROCESS_MODE_INHERIT
+			for k in 3:
+				await process_frame
 		for k in 3:
 			g._process(0.05)
 			rig.snap()

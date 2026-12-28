@@ -34,9 +34,7 @@ W=("$G" --headless --path . --resolution 1280x720)
 run "mouse, keys, touch"     "fails: 0"  "${W[@]}" -s tools/tests/mouse_test.gd
 run "menu/stage navigation"  "fails: 0"  "${W[@]}" -s tools/tests/nav_test.gd
 run "city sound + cash"      "fails: 0"  "${W[@]}" -s tools/tests/audio_test.gd
-if command -v xvfb-run >/dev/null; then      # this one needs a real clipboard
-	run "backup dialog"      "fails: 0"  xvfb-run -a -s "-screen 0 1280x720x24" "$G" --path . --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 640x360 -s tools/tests/backup_ui_test.gd
-fi
+run "backup dialog"          "fails: 0"  "${W[@]}" -s tools/tests/backup_ui_test.gd
 run "planned buildings"      "fails: 0"  "${W[@]}" -s tools/tests/place_test.gd
 run "tram on the screen"     "fails: 0"  "${W[@]}" -s tools/tests/tram_ui_test.gd
 run "ambulance, album, film" "fails: 0"  "${W[@]}" -s tools/tests/town_test.gd
