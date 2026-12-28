@@ -1,0 +1,47 @@
+shader_type spatial;
+// Every textured surface of the town: colour, normal and roughness map with a tint. Rain makes it dark and shiny, winter puts
+// snow on whatever looks up.
+global uniform float wet;
+global uniform float snow;
+uniform sampler2D tex_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D tex_r : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec3 tint : source_color = vec3(1.0);
+uniform float size = 2.0;            // metres of one tile of the picture
+uniform float relief = 1.0;
+uniform float shine = 0.0;           // 0..1: smoother than the picture says
+uniform float metal = 1.0;
+uniform float no_snow = 0.0;
+varying vec3 up_n;
+varying vec3 wpos;
+
+void vertex() {
+	up_n = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+void fragment() {
+	vec2 uv = UV / size;
+	vec3 c = texture(tex_c, uv).rgb * tint;
+	vec3 r = texture(tex_r, uv).rgb;
+	float rough = mix(r.g, 0.12, shine);
+	float up = clamp(up_n.y, 0.0, 1.0);
+	float grime = vnoise(wpos.xz * 0.35 + wpos.y * 0.21) * 0.16;
+	c *= 1.0 - grime * (1.0 - up * 0.5);
+	c = mix(c, c * 0.62, wet * (0.35 + 0.65 * up));
+	rough = mix(rough, rough * 0.38, wet * (0.3 + 0.7 * up));
+	float s = snow * (1.0 - no_snow) * smoothstep(0.35, 0.72, up_n.y + vnoise(wpos.xz * 2.3) * 0.22 - 0.1);
+	NORMAL_MAP = mix(texture(tex_n, uv).rgb, vec3(0.5, 0.5, 1.0), s * 0.8);
+	NORMAL_MAP_DEPTH = relief;
+	ALBEDO = mix(c, vec3(0.86, 0.9, 0.96), s);
+	ROUGHNESS = mix(rough, 0.7, s);
+	METALLIC = r.b * metal * (1.0 - s);
+	AO = r.r;
+	AO_LIGHT_AFFECT = 0.35;
+}
