@@ -74,7 +74,7 @@ func _go() -> void:
 		rig.yaw = deg_to_rad(v[0]) + (W3.face(town.buildings.side(e.house if p[0] == "care" else home)) if p[0] != "drive" and p[0] != "back" else 0.0)
 		rig.pitch = deg_to_rad(v[1])
 		rig.dist = v[2]
-		for f in (7 if p[0] == "care" else 3):         # flames and water need a moment to be there
+		for f in (20 if p[0] == "care" else 3):         # flames and water need a moment to be there
 			var still: float = 0.0 if p[0] != "care" else 0.05
 			town.refresh(0.05, 0.05)
 			if still > 0.0 and e.state == "care":

@@ -186,9 +186,21 @@ func _make_fire() -> void:
 	_fire.add_child(_glow)
 	for k in 2:                                  # the water of the two hoses
 		var w := Cars3D.smoke(Color(0.84, 0.94, 1.0, 0.95), 0.52)
-		w.amount = 90
+		var m := (w.mesh as QuadMesh).material as StandardMaterial3D
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		w.amount = 150
 		w.lifetime = 0.8
-		w.spread = 2.5
+		w.spread = 2.0
+		var cv := Curve.new()                      # thin at the nozzle, a wide splash on the roof
+		cv.max_value = 3.0
+		cv.add_point(Vector2(0, 0.45))
+		cv.add_point(Vector2(0.7, 1.0))
+		cv.add_point(Vector2(1, 2.2))
+		w.scale_amount_curve = cv
+		var g := Gradient.new()
+		g.colors = PackedColorArray([Color(0.80, 0.93, 1.0, 1.0), Color(0.88, 0.97, 1.0, 1.0), Color(1, 1, 1, 0.0)])
+		g.offsets = PackedFloat32Array([0.0, 0.8, 1.0])
+		w.color_ramp = g
 		w.gravity = Vector3(0, -G, 0)
 		w.emitting = false
 		add_child(w)
@@ -226,5 +238,5 @@ func _burn(t: float, dt: float) -> void:
 		var v := (aim - from) / 0.8 + Vector3(0, 0.5 * G * 0.8, 0)
 		_jets[k].position = from
 		_jets[k].direction = v.normalized()
-		_jets[k].initial_velocity_min = v.length() * 0.97
-		_jets[k].initial_velocity_max = v.length() * 1.03
+		_jets[k].initial_velocity_min = v.length() * 0.98
+		_jets[k].initial_velocity_max = v.length() * 1.02
