@@ -13,7 +13,7 @@ func _go() -> void:
 	var a := OS.get_cmdline_user_args()
 	Save.load_data()
 	Save.data["settings"]["quality"] = 1
-	var st: Dictionary = D.stage_by_id(22 if a[1] in ["rail", "stop", "tram", "bridge"] else 10).duplicate(true)
+	var st: Dictionary = D.stage_by_id(22 if a[1] in ["rail", "stop", "tram"] else 23 if a[1] == "bridge" else 10).duplicate(true)
 	st["weather"] = "clear"
 	var sim = Sim.new()
 	sim.setup(st, 7)

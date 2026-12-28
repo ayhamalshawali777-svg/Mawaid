@@ -541,11 +541,11 @@ func _demo_site(key: String, st: Dictionary, t: Transform3D, p: float) -> void:
 		var g := clampf(down * 1.6 - 0.1 * (k % 3), 0.0, 1.0) * clampf(left * 9.0 - k, 0.0, 1.0)
 		if g > 0.02:
 			crowd.add("pile_rubble", t * Transform3D(Basis(Vector3.UP, k * 1.3).scaled(Vector3(1.5, 1.7 * g, 1.7)), Vector3(x, 0.05, -4.4 + 1.5 * (k % 3))))
+	var bx := lerpf(4.5, -4.0, smoothstep(0.0, 0.9, down))
 	if p < 0.95:
-		var bx := lerpf(4.5, -4.0, smoothstep(0.0, 0.9, down))
-		mach.excavator(t * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(bx, 0.03, 4.6)), Machines.breaking(_t, 0.0, 1.0 - down) if p < 0.68 else Machines.digging(_t, 0.6), "ex_hammer" if p < 0.68 else "ex_bucket")
+		mach.excavator(t * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(bx, 0.03, 3.4)), Machines.breaking(_t, 0.0, 1.0 - down) if p < 0.68 else Machines.digging(_t, 0.6), "ex_hammer" if p < 0.68 else "ex_bucket")
 	if p > 0.35:
-		mach.lorry(t * Transform3D(Basis(Vector3.UP, PI), Vector3(-1.5 if p < 0.68 else 3.2, 0.03, 6.6)), "load_rubble" if p > 0.75 else "")
+		mach.lorry(t * Transform3D(Basis(Vector3.UP, PI), Vector3(-4.2 if bx > 0.0 else 4.0, 0.03, 6.7)), "load_rubble" if p > 0.75 else "")
 
 
 # ------------------------------------------------------------------ houses
