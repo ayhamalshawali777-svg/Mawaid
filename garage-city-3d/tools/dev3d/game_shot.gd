@@ -1,9 +1,12 @@
 extends SceneTree
 ## Pictures of the real game screen:  -s tools/dev3d/game_shot.gd -- out stage seconds what...
-## what: intro play plan garage bay heat stop pause film perk
+## what: amb fire call intro play plan garage bay heat stop pause film perk
 const Game = preload("res://scripts/game/game.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
+const D = preload("res://scripts/core/data.gd")
+const W3 = preload("res://scripts/world3d/w3.gd")
+const Buildings3D = preload("res://scripts/world3d/buildings3d.gd")
 
 func _init() -> void:
 	_go.call_deferred()
@@ -35,6 +38,15 @@ func _go() -> void:
 			"near":
 				rig.dist = 55.0
 				rig.yaw = 0.4
+			"amb", "fire", "call":              # an emergency on its way; "call" (with seconds = 0): no road to the hospital yet
+				var e = g.sim.fire if w == "fire" else g.sim.amb
+				g.sim.st["max_angry"] = 99999
+				for k in 8000:
+					g.sim.update(0.05)
+					if e.on and (e.state == "call" if w == "call" else e.state == "go" and e.yard <= 0.0):
+						break
+				rig.focus = W3.p(e.pos) if w != "call" else Buildings3D.middle(e.base)
+				rig.dist = 75.0
 			"plan":
 				g._select_tool("road")
 				var most := 0

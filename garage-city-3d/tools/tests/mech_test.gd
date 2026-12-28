@@ -63,7 +63,7 @@ func _init() -> void:
 	var cc = Construction.new()
 	cc.setup(sc)
 	var strip: Array = []
-	for yy in range(sc.area.position.y + 2, sc.area.end.y - 2, 3):
+	for yy in range(sc.area.position.y + 2, sc.area.end.y - 2, 4):
 		for xx in range(sc.area.position.x + 1, sc.area.end.x - 1):
 			var ci: int = sc.idx(xx, yy)
 			if sc.terrain[ci] == 0 and sc.road[ci] == 0 and sc.bld[ci] < 0:

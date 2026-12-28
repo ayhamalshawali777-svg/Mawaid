@@ -639,9 +639,22 @@ func is_claimed(i: int) -> bool:
 
 ## Up to `n` random free 2x2 spots with a clear one-cell ring for roads (the map is scanned only once).
 func _landmark_spots(n: int) -> Array:
+	var cands := _free_lots(core)
+	if cands.is_empty():
+		cands = _free_lots(area)                   # the old town is full: at its edge, then
+	var out: Array = []
+	while out.size() < n and not cands.is_empty():
+		var k: int = rng.randi() % cands.size()
+		out.append(cands[k])
+		cands[k] = cands[cands.size() - 1]
+		cands.pop_back()
+	return out
+
+
+func _free_lots(part: Rect2i) -> Array:
 	var cands: Array = []
-	for y in range(core.position.y + 1, core.end.y - 2):
-		for x in range(core.position.x + 1, core.end.x - 2):
+	for y in range(part.position.y + 1, part.end.y - 2):
+		for x in range(part.position.x + 1, part.end.x - 2):
 			if bld[y * COLS + x] >= 0 or road[y * COLS + x] != 0 or terrain[y * COLS + x] != 0:
 				continue
 			var ok := true
@@ -665,13 +678,7 @@ func _landmark_spots(n: int) -> Array:
 							open_edge += 1
 			if ok and open_edge >= 4:
 				cands.append(Vector2i(x, y))
-	var out: Array = []
-	while out.size() < n and not cands.is_empty():
-		var k: int = rng.randi() % cands.size()
-		out.append(cands[k])
-		cands[k] = cands[cands.size() - 1]
-		cands.pop_back()
-	return out
+	return cands
 
 
 ## The stage's own featured building: opens soon after the start (and again at once if it was never placed).

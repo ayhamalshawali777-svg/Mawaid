@@ -156,6 +156,15 @@ func _services() -> void:
 						free = false
 			check("there is room for a road around it", free)
 			check("nobody takes it down", q.erase_info(h.x, h.y).get("err", "") == "err.house")
+	# they must not take the last lot of the stage's own building
+	for id in range(11, 31):
+		var st: Dictionary = Lv.get_level(id)
+		if int(st.get("venue", 0)) > 0:
+			var q := Sim.new()
+			q.setup(st, 7)
+			for k in 320:
+				q.update(0.05)
+			check("stage %d: its own building still finds a place" % id, q._venue_t < 0.0)
 	for kind in ["amb", "fire"]:
 		var s = field(14, [[6, 5], [30, 5], [30, 14]], [[0, 18, 13]])
 		s.st["services"] = ["hospital", "firestation"]

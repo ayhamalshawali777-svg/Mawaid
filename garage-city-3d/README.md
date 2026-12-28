@@ -1,6 +1,9 @@
 # Pit Stop City (v1.1.0, Windows)
 
 The rules of *Pit Stop City* (`../garage-city-full`, 2D, left as it is) in a living 3D town. Godot 4.5.2, Forward+, GDScript.
+
+Saves: `%APPDATA%\Godot\app_userdata\Pit Stop City 3D` - the name of the first version, set in `project.godot`. Do not change it: players would lose
+their progress, and without the "3D" it would be the folder of the 2D game.
 Houses send out cars; each car needs a garage of the same colour. Draw roads, bridges and tracks, set signals, roundabouts and
 cameras, build garages, and keep the town moving. 30 stages in 5 regions, endless city, daily challenge, coins and upgrade tree,
 challenges, album, Arabic and English.
@@ -17,7 +20,7 @@ challenges, album, Arabic and English.
 
 ## Layout
 ```
-scripts/core/     the rules: sim.gd (simulation without any drawing), tram, ambulance, rush hour, levels, map generator, skills
+scripts/core/     the rules: sim.gd (simulation without any drawing), tram, emergency.gd (hospital + fire station), rush hour, levels, map generator, skills
 scripts/game/     game.gd (input, windows), construction.gd (crews and sites), planner.gd, marks.gd (drawings on the ground), tags.gd (signs above houses), replay.gd (film)
 scripts/world3d/  the town: town3d.gd puts together env (sky, light, weather), ground, roads, rails, nature, buildings3d, cars3d, life3d, works3d + machines, rig (camera);
                   mats.gd makes the materials from the names in the models, crowd.gd draws many equal things at once, menu_town.gd is the town behind the menus
