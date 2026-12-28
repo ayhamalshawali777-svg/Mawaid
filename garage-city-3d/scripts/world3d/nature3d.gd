@@ -43,7 +43,7 @@ static func pick(kind: String, theme_name: String, f: float) -> String:
 
 
 func update() -> void:
-	var cv: int = build_ref.clear_ver if build_ref != null else 0
+	var cv: int = build_ref.clear_ver * 100 + build_ref.site_cells.size() if build_ref != null else 0
 	if sim.net_ver == _ver and cv == _cver:
 		return
 	_ver = sim.net_ver
@@ -62,7 +62,7 @@ func _town_plants() -> void:
 				continue
 			if sim.terrain[i] == 1 and full:
 				_reeds(lists, x, y)
-			if sim.terrain[i] != 0 or sim.road[i] != 0 or sim.bld[i] >= 0 or sim.rail[i] != 0 or sim.stop[i] != 0 or (build_ref != null and build_ref.is_cleared(x, y)):
+			if sim.terrain[i] != 0 or sim.road[i] != 0 or sim.bld[i] >= 0 or sim.rail[i] != 0 or sim.stop[i] != 0 or (build_ref != null and (build_ref.is_cleared(x, y) or build_ref.site_cells.has(i))):
 				continue
 			var sp: Dictionary = TreeLayer.spot(sim, theme, build_ref, x, y)
 			if not sp.is_empty():

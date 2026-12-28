@@ -52,6 +52,45 @@ static func leaf(kind: String, tint: Color, flex := 1.0) -> ShaderMaterial:
 	return m
 
 
+static var _cut_shader := {}
+
+
+## The same material, but only up to a height that every object sets for itself ("cut_y"): walls that are still going up.
+static func cut(m: Material) -> Material:
+	var key := "cut:%d" % m.get_instance_id()
+	if _cache.has(key):
+		return _cache[key]
+	var out := ShaderMaterial.new()
+	if m is ShaderMaterial:
+		var from: Shader = (m as ShaderMaterial).shader
+		if not _cut_shader.has(from):
+			var sh := Shader.new()
+			var at := from.code.find("void fragment()")
+			var body := from.code.find("{", at) + 1
+			sh.code = from.code.substr(0, at) + "instance uniform float cut_y = 1000.0;\n" + from.code.substr(at, body - at) + "\n\tif ((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).y > cut_y) { discard; }\n" + from.code.substr(body)
+			_cut_shader[from] = sh
+		out.shader = _cut_shader[from]
+		for u in from.get_shader_uniform_list():
+			var v = (m as ShaderMaterial).get_shader_parameter(u["name"])
+			if v != null:
+				out.set_shader_parameter(u["name"], v)
+	else:
+		var st := m as StandardMaterial3D
+		out.shader = load("res://shaders/cut_plain.gdshader")
+		out.set_shader_parameter("tint", st.albedo_color)
+		out.set_shader_parameter("rough", st.roughness)
+		out.set_shader_parameter("metal", st.metallic)
+		out.set_shader_parameter("glow", st.emission * st.emission_energy_multiplier if st.emission_enabled else Color(0, 0, 0))
+	_cache[key] = out
+	return out
+
+
+## Gives every surface of a model its cut material.
+static func make_cut(mi: MeshInstance3D) -> void:
+	for s in mi.mesh.get_surface_count():
+		mi.set_surface_override_material(s, cut(mi.get_active_material(s)))
+
+
 static func plain(c: Color, rough := 0.7, metal := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c

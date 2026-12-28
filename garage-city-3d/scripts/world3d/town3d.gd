@@ -10,6 +10,7 @@ const Nature3D = preload("res://scripts/world3d/nature3d.gd")
 const Buildings3D = preload("res://scripts/world3d/buildings3d.gd")
 const Cars3D = preload("res://scripts/world3d/cars3d.gd")
 const Life3D = preload("res://scripts/world3d/life3d.gd")
+const Works3D = preload("res://scripts/world3d/works3d.gd")
 const Rig = preload("res://scripts/world3d/rig.gd")
 const Save = preload("res://scripts/systems/save.gd")
 
@@ -24,6 +25,7 @@ var nature := Nature3D.new()
 var buildings := Buildings3D.new()
 var cars := Cars3D.new()
 var life := Life3D.new()
+var works := Works3D.new()
 var rig := Rig.new()
 var t := 0.0
 var hour := -1.0                 # a fixed time of day (-1: the sim's clock)
@@ -52,6 +54,8 @@ func setup(s, b = null) -> void:
 	add_child(cars)
 	life.setup(s, theme, roads, buildings, w in ["rain", "storm", "sand"])
 	add_child(life)
+	works.setup(s, b, theme, roads, cars, nature, ground)
+	add_child(works)
 	rig.setup(ground.rect, ground)
 	add_child(rig)
 	refresh(0.0, 0.0)
@@ -73,6 +77,7 @@ func refresh(delta: float, dt: float) -> void:
 	buildings.update(dt, t)
 	cars.update(dt, t)
 	life.update(dt, t, env.night)
+	works.update(dt)
 	_paint_ground()
 	_hour_t -= delta
 	if _hour_t <= 0.0:
@@ -83,9 +88,7 @@ func refresh(delta: float, dt: float) -> void:
 
 
 func _paint_ground() -> void:
-	var earth: Dictionary = {}
-	if build != null and build.has_method("earth"):
-		earth = build.earth()
+	var earth: Dictionary = works.earth()
 	var key := hash([sim.net_ver, sim.buildings.size(), earth])
 	if key == _lots_key:
 		return

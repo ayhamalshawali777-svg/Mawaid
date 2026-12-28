@@ -235,7 +235,7 @@ static func make_landmark(lm: String, vid: int) -> Node3D:
 	var g := Node3D.new()
 	g.add_child(Models.node(("venue_%d" % vid) if lm == "venue" else lm))
 	if lm == "venue" and str(Venues.def(vid)["extra"]) == "ferris":
-		var w := Models.node("ferris_wheel")
+		var w := Models.node("ferris")
 		w.position = Vector3(3.9, 6.1, 4.4)
 		w.set_meta("wheel", true)
 		g.add_child(w)

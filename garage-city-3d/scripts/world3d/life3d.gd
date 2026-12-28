@@ -58,7 +58,7 @@ func _floating() -> void:
 		pm.color_ramp = fade
 		g.process_material = pm
 		var q := QuadMesh.new()
-		q.size = Vector2(0.20, 0.16) if not sp[2] else Vector2(0.09, 0.09)
+		q.size = Vector2(0.13, 0.10) if not sp[2] else Vector2(0.09, 0.09)
 		var m := StandardMaterial3D.new()
 		m.albedo_color = sp[0]
 		m.vertex_color_use_as_albedo = true
