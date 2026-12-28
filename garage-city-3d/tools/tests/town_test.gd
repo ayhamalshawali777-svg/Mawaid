@@ -31,7 +31,7 @@ func check(what: String, ok: bool) -> void:
 
 func field(id: int, houses: Array, garages: Array) -> Object:
 	var st: Dictionary = Lv.get_level(id)
-	for k in ["water", "rocks", "roads", "bridges", "oneways", "landmarks"]:
+	for k in ["water", "rocks", "roads", "bridges", "oneways", "landmarks", "services"]:
 		st[k] = []
 	st.merge({"houses": houses, "garages": garages, "area": [0, 0, D.COLS, D.ROWS], "core": [0, 0, D.COLS, D.ROWS], "events": false, "perks": false, "venue": 0,
 		"money": 5000, "max_angry": 99999, "max_acc": 99999, "max_cars": 99999, "goal": 0, "grow": {"first": 99999, "every": 99999}}, true)
@@ -105,6 +105,7 @@ func _ambulance() -> void:
 		s.build("road", 32, y)
 	for p in [[30, 13], [6, 13]]:
 		s.build("road", p[0], p[1])
+	s._add_service("hospital")
 	var home = s.service("hospital")
 	for y in range(7, 12):                 # from the street above to the street below, past the hospital
 		s.build("road", home.x - 1, y)
@@ -171,8 +172,8 @@ func _services() -> void:
 		s.st["amb"] = kind == "amb"
 		s.st["fire"] = kind == "fire"
 		s.st["duration"] = 0
-		var sv = s._add_service("hospital" if kind == "amb" else "firestation")
-		sv = s.service("hospital" if kind == "amb" else "firestation")
+		s._add_service("hospital" if kind == "amb" else "firestation")
+		var sv = s.service("hospital" if kind == "amb" else "firestation")
 		check("%s: a place in the middle" % kind, sv != null)
 		for x in range(5, 33):
 			s.build("road", x, 6)

@@ -37,7 +37,7 @@ func _init() -> void:
 				if Tr.t(key) == key:
 					check("text %s (%s)" % [key, lang], false)
 	var st: Dictionary = Levels.get_level(24)
-	for k in ["water", "rocks", "roads", "bridges", "oneways", "landmarks"]:
+	for k in ["water", "rocks", "roads", "bridges", "oneways", "landmarks", "services"]:
 		st[k] = []
 	st["area"] = [4, 2, 28, 17]
 	st["core"] = [4, 2, 28, 17]

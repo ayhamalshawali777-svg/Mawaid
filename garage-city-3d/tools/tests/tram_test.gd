@@ -19,7 +19,7 @@ func check(what: String, ok: bool) -> void:
 ## An empty meadow with the given houses, no events, nothing ends the stage.
 func field(houses: Array = [], garages: Array = []) -> Object:
 	var st: Dictionary = Lv.get_level(19)
-	for k in ["water", "rocks", "roads", "bridges", "oneways", "landmarks"]:
+	for k in ["water", "rocks", "roads", "bridges", "oneways", "landmarks", "services"]:
 		st[k] = []
 	st["houses"] = houses
 	st["garages"] = garages
