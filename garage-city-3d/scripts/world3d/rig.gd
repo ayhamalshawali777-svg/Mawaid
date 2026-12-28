@@ -4,6 +4,10 @@ extends Node3D
 const W3 = preload("res://scripts/world3d/w3.gd")
 const FOV := 38.0
 const NEAR := 11.0
+const PITCH_FAR := 1.08
+
+var bars := Vector2(60, 94)            # what the HUD covers above and below
+var _home_z := 0.0
 
 var cam := Camera3D.new()
 var field := Rect2()                   # the town in metres
@@ -11,7 +15,7 @@ var land
 var focus := Vector3.ZERO              # where it wants to be ...
 var dist := 60.0
 var yaw := 0.0
-var pitch := 0.95                      # radians down from the horizon
+var pitch := 1.0                      # radians down from the horizon
 var far := 200.0
 var s_focus := Vector3.ZERO            # ... and where it is right now
 var s_dist := 60.0
@@ -29,23 +33,38 @@ func setup(rect: Rect2, ground) -> void:
 	cam.near = 0.3
 	cam.far = 1500.0
 	add_child(cam)
-	focus = Vector3(rect.get_center().x, 0, rect.get_center().y)
 	measure()
-	dist = far
+	whole_town()
 	snap()
 
 
-## The distance from which the whole town is in the picture.
+## The distance from which the whole town is in the picture, between the two bars of the screen, and where to look then.
 func measure() -> void:
-	var asp := 16.0 / 9.0
+	var size := Vector2(1280, 720)
 	if cam.is_inside_tree():
-		var s := cam.get_viewport().get_visible_rect().size
-		if s.y > 0.0:
-			asp = s.x / s.y
-	var half := tan(deg_to_rad(FOV * 0.5))
-	var by_w := (field.size.x + 6.0) * 0.5 / (half * asp)
-	var by_h := (field.size.y + 12.0) * 0.5 / half * 0.95
-	far = maxf(by_w, by_h) * 1.12 + field.size.y * 0.12
+		size = cam.get_viewport().get_visible_rect().size
+	var th := tan(deg_to_rad(FOV * 0.5))
+	var asp := size.x / maxf(size.y, 1.0)
+	var top := (1.0 - 2.0 * (bars.x + 16.0) / size.y) * th
+	var low := (1.0 - 2.0 * (bars.y + 10.0) / size.y) * th
+	var sn := sin(PITCH_FAR)
+	var cs := cos(PITCH_FAR)
+	var h := field.size.y * 0.5 + 2.0
+	var w := field.size.x * 0.5 + 2.0
+	var a := NEAR
+	var b := 900.0
+	for _k in 30:
+		var d := (a + b) * 0.5
+		# the near edge touches the lower bar when the camera looks at `z` metres behind the middle
+		var z := low * d / (sn + low * cs)               # from the look-at point to the near edge
+		var depth := d - z * cs
+		var back := z - 2.0 * h                          # the far edge
+		if z > 0.0 and -back * sn <= top * (d - back * cs) and w <= 0.97 * th * asp * depth:
+			b = d
+			_home_z = h - z
+		else:
+			a = d
+	far = b
 
 
 func snap() -> void:
@@ -57,7 +76,7 @@ func snap() -> void:
 
 
 func tilt_for(d: float) -> float:
-	return lerpf(0.62, 1.02, clampf(inverse_lerp(NEAR * 2.0, far, d), 0.0, 1.0))
+	return lerpf(0.62, PITCH_FAR, clampf(inverse_lerp(NEAR * 2.0, far, d), 0.0, 1.0))
 
 
 func clamp_all() -> void:
@@ -143,7 +162,7 @@ func zoom(factor: float, screen: Vector2) -> void:
 
 
 func whole_town() -> void:
-	focus = Vector3(field.get_center().x, 0, field.get_center().y + field.size.y * 0.02)
+	focus = Vector3(field.get_center().x, 0, field.get_center().y + _home_z)
 	dist = far
 	yaw = 0.0
 	auto_tilt = true

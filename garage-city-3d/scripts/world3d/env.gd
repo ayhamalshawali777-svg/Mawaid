@@ -130,6 +130,7 @@ func set_hour(h: float, pw: float) -> void:
 	env.ambient_light_energy = lerpf(0.72, 1.0, night)
 	env.background_energy_multiplier = 1.0
 	env.tonemap_exposure = lerpf(0.74 if theme == "snow" else 0.9 if theme == "desert" else 1.0, 1.2 if theme == "snow" else 1.5, night)
+	env.tonemap_exposure *= 1.0 + (0.75 * dull * (1.0 - night) if weather in ["rain", "fog"] else 0.0) + 0.3 * warm * (1.0 - night)
 	env.adjustment_saturation = lerpf(1.08, 0.88, night)
 	env.fog_light_color = hor
 	env.fog_light_energy = 1.0
