@@ -37,6 +37,7 @@ static func surface(kind: String, tint: Color, shine := 0.0) -> ShaderMaterial:
 	m.set_shader_parameter("tint", tint)
 	m.set_shader_parameter("size", float(SIZE.get(kind, 2.0)))
 	m.set_shader_parameter("shine", shine)
+	m.set_shader_parameter("no_snow", {"asphalt": 0.86, "paving": 0.45}.get(kind, 0.0))      # where people drive and walk it gets cleared
 	return m
 
 

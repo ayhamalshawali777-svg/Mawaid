@@ -39,7 +39,7 @@ void fragment() {
 	float s = snow * (1.0 - no_snow) * smoothstep(0.35, 0.72, up_n.y + vnoise(wpos.xz * 2.3) * 0.22 - 0.1);
 	NORMAL_MAP = mix(texture(tex_n, uv).rgb, vec3(0.5, 0.5, 1.0), s * 0.8);
 	NORMAL_MAP_DEPTH = relief;
-	ALBEDO = mix(c, vec3(0.86, 0.9, 0.96), s);
+	ALBEDO = mix(c, vec3(0.76, 0.81, 0.90), s);
 	ROUGHNESS = mix(rough, 0.7, s);
 	METALLIC = r.b * metal * (1.0 - s);
 	AO = r.r;

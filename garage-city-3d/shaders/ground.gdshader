@@ -48,7 +48,7 @@ void fragment() {
 	float damp = max(wet * 0.9, smoothstep(-0.35, -0.8, w.y));
 	c *= 1.0 - damp * 0.42;
 	float sn = snow * smoothstep(0.45, 0.75, wn.y + (fine - 0.5) * 0.2) * (1.0 - di * 0.55) * (1.0 - smoothstep(-0.3, -0.7, w.y)) * (0.80 + 0.2 * smoothstep(0.3, 0.5, big + fine * 0.3));
-	c = mix(c, vec3(0.83, 0.88, 0.95) * (0.93 + 0.07 * fine), sn);
+	c = mix(c, vec3(0.74, 0.80, 0.90) * (0.93 + 0.07 * fine), sn);
 	n = mix(n, vec3(0.5, 0.5, 1.0), sn * 0.7);
 	// beyond the border of the town the land is a little darker, and a light line marks the border itself
 	vec2 q = max(field.xy - w.xz, w.xz - field.zw);

@@ -12,6 +12,6 @@ void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	float worn = vn(w.xz * 5.0) * 0.5 + vn(w.xz * 17.0) * 0.5;
 	ALBEDO = mix(tint * vec3(0.55), tint, smoothstep(0.18, 0.45, worn)) * (1.0 - wet * 0.25);
-	ALPHA = 0.92 - 0.35 * snow;
+	ALPHA = 0.92 - 0.1 * snow;
 	ROUGHNESS = mix(0.6, 0.25, wet);
 }

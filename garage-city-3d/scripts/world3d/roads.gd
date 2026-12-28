@@ -46,9 +46,8 @@ class Run:
 func setup(s, theme_name: String) -> void:
 	sim = s
 	theme = theme_name
-	var walk: Color = {"meadow": Color(1, 1, 1), "autumn": Color(1.0, 0.96, 0.9), "oldtown": Color(0.95, 0.86, 0.74), "desert": Color(1.02, 0.92, 0.76), "snow": Color(0.92, 0.95, 1.0)}[theme]
+	var walk: Color = {"meadow": Color(1, 1, 1), "autumn": Color(1.0, 0.96, 0.9), "oldtown": Color(0.95, 0.86, 0.74), "desert": Color(1.02, 0.92, 0.76), "snow": Color(0.82, 0.85, 0.92)}[theme]
 	_look = [Mats.surface("asphalt", Color(1, 1, 1)), Mats.surface("paving", walk), Mats.surface("concrete", Color(0.86, 0.85, 0.82)), _line(Color(0.88, 0.88, 0.85)), _line(Color(0.92, 0.62, 0.10)), Mats.surface("concrete", Color(0.80, 0.79, 0.76)), Mats.of("steel")]
-	(_look[0] as ShaderMaterial).set_shader_parameter("no_snow", 0.45)
 
 
 func _line(c: Color) -> Material:

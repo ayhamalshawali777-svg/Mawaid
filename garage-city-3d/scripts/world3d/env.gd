@@ -110,26 +110,27 @@ func set_hour(h: float, pw: float) -> void:
 	sun.light_energy = (1.0 - night) * lerpf(2.45, 1.7, warm) * (1.0 - dull * 0.72)
 	sun.visible = sun.light_energy > 0.01
 	sun.light_volumetric_fog_energy = 1.0
-	moon.light_energy = night * (0.42 if weather != "storm" else 0.26)
+	moon.light_energy = night * (1.15 if weather != "storm" else 0.7)
 	moon.visible = night > 0.02
 	var top := Color(0.14, 0.34, 0.72).lerp(Color(0.25, 0.32, 0.55), warm * 0.7).lerp(Color(0.42, 0.47, 0.53), dull)
 	var hor := Color(0.62, 0.76, 0.92).lerp(Color(1.0, 0.62, 0.38), warm * 0.8).lerp(Color(0.62, 0.66, 0.70), dull)
 	if weather == "sand":
 		top = Color(0.62, 0.48, 0.32)
 		hor = Color(0.86, 0.68, 0.44)
-	top = top.lerp(Color(0.012, 0.02, 0.055), night)
-	hor = hor.lerp(Color(0.035, 0.055, 0.12), night)
+	top = top.lerp(Color(0.022, 0.036, 0.095), night)
+	hor = hor.lerp(Color(0.075, 0.115, 0.23), night)
 	sky_mat.set_shader_parameter("top", top)
 	sky_mat.set_shader_parameter("horizon", hor)
 	sky_mat.set_shader_parameter("ground", hor.darkened(0.45))
 	sky_mat.set_shader_parameter("sun_col", sun.light_color)
 	sky_mat.set_shader_parameter("dark", night)
 	sky_mat.set_shader_parameter("cloud", {"clear": 0.42, "night": 0.3, "sand": 0.2}.get(weather, 0.95))
-	env.ambient_light_sky_contribution = 0.75
-	env.ambient_light_color = Color(0.72, 0.8, 0.95).lerp(Color(0.2, 0.28, 0.5), night)
-	env.ambient_light_energy = lerpf(0.72, 1.1, night)
+	env.ambient_light_sky_contribution = lerpf(0.75, 0.25, night)
+	env.ambient_light_color = Color(0.72, 0.8, 0.95).lerp(Color(0.24, 0.32, 0.52), night)
+	env.ambient_light_energy = lerpf(0.72, 1.0, night)
 	env.background_energy_multiplier = 1.0
-	env.tonemap_exposure = lerpf(1.0, 1.35, night)
+	env.tonemap_exposure = lerpf(0.74 if theme == "snow" else 0.9 if theme == "desert" else 1.0, 1.2 if theme == "snow" else 1.5, night)
+	env.adjustment_saturation = lerpf(1.08, 0.88, night)
 	env.fog_light_color = hor
 	env.fog_light_energy = 1.0
 	env.fog_sun_scatter = 0.12 * (1.0 - night)

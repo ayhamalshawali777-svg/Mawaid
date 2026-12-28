@@ -288,17 +288,17 @@ func _place_lamps() -> void:
 			var f := W3.dir3(d)
 			var r := Vector3(-f.z, 0, f.x)
 			var at := W3.cell(i, W3.WALK_Y) + f * 3.72
-			if (x * 2 + y * 3 + d) % 5 == 0:
+			if (x + y * 2) % 3 == 0:
 				tr.append(Transform3D(Basis(Vector3.UP, atan2(f.x, f.z)), at))
 				if real:
 					var o := OmniLight3D.new()
 					o.position = at - f * (1.1 if model == "lamp" else 0.0) + Vector3(0, 4.3 if model == "lamp" else 3.1, 0)
-					o.omni_range = 11.0
+					o.omni_range = 13.0
 					o.omni_attenuation = 1.1
 					o.light_color = Color(1.0, 0.78, 0.48)
 					o.light_energy = 0.0
 					o.distance_fade_enabled = true
-					o.distance_fade_begin = 170.0
+					o.distance_fade_begin = 330.0
 					o.distance_fade_length = 40.0
 					add_child(o)
 					_lamps.append(o)
@@ -317,7 +317,7 @@ func _place_lamps() -> void:
 
 func light(n: float, power: float) -> void:
 	night = n
-	var e := smoothstep(0.3, 0.6, n) * power * 2.2
+	var e := smoothstep(0.3, 0.6, n) * power * 5.5
 	for o in _omni:
 		o.light_energy = e
 		o.visible = e > 0.01

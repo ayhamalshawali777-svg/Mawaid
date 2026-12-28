@@ -28,13 +28,13 @@ func _go() -> void:
 	var sim = Sim.new()
 	sim.setup(st, 7)
 	var bot = load("res://tools/dev/bot.gd").new(sim)
+	if opt.has("tram"):
+		load("res://tools/dev3d/lay_tram.gd").new().step(sim)
 	for k in int(float(a[2]) / 0.05):
 		sim.update(0.05)
 		if k % 10 == 0:
 			sim.money = 100000
 			bot.step()
-			if opt.has("tram"):
-				load("res://tools/dev3d/lay_tram.gd").new().step(sim)
 	var town := Town3D.new()
 	root.add_child(town)
 	var t0 := Time.get_ticks_msec()
@@ -50,6 +50,14 @@ func _go() -> void:
 			rig.pitch = deg_to_rad(s[1])
 		if s.size() > 4:
 			rig.focus = Vector3(s[3], 0, s[4])
+			if s[3] < 0.0:                       # -1 a bridge, -2 a station, -3 a garage, -4 a crossing of rail and road, -5 a venue; fz = which one
+				var hits: Array = []
+				for i in sim.NCELLS:
+					if [sim.ctrl[i] == 3, sim.stop[i] > 0, sim.bld[i] >= 0 and sim.buildings[sim.bld[i]].kind == "garage", sim.rail[i] > 0 and sim.road[i] > 0, sim.bld[i] >= 0 and sim.buildings[sim.bld[i]].kind == "landmark"][int(-s[3]) - 1]:
+						hits.append(i)
+				if not hits.is_empty():
+					var i: int = hits[int(s[4]) % hits.size()]
+					rig.focus = Vector3((i % 40 + 0.5) * 8.0, 0, (i / 40 + 0.5) * 8.0)
 		town.hour = s[5] if s.size() > 5 else -1.0
 		town._hour_t = 0.0
 		for k in 2:

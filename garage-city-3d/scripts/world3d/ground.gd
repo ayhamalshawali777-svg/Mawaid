@@ -150,7 +150,7 @@ func _build() -> void:
 			var steep := smoothstep(0.86, 0.62, n.y) if h > 0.5 else 0.0
 			if theme == "snow" or theme == "desert":
 				steep = smoothstep(0.92, 0.72, n.y) if h > 0.5 else 0.0
-			var earth := smoothstep(0.30, 0.55, _n1.get_noise_2d(xs[i] * 3.0 + 90.0, zs[j] * 3.0)) * (0.25 if out else 0.7)
+			var earth := smoothstep(0.30, 0.55, _n1.get_noise_2d(xs[i] * 3.0 + 90.0, zs[j] * 3.0)) * (0.0 if theme == "desert" else 0.25 if out else 0.45)
 			cs[k] = Color(shore, earth, steep, 0.0 if out else 1.0)
 	var idx := PackedInt32Array()
 	idx.resize((nx - 1) * (nz - 1) * 6)
