@@ -53,7 +53,7 @@ const EN := {
 	"intro.goal_endless": "Survive and serve as many cars as you can",
 
 	"weather.rain": "Rain", "weather.fog": "Fog", "weather.night": "Night",
-	"card.goal": "Goal: %d cars",
+	"card.goal": "Goal: %d",
 }
 
 const AR := {
@@ -100,7 +100,7 @@ const AR := {
 	"intro.goal_endless": "اصمد واخدم أكبر عدد ممكن من السيارات",
 
 	"weather.rain": "مطر", "weather.fog": "ضباب", "weather.night": "ليل",
-	"card.goal": "الهدف: %d سيارة",
+	"card.goal": "الهدف: %d",
 }
 
 static func is_ar() -> bool:

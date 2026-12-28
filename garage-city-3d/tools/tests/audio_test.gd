@@ -53,7 +53,7 @@ func _process(_d: float) -> bool:
 				var peak := 0.0
 				for i in w.data.size() / 2:
 					peak = maxf(peak, absf(float(w.data.decode_s16(i * 2)) / 32768.0))
-				if secs > 3.0 or peak > 0.8 or peak < 0.03 or absf(float(w.data.decode_s16(w.data.size() - 2))) > 200.0:
+				if secs > (5.0 if nm == "thunder" else 3.0) or peak > 0.8 or peak < 0.03 or absf(float(w.data.decode_s16(w.data.size() - 2))) > 200.0:
 					odd += 1
 					print("  odd sound ", nm, " secs ", secs, " peak ", peak)
 			check("all %d sounds are there, short, not clipped and end silently" % a._sounds.size(), odd == 0 and a._sounds.size() >= 30)

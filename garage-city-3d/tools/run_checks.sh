@@ -39,6 +39,8 @@ run "planned buildings"      "fails: 0"  "${W[@]}" -s tools/tests/place_test.gd
 run "tram on the screen"     "fails: 0"  "${W[@]}" -s tools/tests/tram_ui_test.gd
 run "ambulance, album, film" "fails: 0"  "${W[@]}" -s tools/tests/town_test.gd
 run "coins + skill tree"     "fails: 0"  "${W[@]}" -s tools/tests/skills_test.gd
+run "whole game, stages 4 15 26"  "fails: 0"  "${W[@]}" -s tools/tests/soak_test.gd -- 4 15 26
+run "whole game, stages 9 20 30"  "fails: 0"  "${W[@]}" -s tools/tests/soak_test.gd -- 9 20 30
 wait
 cat "$OUT"/*.res
 ! grep -q "^FAIL" "$OUT"/*.res
