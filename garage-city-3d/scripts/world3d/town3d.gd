@@ -1,0 +1,101 @@
+extends Node3D
+## The whole town in 3D: puts the parts together and keeps them in step with the rules (sim) and the building crews (build).
+
+const W3 = preload("res://scripts/world3d/w3.gd")
+const Env = preload("res://scripts/world3d/env.gd")
+const Ground = preload("res://scripts/world3d/ground.gd")
+const Roads = preload("res://scripts/world3d/roads.gd")
+const Rails3D = preload("res://scripts/world3d/rails3d.gd")
+const Nature3D = preload("res://scripts/world3d/nature3d.gd")
+const Buildings3D = preload("res://scripts/world3d/buildings3d.gd")
+const Cars3D = preload("res://scripts/world3d/cars3d.gd")
+const Life3D = preload("res://scripts/world3d/life3d.gd")
+const Rig = preload("res://scripts/world3d/rig.gd")
+const Save = preload("res://scripts/systems/save.gd")
+
+var sim
+var build
+var theme := "meadow"
+var env := Env.new()
+var ground := Ground.new()
+var roads := Roads.new()
+var rails := Rails3D.new()
+var nature := Nature3D.new()
+var buildings := Buildings3D.new()
+var cars := Cars3D.new()
+var life := Life3D.new()
+var rig := Rig.new()
+var t := 0.0
+var hour := -1.0                 # a fixed time of day (-1: the sim's clock)
+var _hour_t := 0.0
+var _lots_key := 0
+
+
+func setup(s, b = null) -> void:
+	sim = s
+	build = b
+	theme = str(s.st.get("theme", "meadow"))
+	var w: String = str(s.st.get("weather", "clear"))
+	add_child(env)
+	env.setup(theme, w)
+	ground.setup(s, theme)
+	add_child(ground)
+	roads.setup(s, theme)
+	add_child(roads)
+	rails.setup(s)
+	add_child(rails)
+	nature.setup(s, theme, b, ground)
+	add_child(nature)
+	buildings.setup(s, theme, roads)
+	add_child(buildings)
+	cars.setup(s, roads, buildings)
+	add_child(cars)
+	life.setup(s, theme, roads, buildings, w in ["rain", "storm", "sand"])
+	add_child(life)
+	rig.setup(ground.rect, ground)
+	add_child(rig)
+	refresh(0.0, 0.0)
+	_light()
+
+
+func _light() -> void:
+	env.set_hour(hour if hour >= 0.0 else sim.hour(), 0.0 if sim.is_blackout() else 1.0)
+	buildings.light(env.night, env.power)
+	cars.night = env.night
+
+
+## `delta`: real seconds, `dt`: seconds of the game (0 while it stands still).
+func refresh(delta: float, dt: float) -> void:
+	t += delta
+	roads.update()
+	rails.update(t)
+	nature.update()
+	buildings.update(dt, t)
+	cars.update(dt, t)
+	life.update(dt, t, env.night)
+	_paint_ground()
+	_hour_t -= delta
+	if _hour_t <= 0.0:
+		_hour_t = 0.25
+		_light()
+	rig.update(delta)
+	env.update(delta, rig.s_focus, rig.s_dist)
+
+
+func _paint_ground() -> void:
+	var earth: Dictionary = {}
+	if build != null and build.has_method("earth"):
+		earth = build.earth()
+	var key := hash([sim.net_ver, sim.buildings.size(), earth])
+	if key == _lots_key:
+		return
+	_lots_key = key
+	ground.paint_lots(earth)
+
+
+func set_quality() -> void:
+	env.quality()
+	buildings._lkey = 0
+	buildings._ver = -1
+	nature._ver = -1
+	nature._key = 0

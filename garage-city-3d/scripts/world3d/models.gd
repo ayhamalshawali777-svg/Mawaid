@@ -36,6 +36,42 @@ static func mesh(n: String) -> Mesh:
 	return _mesh.get(n)
 
 
+## Several models baked into one (a car with its wheels): one surface per material.
+static func union(parts: Array) -> Mesh:
+	var key := "+".join(parts)
+	if _mesh.has(key):
+		return _mesh[key]
+	ensure()
+	var tools := {}
+	var order: Array = []
+	for n in parts:
+		if not _mesh.has(n):
+			continue
+		var me: Mesh = _mesh[n]
+		for s in me.get_surface_count():
+			var m := me.surface_get_material(s)
+			if not tools.has(m):
+				tools[m] = SurfaceTool.new()
+				tools[m].begin(Mesh.PRIMITIVE_TRIANGLES)
+				order.append(m)
+			tools[m].append_from(me, s, Transform3D(Basis(), place(n)))
+	var out := ArrayMesh.new()
+	for m in order:
+		tools[m].commit(out)
+		out.surface_set_material(out.get_surface_count() - 1, m)
+	_mesh[key] = out
+	return out
+
+
+## A copy of a mesh with one of its materials exchanged.
+static func swapped(me: Mesh, from: Material, to: Material) -> Mesh:
+	var out: Mesh = me.duplicate()
+	for s in out.get_surface_count():
+		if out.surface_get_material(s) == from:
+			out.surface_set_material(s, to)
+	return out
+
+
 static func has(n: String) -> bool:
 	ensure()
 	return _mesh.has(n)

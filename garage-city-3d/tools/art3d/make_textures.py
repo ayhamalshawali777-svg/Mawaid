@@ -226,6 +226,13 @@ def bark():
     save("bark", col, f * 9 + a * 1.2, 0.95, 0.7)
 
 
+def water():
+    h = noise(171, 1.5, 3, 60) + 0.45 * noise(172, 1.3, 20, 160)
+    save("water", flat([0.1, 0.3, 0.35]), h * 9, 0.1, 0.55)
+    for k in "cr":
+        os.remove(f"{OUT}/water_{k}.webp")
+
+
 # ------------------------------------------------------------------ leaves: cards with a transparent background
 def leaves(name, seed, size, count, dark, light, shape, radius=0.46):
     M = 512
@@ -272,7 +279,7 @@ def foliage():
     leaves("leaf_dry", 7, 0.05, 900, [0.35, 0.32, 0.16], [0.63, 0.60, 0.33], "leaf")
 
 
-ALL = [asphalt, paving, concrete, grass, dirt, sand, snow, gravel, rock, brick, plaster, tiles, shingle, wood, metal, panel, bark, foliage]
+ALL = [asphalt, paving, concrete, grass, dirt, sand, snow, gravel, rock, brick, plaster, tiles, shingle, wood, metal, panel, bark, water, foliage]
 if __name__ == "__main__":
     want = sys.argv[1:]
     for f in ALL:

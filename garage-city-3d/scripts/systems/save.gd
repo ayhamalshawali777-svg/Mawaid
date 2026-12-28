@@ -21,16 +21,18 @@ const DEFAULT_SETTINGS := {
 	"backup_email": "",    # optional address the player typed to e-mail a backup code to; stays on the device
 	"finger_offset": true,
 	"show_fps": false,
-	"fx": false,         # cinematic look is opt-in (lighting, moving water and trees)
+	"fx": true,          # moving life: leaves, birds, smoke, rain
 	"symbols": false,     # draw the service symbol on cars (helps colour-blind players)
 	"vibrate": true,
+	"quality": 1,         # 0 low, 1 medium, 2 high
+	"fullscreen": true,
 	"text_size": 1,       # 0 normal, 1 large, 2 extra large
 }
 
 const MAX_FILE_BYTES := 64 * 1024      # a real save is < 2 KB; anything bigger is not ours
 const MAX_STAGE := 120
 const SETTING_RANGES := {              # numeric settings: [min, max]
-	"sfx_vol": [0.0, 1.0], "music_vol": [0.0, 1.0], "city_vol": [0.0, 1.0], "music_track": [0, 2], "text_size": [0, 2],
+	"sfx_vol": [0.0, 1.0], "music_vol": [0.0, 1.0], "city_vol": [0.0, 1.0], "music_track": [0, 2], "text_size": [0, 2], "quality": [0, 2],
 }
 
 const COIN_RATE := 2                   # 2 = coins are paid at Skills.RATE; older saves are topped up once when they are read
