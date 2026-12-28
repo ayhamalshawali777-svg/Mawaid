@@ -31,6 +31,9 @@ var _wheels: Array = []         # ferris wheels that turn
 var _lang := ""
 
 
+var _tops := {}
+
+
 func setup(s, theme_name: String, r) -> void:
 	sim = s
 	theme = theme_name
@@ -61,6 +64,24 @@ static func side_to(b, i: int) -> int:
 
 static func middle(b) -> Vector3:
 	return Vector3((b.x + b.w * 0.5) * W3.CELL, 0, (b.y + b.h * 0.5) * W3.CELL)
+
+
+## How high a building is, with a little air above it (where its signs hang).
+func top_of(b) -> float:
+	if b.kind == "garage":
+		return 8.6
+	var key: String = "house_%s_%d" % [theme, variant(b)] if b.kind == "house" else "%s_%d" % [b.lm, b.vid]
+	if not _tops.has(key):
+		if b.kind == "house":
+			_tops[key] = Models.mesh(key).get_aabb().end.y + 0.6
+		else:
+			var g := make_landmark(b.lm, b.vid)
+			var h := 6.0
+			for m in g.find_children("*", "MeshInstance3D", true, false):
+				h = maxf(h, m.position.y + (m as MeshInstance3D).mesh.get_aabb().end.y)
+			g.free()
+			_tops[key] = minf(h, 19.0) + 0.8
+	return _tops[key]
 
 
 func update(delta: float, t: float) -> void:

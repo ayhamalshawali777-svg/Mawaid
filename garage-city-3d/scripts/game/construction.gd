@@ -5,8 +5,6 @@ extends RefCounted
 ## (they are written into the sim) when the roller has passed over them.
 
 const D = preload("res://scripts/core/data.gd")
-const Art = preload("res://scripts/game/art.gd")
-const CArt = preload("res://scripts/game/construction_art.gd")
 const COLS := D.COLS
 const ROWS := D.ROWS
 const CELL := D.CELL
@@ -15,7 +13,6 @@ const MAP_H := D.ROWS * D.CELL
 const GAP := 50.0              # px between the vehicles of a crew
 const TreeLayer = preload("res://scripts/game/tree_layer.gd")
 const S = preload("res://scripts/game/sprites.gd")
-const Pics = preload("res://scripts/game/pics.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
 const BridgeArt = preload("res://scripts/game/bridge_art.gd")
 const TramArt = preload("res://scripts/game/tram_art.gd")
@@ -1543,40 +1540,25 @@ func bridge_dir(x: int, y: int) -> int:
 	return sim.bridge_axis(i)
 
 
-func draw_ground(ci: CanvasItem, at: float) -> void:
+## Everything that is only planned or still waits for its crew, drawn flat on the ground (see marks.gd). The work itself is built in 3D.
+func draw_marks(ci: CanvasItem, at: float) -> void:
 	for job in jobs:
 		for c in job["cells"]:
-			if bool(c["shown"]):
+			if bool(c["shown"]) or int(c["stage"]) > 0 or bool(c.get("cancel", false)):
 				continue
 			var x: int = int(c["x"])
 			var y: int = int(c["y"])
 			var o := Vector2(x * CELL, y * CELL)
-			var stage: int = int(c["stage"])
 			if bool(c["lift"]):
-				_lift_cell(ci, x, y, stage, float(job["t"]) - float(c.get("since", 0.0)), at)
+				S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.45, 0.2, 0.7), false, 1.6)
 			elif bool(c["demo"]):
-				_demo_cell(ci, o, x, y, stage, at)
+				_demo_cell(ci, o, 0, at)
 			elif bool(c["rail"]):
-				if stage == 0 or sim.road[sim.idx(x, y)] > 0:
-					TramArt.blueprint(ci, sim, self, x, y, 0.42, false)
-				else:
-					_dirt(ci, o, x, y)
-					if stage >= 2:
-						TramArt.works(ci, sim, self, x, y)
+				TramArt.blueprint(ci, sim, self, x, y, 0.42, false)
 			elif bool(c["br"]):
-				var ax := bridge_dir(x, y)
-				if stage == 0:
-					_ghost_bridge(ci, x, y, ax, Color(0.45, 0.62, 0.7))
-				elif stage == 1:
-					BridgeArt.works_steel(ci, sim, sim.idx(x, y), ax)
-				else:
-					BridgeArt.works_slab(ci, sim, sim.idx(x, y), ax)
-			elif stage == 0 or (stage == 1 and sim.road[sim.idx(x, y)] > 0):
-				_blueprint(ci, x, y, int(c["k"]), 0.42, false)
-			elif stage == 1:
-				_dirt(ci, o, x, y)
+				_ghost_bridge(ci, x, y, bridge_dir(x, y), Color(0.45, 0.62, 0.7))
 			else:
-				_fresh(ci, o, x, y, int(c["k"]), at)
+				_blueprint(ci, x, y, int(c["k"]), 0.42, false)
 	if plan.is_empty():
 		return
 	var live: float = 0.72 + 0.12 * sin(at * 4.0)
@@ -1594,7 +1576,7 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 			continue
 		if bool(e.get("demo", false)):
 			if str(e.get("what", "")) == "":
-				_demo_cell(ci, o2, px, py, -1, at)
+				_demo_cell(ci, o2, -1, at)
 			else:
 				_mark_extra(ci, px, py, at)
 			continue
@@ -1604,14 +1586,6 @@ func draw_ground(ci: CanvasItem, at: float) -> void:
 			_ghost_bridge(ci, px, py, bridge_dir(px, py), Color(1.0, 0.35, 0.28) if short else Color(0.2, 0.75, 0.8))
 		else:
 			_blueprint(ci, px, py, int(e["k"]), live, short)
-		var fee: int = int(e.get("fee", 0))
-		if fee > 0:                          # a tree or rock that has to go first
-			var rock: bool = fee >= ROCK_FEE
-			var tag := Rect2(o2 + Vector2(CELL * 0.5 - 14.0, CELL * 0.5 - 8.0), Vector2(28.0, 16.0))
-			S.rr(ci, tag, Color(0.85, 0.28, 0.12) if rock else Color(0.85, 0.5, 0.08), 7)
-			ci.draw_set_transform(tag.position + Vector2(0, 12.5), 0.0, Vector2(0.4, 0.4))
-			ci.draw_string(ThemeDB.fallback_font, Vector2.ZERO, "$%d" % sim.price("clear", fee), HORIZONTAL_ALIGNMENT_CENTER, tag.size.x * 2.5, 30, Color(1, 1, 1))
-			ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _ghost_bridge(ci: CanvasItem, x: int, y: int, axis: int, col: Color) -> void:
@@ -1649,29 +1623,16 @@ func _blueprint(ci: CanvasItem, x: int, y: int, k: int, alpha: float, short: boo
 			S.fill(ci, Rect2(tl2, dv.abs() * 1.6 + pv * h * 2.0), edge)
 
 
-## Demolition marks and works on one tile. stage -1 = planned (red hatching), 0 = waiting, 1 = being broken up, 2+ = rubble.
-func _demo_cell(ci: CanvasItem, o: Vector2, x: int, y: int, stage: int, at: float) -> void:
+## Demolition marks on one tile. stage -1 = planned (red hatching), 0 = waiting.
+func _demo_cell(ci: CanvasItem, o: Vector2, stage: int, at: float) -> void:
 	var r := Rect2(o, Vector2(CELL, CELL))
 	var pulse: float = 0.5 + 0.5 * sin(at * 5.0)
-	if stage <= 0:
-		S.fill(ci, r, Color(1.0, 0.2, 0.15, (0.22 + 0.1 * pulse) if stage < 0 else 0.18))
-		for k in 5:     # diagonal hazard hatching
-			var a: float = float(k) * (CELL / 4.0)
-			S.line(ci, o + Vector2(a, 0), o + Vector2(0, a), Color(1, 1, 1, 0.55), 1.6)
-			S.line(ci, o + Vector2(CELL, a), o + Vector2(a, CELL), Color(1, 1, 1, 0.55), 1.6)
-		S.fill(ci, r.grow(-1.0), Color(1.0, 0.3, 0.2, 0.9), false, 2.0)
-		return
-	var dust := Color(0.45, 0.44, 0.46)
-	S.fill(ci, r, dust.darkened(0.25))
-	for k in 7:        # cracked slabs and chunks
-		var cx: float = o.x + 3.0 + Art.hash2(x, y, 800 + k) * (CELL - 8.0)
-		var cy: float = o.y + 3.0 + Art.hash2(x, y, 820 + k) * (CELL - 8.0)
-		S.fill(ci, Rect2(cx, cy, 5.0 + float(k % 3) * 2.0, 4.0 + float(k % 2) * 2.0), dust.lightened(0.15 * float(k % 3)))
-	if stage == 1:
-		for k in 3:
-			var p0 := o + Vector2(4.0 + Art.hash2(x, y, 840 + k) * (CELL - 8.0), 4.0 + Art.hash2(x, y, 860 + k) * (CELL - 8.0))
-			S.line(ci, p0, p0 + Vector2(9.0, 6.0 * (1.0 if k % 2 == 0 else -1.0)), Color(0.1, 0.1, 0.12), 1.4)
-		S.fill(ci, r.grow(-1.0), Color(1.0, 0.8, 0.3, 0.35 + 0.2 * pulse), false, 2.0)
+	S.fill(ci, r, Color(1.0, 0.2, 0.15, (0.32 + 0.12 * pulse) if stage < 0 else 0.22))
+	for k in 5:     # diagonal hazard hatching
+		var a: float = float(k) * (CELL / 4.0)
+		S.line(ci, o + Vector2(a, 0), o + Vector2(0, a), Color(1, 1, 1, 0.55), 1.6)
+		S.line(ci, o + Vector2(CELL, a), o + Vector2(a, CELL), Color(1, 1, 1, 0.55), 1.6)
+	S.fill(ci, r.grow(-1.0), Color(1.0, 0.3, 0.2, 0.9), false, 2.0)
 
 
 ## A track, station or camera that is going to be taken away: a red frame and a little cross, the ground underneath stays.
@@ -1684,379 +1645,3 @@ func _mark_extra(ci: CanvasItem, x: int, y: int, at: float) -> void:
 	S.dot(ci, c, 6.8, Color(0.88, 0.2, 0.15))
 	S.seg(ci, c + Vector2(-3, -3), c + Vector2(3, 3), Color.WHITE, 1.8)
 	S.seg(ci, c + Vector2(-3, 3), c + Vector2(3, -3), Color.WHITE, 1.8)
-
-
-## Rails being lifted. First the crane takes the two tracks off in one piece, then the sleepers and the ballast go and the soil is
-## levelled. On a level crossing the road stays as it is: only the plates come out and the gap is filled with asphalt.
-func _lift_cell(ci: CanvasItem, x: int, y: int, stage: int, since: float, at: float) -> void:
-	var i: int = sim.idx(x, y)
-	var o := Vector2(x, y) * CELL
-	var c := o + Vector2(CELL, CELL) * 0.5
-	if stage <= 0:
-		S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.45, 0.2, 0.7), false, 1.6)
-		return
-	var up: float = smoothstep(0.0, 1.0, clampf(since / 1.1, 0.0, 1.0)) if stage == 1 else 1.0
-	var ax: int = sim.rail_axis(i)
-	if sim.road[i] > 0:
-		var along: bool = ax == 0
-		for off in [-7.6, 7.6]:                          # two strips of fresh asphalt where the tracks were
-			var strip := Rect2(o.x, c.y + off - 7.3, CELL, 14.6) if along else Rect2(c.x + off - 7.3, o.y, 14.6, CELL)
-			S.fill(ci, strip, Color(0.17, 0.17, 0.19))
-			if stage == 2:
-				S.fill(ci, strip.grow(-1.2), Color(0.115, 0.115, 0.13))
-		if stage == 2:                                   # still steaming
-			for k in 2:
-				var ph: float = fposmod(at * 0.5 + k * 0.5, 1.0)
-				S.dot(ci, c + Vector2(-8.0 + k * 15.0, 6.0 - ph * 20.0), 2.0 + ph * 3.5, Color(1, 1, 1, 0.16 * (1.0 - ph)))
-	elif stage == 1:
-		TramArt.works(ci, sim, self, x, y, false)
-	else:
-		var lv: float = clampf(since / 0.8, 0.0, 1.0)
-		S.fill(ci, Rect2(o, Vector2(CELL, CELL)), Color(0.5, 0.48, 0.46).lerp(Color(0.46, 0.37, 0.25), lv))
-		for k in 14:                                     # stones on the way out, then the first tufts of grass
-			var q := o + Vector2(3.0 + Art.hash2(x, y, 600 + k) * (CELL - 6.0), 3.0 + Art.hash2(x, y, 620 + k) * (CELL - 6.0))
-			if k < int(14.0 * (1.0 - lv)):
-				S.dot(ci, q, 1.4, Color(0.68, 0.66, 0.62))
-			else:
-				S.dot(ci, q, 1.1, Color(0.4, 0.55, 0.26) if k % 2 == 0 else Color(0.36, 0.28, 0.18))
-		for k in 2:
-			S.fill(ci, Rect2(o.x if ax != 1 else o.x + 10.0 + k * 15.0, o.y + 10.0 + k * 15.0 if ax != 1 else o.y, CELL if ax != 1 else 1.8, 1.8 if ax != 1 else CELL), Color(0, 0, 0, 0.12))
-	if stage == 1 and up < 1.0:                          # the panel of rails in the air
-		var h: float = up * 26.0
-		var a: float = 1.0 - clampf((up - 0.75) / 0.25, 0.0, 1.0)
-		for s in ([[Vector2(-1, 0), Vector2(1, 0)]] if ax != 1 else [[Vector2(0, -1), Vector2(0, 1)]]):
-			var side: Vector2 = Vector2(0, 1) if ax != 1 else Vector2(1, 0)
-			for off in [-12.0, -3.2, 3.2, 12.0]:
-				var p0: Vector2 = c + s[0] * 18.0 + side * off
-				var p1: Vector2 = c + s[1] * 18.0 + side * off
-				S.seg(ci, p0 + Vector2(4, 5) * up, p1 + Vector2(4, 5) * up, Color(0, 0, 0, 0.25 * a), 1.8)
-				S.seg(ci, p0 - Vector2(0, h), p1 - Vector2(0, h), Color(0.3, 0.3, 0.33, a), 2.4)
-				S.seg(ci, p0 - Vector2(0.3, h + 0.4), p1 - Vector2(0.3, h + 0.4), Color(0.85, 0.87, 0.9, a), 1.1)
-			for e in [-1.0, 1.0]:
-				S.line(ci, c + s[1] * 12.0 * e - Vector2(0, h), c - Vector2(0, h + 16.0), Color(0.1, 0.1, 0.12, a), 0.9)
-
-
-func _dirt(ci: CanvasItem, o: Vector2, x: int, y: int) -> void:
-	var r := Rect2(o, Vector2(CELL, CELL))
-	var dirt := Color(0.47, 0.36, 0.24)
-	S.fill(ci, r, dirt)
-	var horiz := _horizontal(x, y)
-	# raised berms on both sides, compacted tyre tracks in the middle
-	for sgn in [0, 1]:
-		if horiz:
-			S.fill(ci, Rect2(o.x, o.y + (0.0 if sgn == 0 else CELL - 5.0), CELL, 5.0), dirt.lightened(0.12))
-			S.fill(ci, Rect2(o.x, o.y + (4.0 if sgn == 0 else CELL - 6.0), CELL, 1.6), Color(0, 0, 0, 0.18))
-		else:
-			S.fill(ci, Rect2(o.x + (0.0 if sgn == 0 else CELL - 5.0), o.y, 5.0, CELL), dirt.lightened(0.12))
-			S.fill(ci, Rect2(o.x + (4.0 if sgn == 0 else CELL - 6.0), o.y, 1.6, CELL), Color(0, 0, 0, 0.18))
-	for k in 2:
-		var off: float = 12.0 + float(k) * 14.0
-		if horiz:
-			S.line(ci, o + Vector2(0, off), o + Vector2(CELL, off), dirt.darkened(0.25), 2.0)
-		else:
-			S.line(ci, o + Vector2(off, 0), o + Vector2(off, CELL), dirt.darkened(0.25), 2.0)
-	for k in 9:
-		var p := o + Vector2(3.0 + Art.hash2(x, y, 600 + k) * (CELL - 6.0), 3.0 + Art.hash2(x, y, 620 + k) * (CELL - 6.0))
-		S.dot(ci, p, 0.9 + Art.hash2(x, y, 640 + k) * 0.9, dirt.lightened(0.25) if k % 2 == 0 else dirt.darkened(0.35))
-
-
-func _fresh(ci: CanvasItem, o: Vector2, x: int, y: int, k: int, at: float) -> void:
-	var r := Rect2(o, Vector2(CELL, CELL))
-	S.fill(ci, r, Color(0.065, 0.065, 0.08) if k == 1 else Color(0.05, 0.05, 0.065))
-	S.fill(ci, Rect2(o + Vector2(0, 0), Vector2(CELL, CELL * 0.35)), Color(1, 1, 1, 0.04))
-	for q in 3:
-		var yy: float = o.y + 6.0 + float(q) * 12.0
-		S.line(ci, Vector2(o.x + 2, yy), Vector2(o.x + CELL - 2, yy + 1.5), Color(0.3, 0.3, 0.4, 0.15), 1.0)
-	S.fill(ci, r.grow(-1.0), Color(1.0, 0.4, 0.1, 0.07 + 0.03 * sin(at * 3.0 + float(x))), false, 2.0)   # heat glow
-	for q in 2:
-		var ph: float = fposmod(at * 0.45 + Art.hash2(x, y, 650 + q) * 3.0, 1.0)
-		var p := o + Vector2(10.0 + float(q) * 16.0 + sin(ph * 6.0) * 2.0, CELL - 6.0 - ph * 22.0)
-		S.dot(ci, p, 2.0 + ph * 3.5, Color(1, 1, 1, 0.16 * (1.0 - ph)))
-
-
-## Signals / roundabouts being fitted: cones round the junction, a technician's pickup, the post or ring growing, welding sparks.
-func draw_fixtures(ci: CanvasItem, at: float) -> void:
-	for f in leaving:
-		Show.draw(ci, sim, f, at)
-	for f in fixtures:
-		if int(f["c"]) >= 4:
-			Show.draw(ci, sim, f, at)
-			var pr: float = Show.progress(f)
-			if pr >= 0.0:
-				var b := Rect2(int(f["x"]) * CELL + 3, int(f["y"]) * CELL + CELL + 3.0, CELL - 6, 4.0)
-				S.fill(ci, b, Color(0, 0, 0, 0.55))
-				S.fill(ci, Rect2(b.position + Vector2(0.5, 0.5), Vector2((b.size.x - 1.0) * pr, 3.0)), Color(0.4, 0.9, 0.5) if int(f["c"]) < 14 else Color(1.0, 0.62, 0.25))
-			continue
-		var o := Vector2(int(f["x"]) * CELL, int(f["y"]) * CELL)
-		var cp := o + Vector2(CELL * 0.5, CELL * 0.5)
-		var p: float = clampf(float(f["t"]) / float(f["dur"]), 0.0, 1.0)
-		var pulse: float = 0.5 + 0.5 * sin(at * 8.0)
-		S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.7, 0.2, 0.16 + 0.1 * pulse))
-		S.fill(ci, Rect2(o, Vector2(CELL, CELL)).grow(-1.0), Color(1.0, 0.7, 0.2, 0.9), false, 2.0)
-		if int(f["c"]) == 2:
-			ci.draw_arc(cp, 12.0, -PI * 0.5, -PI * 0.5 + TAU * p, 28, Color(0.95, 0.95, 1.0, 0.95), 3.0)
-			S.dot(ci, cp, 5.0 * p, Color(0.3, 0.6, 0.3, 0.9))
-		else:
-			var h: float = 15.0 * clampf(p / 0.6, 0.0, 1.0)
-			S.fill(ci, Rect2(cp.x + 9.0, cp.y - h + 6.0, 3.0, h), Color(0.18, 0.18, 0.2))
-			if p > 0.6:
-				var bx := Rect2(cp.x + 6.0, cp.y - 13.0, 9.0, 14.0)
-				S.fill(ci, bx, Color(0.08, 0.08, 0.1))
-				var ph: int = int(at * 3.0) % 3
-				for k in 3:
-					S.dot(ci, Vector2(bx.position.x + 4.5, bx.position.y + 3.0 + float(k) * 4.0), 1.6,
-						[Color(1, 0.2, 0.2), Color(1, 0.8, 0.2), Color(0.3, 1, 0.4)][k] if k == ph else Color(0.25, 0.25, 0.28))
-		CArt.cone(ci, o + Vector2(2, CELL - 2))
-		CArt.cone(ci, o + Vector2(CELL - 2, 2))
-		CArt.pickup(ci, o + Vector2(CELL * 0.5 - 6.0, CELL - 6.0), 0.0, at)
-		var bar := Rect2(o.x + 3, o.y - 7.0, CELL - 6, 4.0)
-		S.fill(ci, bar, Color(0, 0, 0, 0.55))
-		S.fill(ci, Rect2(bar.position + Vector2(0.5, 0.5), Vector2((bar.size.x - 1.0) * p, bar.size.y - 1.0)), Color(0.4, 0.9, 0.5))
-
-
-## Garages under construction: fenced site, concrete slab, the building rising behind scaffolding, a tower crane, a material truck.
-func draw_sites(ci: CanvasItem, at: float, font: Font) -> void:
-	for st in sites:
-		var x0: float = float(st["x"]) * CELL
-		var y0: float = float(st["y"]) * CELL
-		var w: float = CELL * 2.0
-		var p: float = clampf(float(st["t"]) / float(st["dur"]), 0.0, 1.0)
-		var type: int = int(st["type"])
-		if bool(st.get("demo", false)):
-			_draw_demo_site(ci, st, at, font, x0, y0, w, p, type)
-			continue
-		var r := Rect2(x0 + 1, y0 + 1, w - 4, w - 4)
-		if not (st["rocks"] as Array).is_empty():
-			_draw_rock_site(ci, st, at, x0, y0, w)
-			continue
-		# ground: dug earth, then the concrete slab with rebar
-		S.fill(ci, r, Color(0.47, 0.36, 0.24))
-		var slab_p: float = clampf(p / 0.22, 0.0, 1.0)
-		if slab_p > 0.0:
-			S.fill(ci, Rect2(r.position + Vector2(4, 4), (r.size - Vector2(8, 8)) * Vector2(slab_p, 1.0)), Color(0.66, 0.67, 0.7))
-			if slab_p < 1.0:
-				for k in 6:
-					S.line(ci, r.position + Vector2(6 + k * 11, 6), r.position + Vector2(6 + k * 11, r.size.y - 6), Color(0.3, 0.3, 0.34), 1.0)
-		# the garage rises (anchored at its base)
-		if p > 0.2:
-			var g: float = clampf((p - 0.2) / 0.8, 0.0, 1.0)
-			var hgt: float = lerpf(0.16, 1.0, g)
-			Pics.garage(ci, Vector2(x0, y0 + w), type, hgt)
-			S.fill(ci, Rect2(x0 + 1, y0 + w - 4 - (w - 8) * hgt, w - 4, (w - 8) * hgt + 2), Color(1.0, 0.9, 0.6, 0.12 * (1.0 - g)))
-			if g < 0.92:      # scaffolding in front of the walls
-				var top: float = y0 + w - 4 - (w - 8) * hgt
-				for k in 5:
-					var sx: float = x0 + 4.0 + float(k) * (w - 12.0) / 4.0
-					S.line(ci, Vector2(sx, y0 + w - 4), Vector2(sx, top), Color(0.55, 0.45, 0.3, 0.9), 2.0)
-				for k in 3:
-					var sy: float = y0 + w - 8.0 - float(k) * (w - 12.0) / 2.0 * hgt
-					S.line(ci, Vector2(x0 + 4, sy), Vector2(x0 + w - 8, sy), Color(0.62, 0.5, 0.32, 0.9), 2.4)
-		# safety fence with posts and hazard stripes
-		var fc := Color(1.0, 0.55, 0.1, 0.95)
-		S.dashes(ci, Vector2(x0 - 2, y0 - 2), Vector2(x0 + w + 1, y0 - 2), fc, 2.0, 7.0)
-		S.dashes(ci, Vector2(x0 - 2, y0 + w + 1), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
-		S.dashes(ci, Vector2(x0 - 2, y0 - 2), Vector2(x0 - 2, y0 + w + 1), fc, 2.0, 7.0)
-		S.dashes(ci, Vector2(x0 + w + 1, y0 - 2), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
-		for cp in [Vector2(x0 - 4, y0 - 4), Vector2(x0 + w + 3, y0 - 4), Vector2(x0 - 4, y0 + w + 3), Vector2(x0 + w + 3, y0 + w + 3)]:
-			CArt.cone(ci, cp)
-		# tower crane beside the site: mast base, swinging jib, hanging load
-		var spots: Array = _site_sides(st)
-		var base := Vector2(x0 + w + 12.0, y0 + 10.0)
-		if not spots.has(0):
-			base.x = x0 - 12.0 if spots.has(2) else x0 + w - 6.0
-		S.fill(ci, Rect2(base - Vector2(5, 5), Vector2(10, 10)), Color(0.98, 0.78, 0.1))
-		S.fill(ci, Rect2(base - Vector2(5, 5), Vector2(10, 10)), Color(0.35, 0.25, 0.05), false, 1.5)
-		var jib: float = PI * 0.5 + sin(at * 0.7 + x0) * 0.9
-		var tip: Vector2 = base + Vector2.from_angle(jib) * 56.0
-		S.line(ci, base - Vector2.from_angle(jib) * 14.0, tip, Color(0.3, 0.24, 0.06), 4.0)
-		S.line(ci, base - Vector2.from_angle(jib) * 14.0, tip, Color(0.98, 0.78, 0.1), 2.4)
-		S.dot(ci, base - Vector2.from_angle(jib) * 14.0, 3.5, Color(0.4, 0.4, 0.44))     # counterweight
-		S.dot(ci, base, 3.0, Color(0.2, 0.2, 0.24))
-		S.line(ci, tip, tip + Vector2(0, 6), Color(0.1, 0.1, 0.12), 1.0)
-		S.fill(ci, Rect2(tip + Vector2(-3, 5), Vector2(6, 3)), Color(0.5, 0.52, 0.58))
-		# material truck parked beside the fence until the walls are up
-		if p < 0.85 and not spots.is_empty():
-			var park: int = 1 if spots.has(1) else int(spots[spots.size() - 1])
-			CArt.flatbed(ci, _side_pos(park, x0, y0, w), 0.0 if park % 2 == 1 else PI * 0.5, at, 0 if p < 0.5 else 1)
-		# progress bar above the site
-		var bar := Rect2(x0 + 2, y0 - 12.0, w - 4, 6.0)
-		S.fill(ci, bar, Color(0, 0, 0, 0.55))
-		S.fill(ci, Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * p, bar.size.y - 2.0)), Color(0.4, 0.9, 0.5))
-		S.fill(ci, bar, Color(1, 1, 1, 0.8), false, 1.0)
-		# what was ordered on top: extra bays and turbo levels
-		var bx: float = x0 + 10.0
-		for q in [["bay", int(st["bays"]) - 1], ["turbo", int(st["turbo"])]]:
-			for _k in int(q[1]):
-				S.dot(ci, Vector2(bx, y0 + w + 10.0), 7.5, Color(0.12, 0.15, 0.22, 0.95))
-				S.icon(ci, q[0], Vector2(bx, y0 + w + 10.0), 5.0)
-				bx += 17.0
-
-
-## Before anything can be built on a rocky spot a breaker smashes the rocks one by one (the rocks themselves are part of the map).
-func _draw_rock_site(ci: CanvasItem, st: Dictionary, at: float, x0: float, y0: float, w: float) -> void:
-	var fc := Color(1.0, 0.55, 0.1, 0.95)
-	S.dashes(ci, Vector2(x0, y0), Vector2(x0 + w, y0), fc, 2.0, 7.0)
-	S.dashes(ci, Vector2(x0, y0 + w), Vector2(x0 + w, y0 + w), fc, 2.0, 7.0)
-	S.dashes(ci, Vector2(x0, y0), Vector2(x0, y0 + w), fc, 2.0, 7.0)
-	S.dashes(ci, Vector2(x0 + w, y0), Vector2(x0 + w, y0 + w), fc, 2.0, 7.0)
-	var c := _centre(st["rocks"][0])
-	var left: bool = c.x < x0 + w * 0.5
-	CArt.breaker(ci, c + Vector2(-34.0 if left else 34.0, 4.0), 0.0 if left else PI, at, true)
-	var bar := Rect2(x0 + 2, y0 - 12.0, w - 4, 6.0)
-	S.fill(ci, bar, Color(0, 0, 0, 0.55))
-	S.fill(ci, Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * clampf(float(st["dig"]) / ROCK_TIME, 0.0, 1.0), bar.size.y - 2.0)), Color(0.98, 0.7, 0.25))
-	S.fill(ci, bar, Color(1, 1, 1, 0.8), false, 1.0)
-
-
-## The sides of a 2x2 site where a machine can stand (0 right, 1 below, 2 left, 3 above): not in water, not on a building.
-func _site_sides(st: Dictionary) -> Array:
-	if st.has("sides"):
-		return st["sides"]
-	var x: int = int(st["x"])
-	var y: int = int(st["y"])
-	var out: Array = []
-	for k in 4:
-		var cells: Array = [[Vector2i(x + 2, y), Vector2i(x + 2, y + 1)], [Vector2i(x, y + 2), Vector2i(x + 1, y + 2)],
-			[Vector2i(x - 1, y), Vector2i(x - 1, y + 1)], [Vector2i(x, y - 1), Vector2i(x + 1, y - 1)]][k]
-		var ok := true
-		for c in cells:
-			if c.x < 0 or c.y < 0 or c.x >= COLS or c.y >= ROWS or site_cells.has(key_of(c.x, c.y)):
-				ok = false
-				break
-			var i: int = c.y * COLS + c.x
-			if sim.bld[i] >= 0 or sim.terrain[i] != 0 and sim.road[i] == 0:
-				ok = false
-		if ok:
-			out.append(k)
-	st["sides"] = out
-	return out
-
-
-func _side_pos(side: int, x0: float, y0: float, w: float) -> Vector2:
-	return Vector2(x0, y0) + Vector2(w * 0.5, w * 0.5) + Vector2.from_angle(PI * 0.5 * side) * (w * 0.5 + 20.0)
-
-
-## A garage being torn down: the walls come down behind the fence, a breaker and a dump truck work, rubble is left and carted away.
-func _draw_demo_site(ci: CanvasItem, st: Dictionary, at: float, font: Font, x0: float, y0: float, w: float, p: float, type: int) -> void:
-	var spots: Array = _site_sides(st)
-	var stand: int = 0 if spots.has(0) or not spots.has(2) else 2
-	var r := Rect2(x0 + 1, y0 + 1, w - 4, w - 4)
-	S.fill(ci, r, Color(0.47, 0.36, 0.24))
-	var slab_left: float = 1.0 - clampf((p - 0.68) / 0.32, 0.0, 1.0)
-	S.fill(ci, Rect2(r.position + Vector2(4, 4), (r.size - Vector2(8, 8)) * Vector2(slab_left, 1.0)), Color(0.55, 0.56, 0.6))
-	var down: float = clampf(p / 0.66, 0.0, 1.0)
-	var roof: Color = D.TYPES[type]["color"]
-	for k in 34:        # rubble gathers where the walls came down, and is carted away with the slab
-		var hx: float = Art.hash2(int(x0), int(y0), 700 + k)
-		var from_side: float = 1.0 - hx if stand == 0 else hx
-		if down < 0.12 + from_side * 0.7 or slab_left < float(k) / 34.0:
-			continue
-		var rx: float = x0 + 5.0 + hx * (w - 18.0)
-		var ry: float = y0 + 12.0 + Art.hash2(int(x0), int(y0), 740 + k) * (w - 24.0)
-		var sz := Vector2(4.0 + float(k % 4) * 1.8, 3.0 + float(k % 3) * 1.6)
-		var rc: Color = [Color(0.6, 0.6, 0.62), Color(0.5, 0.5, 0.53), Color(0.62, 0.38, 0.28), roof.darkened(0.15)][k % 4]
-		S.fill(ci, Rect2(Vector2(rx + 1.2, ry + 1.6), sz), Color(0, 0, 0, 0.25))
-		S.fill(ci, Rect2(Vector2(rx, ry), sz), rc)
-	if down < 1.0:
-		Pics.garage_ruin(ci, Vector2(x0, y0 + w), type, down, 1.0 if stand == 0 else -1.0)
-		var dust: float = x0 + w * (1.0 - down if stand == 0 else down)
-		for k in 5:
-			var ph: float = fposmod(at * 0.9 + k * 0.2, 1.0)
-			S.dot(ci, Vector2(dust + sin(k * 2.4) * 12.0, y0 + w * (0.25 + 0.16 * k) - ph * 12.0), 5.0 + ph * 9.0, Color(0.78, 0.72, 0.64, 0.38 * (1.0 - ph) * minf(1.0, p * 12.0)))
-	var fc := Color(1.0, 0.25, 0.15, 0.95)
-	S.dashes(ci, Vector2(x0 - 2, y0 - 2), Vector2(x0 + w + 1, y0 - 2), fc, 2.0, 7.0)
-	S.dashes(ci, Vector2(x0 - 2, y0 + w + 1), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
-	S.dashes(ci, Vector2(x0 - 2, y0 - 2), Vector2(x0 - 2, y0 + w + 1), fc, 2.0, 7.0)
-	S.dashes(ci, Vector2(x0 + w + 1, y0 - 2), Vector2(x0 + w + 1, y0 + w + 1), fc, 2.0, 7.0)
-	for cp in [Vector2(x0 - 4, y0 - 4), Vector2(x0 + w + 3, y0 - 4), Vector2(x0 - 4, y0 + w + 3), Vector2(x0 + w + 3, y0 + w + 3)]:
-		CArt.cone(ci, cp)
-	if p < 0.9:
-		var bp := _side_pos(stand, x0, y0, w)
-		if not spots.has(stand):              # no room beside it: the machine works its way in from the edge
-			bp.x -= 42.0 * down + 10.0
-		if spots.has(stand) or down > 0.35:
-			CArt.breaker(ci, bp, PI if stand == 0 else 0.0, at, p < 0.65)
-	for park in [1, 3, 2, 0]:
-		if p > 0.5 and park != stand and spots.has(park):
-			CArt.flatbed(ci, _side_pos(park, x0, y0, w), 0.0 if park % 2 == 1 else PI * 0.5, at, 2)
-			break
-	var bar := Rect2(x0 + 2, y0 - 12.0, w - 4, 6.0)
-	S.fill(ci, bar, Color(0, 0, 0, 0.55))
-	S.fill(ci, Rect2(bar.position + Vector2(1, 1), Vector2((bar.size.x - 2.0) * p, bar.size.y - 2.0)), Color(0.95, 0.45, 0.3))
-	S.fill(ci, bar, Color(1, 1, 1, 0.8), false, 1.0)
-
-
-func draw_vehicles(ci: CanvasItem, at: float) -> void:
-	for job in jobs:
-		var ds: int = int(job["dstate"])
-		if ds == 1 or ds == 2:
-			var dg: Array = job["dig"]
-			var di: int = mini(int(job["dig_i"]), dg.size() - 1)
-			var rock: bool = str(dg[di]["kind"]) == "rock"
-			var working: bool = ds == 1 and float(job["dwork"]) > 0.0
-			if rock:
-				CArt.breaker(ci, job["dpos"], float(job["dang"]), at, working)
-			else:
-				CArt.excavator(ci, job["dpos"], float(job["dang"]), at, working)
-			if ds == 1:
-				CArt.cone(ci, (job["pts"][int(dg[di]["ri"])] as Vector2) + Vector2(-17, 17))
-		# cones at both ends while the crew is on site
-		var a: Vector2 = job["ca"]
-		var b: Vector2 = job["cb"]
-		CArt.cone(ci, a + Vector2(-15, 15))
-		CArt.cone(ci, b + Vector2(15, 15))
-		# draw back-to-front: roller, paver, dozer (the dozer leads, so it ends up on top)
-		var ups: Array = job["u"]
-		for q in [2, 1, 0]:
-			var u: float = float(ups[q])
-			if u < -float(job["la"]) or u > float(job["ltot"]) + float(job["lx"]):
-				continue
-			var pos := _path_pos(job, u)
-			var ang := _path_ang(job, u)
-			if bool(job.get("lift", false)):
-				match q:
-					0:
-						CArt.crane(ci, pos, ang, at)
-					1:
-						CArt.flatbed(ci, pos, ang, at, 1 if u > float(job["wa"]) + 20.0 else 3)      # takes the rails along
-					_:
-						CArt.dozer(ci, pos, ang, at)
-				continue
-			if bool(job.get("demo", false)):
-				match q:
-					0:
-						CArt.breaker(ci, pos, ang, at, true)
-					1:
-						CArt.dozer(ci, pos, ang, at)
-					_:
-						CArt.flatbed(ci, pos, ang, at, 2)       # carts the rubble away
-				continue
-			if bool(job.get("rail", false)):
-				match q:
-					0:
-						CArt.dozer(ci, pos, ang, at)
-					1:
-						CArt.flatbed(ci, pos, ang, at, 1)       # the rails
-					_:
-						CArt.crane(ci, pos, ang, at)
-				continue
-			if bool(job.get("bridge", false)):
-				match q:
-					0:
-						CArt.crane(ci, pos, ang, at)
-					1:
-						CArt.flatbed(ci, pos, ang, at, 0)       # planks
-					_:
-						CArt.flatbed(ci, pos, ang, at, 1)       # steel beams
-				continue
-			match q:
-				0:
-					CArt.dozer(ci, pos, ang, at)
-				1:
-					CArt.paver(ci, pos, ang, at)
-				_:
-					CArt.roller(ci, pos, ang, at)
-	for p in parts:
-		var f: float = float(p["age"]) / float(p["life"])
-		var col: Color = p["col"]
-		S.dot(ci, p["pos"], float(p["r"]) * (0.8 + f * 1.4), Color(col.r, col.g, col.b, col.a * (1.0 - f)))

@@ -1,6 +1,6 @@
-extends Node2D
-## One playable stage: owns the Sim, handles input (mouse + touch), the main loop and the modal panels.
-## Drawing lives in static_map.gd (what stands still) and world_view.gd (what moves), the HUD in ui/hud.gd.
+extends Node
+## One playable stage: owns the Sim, handles input (mouse, keys, touch), the main loop and the modal panels.
+## The town itself is drawn by world3d/town3d.gd, plans on the ground by marks.gd, signs over it by tags.gd, the HUD by ui/hud.gd.
 
 const D = preload("res://scripts/core/data.gd")
 const Levels = preload("res://scripts/core/levels.gd")
@@ -10,14 +10,12 @@ const Ui = preload("res://scripts/ui/ui.gd")
 const Hud = preload("res://scripts/ui/hud.gd")
 const SettingsView = preload("res://scripts/ui/settings_view.gd")
 const S = preload("res://scripts/game/sprites.gd")
-const StaticMap = preload("res://scripts/game/static_map.gd")
-const WaterLayer = preload("res://scripts/game/water_layer.gd")
-const BridgeLayer = preload("res://scripts/game/bridge_layer.gd")
-const TreeLayer = preload("res://scripts/game/tree_layer.gd")
-const VoidLayer = preload("res://scripts/game/void_layer.gd")
+const Town3D = preload("res://scripts/world3d/town3d.gd")
+const W3 = preload("res://scripts/world3d/w3.gd")
+const Marks = preload("res://scripts/game/marks.gd")
+const Tags = preload("res://scripts/game/tags.gd")
 const Construction = preload("res://scripts/game/construction.gd")
 const Planner = preload("res://scripts/game/planner.gd")
-const WorldView = preload("res://scripts/game/world_view.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const Snd = preload("res://scripts/systems/snd.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
@@ -35,21 +33,17 @@ const Replay = preload("res://scripts/game/replay.gd")
 signal exit_menu(from_stage: int)
 signal go_stage(id: int)
 
-const MAP_OFF := Vector2(0, 60)          # top-left of the map window (between the HUD bars)
-const VIEW := Vector2(1280, 566)          # size of the map window: the map runs edge to edge, left to right
 ## Normal speed runs the whole simulation (cars, spawns, patience, garages) at 0.75x: calmer and more believable.
 const TIME_SCALE := 0.75
-# The playable area grows from stage to stage, so the zoom limits depend on it (see _setup_camera)
-var zoom_min := 1.0                          # the stage area exactly fills the screen width (it scrolls up/down)
-var zoom_max := 3.2
-var zoom_close := 1.5                        # double-tap close-up
 var area_px := Rect2(0, 0, 1216, 608)        # the playable area in map pixels
 const CELL := D.CELL
 const DRAG_TOOLS := ["road", "avenue", "erase", "bridge", "oneway"]
 const STROKE_TOOLS := ["road", "avenue", "bridge", "rail"]      # drawn by the planner
 const EDGE_PAN := 54.0      # px from the edge of the map window where dragging a plan starts to move the map
-const DEFAULT_ZOOM := 1.5
+const BAR_TOP := 60.0       # height of the HUD bars
+const BAR_BOTTOM := 94.0
 const FINGER_LIFT := 30.0   # logical px the build point is moved above a fingertip
+const TURN_SLACK := 6.0     # a right click may move this much before it turns the camera
 
 var stage_id := 1
 var stage: Dictionary = {}
@@ -69,18 +63,11 @@ var last_cell := Vector2i(-1, -1)
 var popups: Array = []
 var fx: Array = []
 var shake := 0.0
-var shake_off := Vector2.ZERO
-var night := false
-var fog := false
-var rain := false
-var snow := false
-var sand := false
 
 var hud: Hud
-var stage_root: Node2D
-var map: StaticMap
-var trees: TreeLayer
-var cover: VoidLayer
+var town: Town3D
+var marks: Marks
+var tags: Tags
 var stage_override: Dictionary = {}      # tools/icon_scene.gd builds a hand-made scene
 var build: Construction
 var _plan_shown := false
@@ -100,14 +87,12 @@ var _dark := false                 # power cut going on
 var _bar_ver := -1
 var _bar_money := -1
 var _erase_ver := -1               # plan version when a demolition stroke began (-1 = none)
-var world: WorldView
 var replay := Replay.new()
 var film_bar: Control = null         # what lies over the screen while the replay runs
 var _film_cam := []
 var _step_t := 0.0
 var layer: CanvasLayer
 var ui_root: Control
-var vignette: TextureRect
 var modal: Control = null
 var _prev_speed := 1
 var _last_msg := ""
@@ -121,8 +106,9 @@ var _pinch_dist := 1.0
 var _pinch_mid := Vector2.ZERO
 var _mid_drag := false
 var _mid_last := Vector2.ZERO
-var zoom := 1.0
-var pan := Vector2.ZERO      # map origin offset from MAP_OFF (<= 0 when zoomed in)
+var _turn := false           # the right button is held: turns the camera once it moves
+var _turn_from := Vector2.ZERO
+var _turned := false
 var _touch_mode := false     # last pointer was a finger (enables the finger lift)
 
 
@@ -152,13 +138,9 @@ func _ready() -> void:
 	sim.toast.connect(_toast)
 	sim.crashed.connect(_on_crash)
 	var w: String = stage["weather"]
-	night = w == "night" or w == "nightfog" or w == "storm"
-	fog = w == "fog" or w == "nightfog"
-	rain = w == "rain" or w == "storm"
-	snow = w == "snow"
-	sand = w == "sand"
-	Snd.city_mood(night, rain)
+	Snd.city_mood(w == "night" or w == "nightfog" or w == "storm", w == "rain" or w == "storm")
 	tool = ""
+	area_px = Rect2(Vector2(sim.area.position) * CELL, Vector2(sim.area.size) * CELL)
 
 	build = Construction.new()
 	build.setup(sim)
@@ -166,37 +148,20 @@ func _ready() -> void:
 	planner.setup(sim, build)
 	S.ensure()
 	S.paint_tram(Save.paint("tram"))
-	# everything that moves and zooms with the map, from bottom to top
-	stage_root = Node2D.new()
-	add_child(stage_root)
-	map = StaticMap.new()
-	map.setup(sim, build)
-	stage_root.add_child(map)
-	var water := WaterLayer.new()
-	water.setup(sim)
-	stage_root.add_child(water)
-	var bridges := BridgeLayer.new()
-	bridges.setup(sim, false)
-	stage_root.add_child(bridges)
-	world = WorldView.new()
-	world.setup(self)
-	var low := WorldView.LowCars.new()
-	low.view = world
-	stage_root.add_child(low)
-	var decks := BridgeLayer.new()
-	decks.setup(sim, true)
-	stage_root.add_child(decks)
-	trees = TreeLayer.new()
-	trees.setup(sim)
-	trees.build_ref = build
-	stage_root.add_child(trees)
-	stage_root.add_child(world)
-	cover = VoidLayer.new()
-	cover.setup(sim.area)
-	stage_root.add_child(cover)
+	town = Town3D.new()
+	add_child(town)
+	town.setup(sim, build)
+	town.env.thunder.connect(func(): Snd.sfx("thunder"))
+	marks = Marks.new()
+	add_child(marks)
+	marks.setup(self, town)
+	var under := CanvasLayer.new()          # the signs over the town, below the HUD
+	under.layer = 0
+	add_child(under)
+	tags = Tags.new()
+	under.add_child(tags)
+	tags.setup(self, town, marks)
 
-	vignette = _make_vignette()
-	add_child(vignette)
 	layer = CanvasLayer.new()
 	add_child(layer)
 	ui_root = Control.new()
@@ -204,53 +169,9 @@ func _ready() -> void:
 	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_root.theme = Ui.theme()
 	layer.add_child(ui_root)
-	ui_root.add_child(_make_frame())
 	_build_hud()
-	_setup_camera()
-	zoom = maxf(DEFAULT_ZOOM, zoom_min)
-	pan = Vector2.ZERO
-	_clamp_pan()
-	pan = (VIEW - area_px.size * zoom) * 0.5 - area_px.position * zoom
-	_clamp_pan()
+	_first_view()
 	_show_intro()
-
-
-## Radial colour grade: warm bright centre, cool dark edges. Multiplied over the map only (the HUD sits above).
-func _make_vignette() -> TextureRect:
-	var g := Gradient.new()
-	g.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
-	g.colors = PackedColorArray([Color(1.0, 0.99, 0.95), Color(1.0, 0.985, 0.95), Color(0.5, 0.53, 0.66)])
-	var tex := GradientTexture2D.new()
-	tex.gradient = g
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(1.0, 0.5)
-	tex.width = 256
-	tex.height = 144
-	var vg := TextureRect.new()
-	vg.texture = tex
-	vg.stretch_mode = TextureRect.STRETCH_SCALE
-	vg.position = Vector2.ZERO
-	vg.size = Vector2(1280, 720)
-	vg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var mat := CanvasItemMaterial.new()
-	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_MUL
-	vg.material = mat
-	return vg
-
-
-## Opaque frame around the map area so a zoomed-in map never shows outside its window.
-func _make_frame() -> Control:
-	var fr := W.Painter.new(func(ci: Control):
-		var bg := Ui.C_BG
-		ci.draw_rect(Rect2(0, 0, 1280, MAP_OFF.y), bg)
-		ci.draw_rect(Rect2(0, MAP_OFF.y + VIEW.y, 1280, 720.0 - MAP_OFF.y - VIEW.y), bg)
-		ci.draw_rect(Rect2(0, MAP_OFF.y, MAP_OFF.x, VIEW.y), bg)
-		ci.draw_rect(Rect2(MAP_OFF.x + VIEW.x, MAP_OFF.y, 1280.0 - MAP_OFF.x - VIEW.x, VIEW.y), bg)
-		var edge := Color(0.4, 0.5, 0.75, 0.35)
-		ci.draw_line(Vector2(0, MAP_OFF.y), Vector2(1280, MAP_OFF.y), edge, 2.0)
-		ci.draw_line(Vector2(0, MAP_OFF.y + VIEW.y), Vector2(1280, MAP_OFF.y + VIEW.y), edge, 2.0))
-	return fr
 
 
 func _build_hud() -> void:
@@ -268,17 +189,17 @@ func _build_hud() -> void:
 	hud.power_generator.connect(_buy_generator)
 	hud.zoom_pressed.connect(_on_zoom_button)
 	hud.heat_toggled.connect(_on_heat)
-	if hud.btn_heat != null and world != null:
-		hud.btn_heat.set_pressed_no_signal(world.heat_on)
+	if hud.btn_heat != null and marks != null:
+		hud.btn_heat.set_pressed_no_signal(marks.heat_on)
 	ui_root.add_child(hud)
-	ui_root.move_child(hud, 1)
+	ui_root.move_child(hud, 0)
 	hud.set_tool(tool)
 	hud.set_speed(speed)
 
 
 # ------------------------------------------------------------------ events from the sim
 func _on_heat(on: bool) -> void:
-	world.heat_on = on
+	marks.heat_on = on
 	Snd.sfx("layer_on" if on else "layer_off")
 	_toast("toast.heat_on" if on else "toast.heat_off", 3.4 if on else 1.4)
 
@@ -741,8 +662,8 @@ func _open_help() -> void:
 
 
 func _on_language_changed() -> void:
-	world.refresh_font()
-	map.refresh_all()
+	tags.refresh_font()
+	town.set_quality()
 	_build_hud()
 
 
@@ -1019,10 +940,10 @@ func _start_film() -> void:
 	if modal != null:
 		modal.visible = false
 	hud.visible = false
-	world.film = true
+	_set_film(true)
 	popups.clear()
 	fx.clear()
-	_film_cam = [zoom, pan]
+	_film_cam = [town.rig.focus, town.rig.dist, town.rig.yaw, town.rig.pitch, town.rig.auto_tilt]
 	replay.start(sim, build)
 	film_bar = _film_overlay()
 	ui_root.add_child(film_bar)
@@ -1033,15 +954,24 @@ func _stop_film() -> void:
 		return
 	phase = "result"
 	replay.stop(sim, build)
-	world.film = false
+	_set_film(false)
 	hud.visible = true
 	if film_bar != null:
 		film_bar.queue_free()
 		film_bar = null
-	zoom = _film_cam[0]
-	pan = _film_cam[1]
+	var rig = town.rig
+	rig.focus = _film_cam[0]
+	rig.dist = _film_cam[1]
+	rig.yaw = _film_cam[2]
+	rig.pitch = _film_cam[3]
+	rig.auto_tilt = _film_cam[4]
 	if modal != null:
 		modal.visible = true
+
+
+func _set_film(on: bool) -> void:
+	marks.film = on
+	tags.film = on
 
 
 func _film_step(delta: float) -> void:
@@ -1050,10 +980,13 @@ func _film_step(delta: float) -> void:
 	if replay.fresh and _step_t <= 0.0:
 		_step_t = 0.4
 		Snd.sfx("place")
-	var cam: Array = replay.camera(area_px, VIEW, zoom_min)
-	zoom = cam[0]
-	pan = VIEW * 0.5 - (cam[1] as Vector2) * zoom
-	_clamp_pan()
+	var cam: Array = replay.camera3d(area_px)
+	var rig = town.rig
+	rig.auto_tilt = false
+	rig.focus = W3.p(cam[0])
+	rig.dist = rig.far * float(cam[1])
+	rig.yaw = float(cam[2])
+	rig.pitch = float(cam[3])
 	film_bar.get_node("paint").queue_redraw()
 	if not on:
 		Snd.sfx("ding")
@@ -1067,27 +1000,35 @@ func _film_overlay() -> Control:
 	c.mouse_filter = Control.MOUSE_FILTER_STOP
 	var p := W.Painter.new(func(ci: Control) -> void:
 		var bar := Color(0.03, 0.04, 0.06)
-		ci.draw_rect(Rect2(0, 0, 1280, MAP_OFF.y), bar)
-		ci.draw_rect(Rect2(0, MAP_OFF.y + VIEW.y, 1280, 720.0 - MAP_OFF.y - VIEW.y), bar)
+		var w: float = ci.size.x
+		var h0: float = ci.size.y
+		var mid: float = w * 0.5
+		ci.draw_rect(Rect2(0, 0, w, BAR_TOP), bar)
+		ci.draw_rect(Rect2(0, h0 - BAR_BOTTOM, w, BAR_BOTTOM), bar)
 		var f := Tr.font()
 		var text := Tr.t("film.title")
-		ci.draw_string(f, Vector2(140, 40), text, HORIZONTAL_ALIGNMENT_CENTER, 1000, 26, Color(1.0, 0.86, 0.5))
+		ci.draw_string(f, Vector2(mid - 500, 40), text, HORIZONTAL_ALIGNMENT_CENTER, 1000, 26, Color(1.0, 0.86, 0.5))
 		var h: float = sim.hour()
-		W.Icons.draw(ci, "clock", Vector2(60, 672), 13.0, Color(0.75, 0.85, 1.0))
-		ci.draw_string(f, Vector2(84, 681), Tr.t("film.day", [int(h), int(fmod(h, 1.0) * 60.0)]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
-		W.Icons.draw(ci, "flag", Vector2(190, 672), 13.0, Ui.C_GOOD)
-		ci.draw_string(f, Vector2(214, 681), str(int(replay.now.get("served", 0))), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+		var y: float = h0 - 48.0
+		W.Icons.draw(ci, "clock", Vector2(mid - 580, y), 13.0, Color(0.75, 0.85, 1.0))
+		ci.draw_string(f, Vector2(mid - 556, y + 9), Tr.t("film.day", [int(h), int(fmod(h, 1.0) * 60.0)]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
+		W.Icons.draw(ci, "flag", Vector2(mid - 450, y), 13.0, Ui.C_GOOD)
+		ci.draw_string(f, Vector2(mid - 426, y + 9), str(int(replay.now.get("served", 0))), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
 		var u: float = clampf(replay.t / replay.LENGTH, 0.0, 1.0)
-		ci.draw_rect(Rect2(300, 668, 680, 6), Color(1, 1, 1, 0.2))
-		ci.draw_rect(Rect2(300, 668, 680 * u, 6), Color(1.0, 0.8, 0.3))
-		ci.draw_circle(Vector2(300 + 680 * u, 671), 8.0, Color(1.0, 0.86, 0.45))
+		ci.draw_rect(Rect2(mid - 340, y - 4, 680, 6), Color(1, 1, 1, 0.2))
+		ci.draw_rect(Rect2(mid - 340, y - 4, 680 * u, 6), Color(1.0, 0.8, 0.3))
+		ci.draw_circle(Vector2(mid - 340 + 680 * u, y - 1), 8.0, Color(1.0, 0.86, 0.45))
 		var a: float = clampf(1.0 - replay.t * 1.6, 0.0, 1.0)          # fade in
 		if a > 0.0:
-			ci.draw_rect(Rect2(0, MAP_OFF.y, 1280, VIEW.y), Color(0, 0, 0, a)))
+			ci.draw_rect(Rect2(0, BAR_TOP, w, h0 - BAR_TOP - BAR_BOTTOM), Color(0, 0, 0, a)))
 	p.name = "paint"
 	c.add_child(p)
 	var b := Ui.button(Tr.t("film.skip"), Vector2(170, 52))
-	b.position = Vector2(1080, 646)
+	b.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	b.offset_left = -200
+	b.offset_top = -74
+	b.offset_right = -30
+	b.offset_bottom = -22
 	b.pressed.connect(_stop_film)
 	c.add_child(b)
 	return c
@@ -1120,59 +1061,46 @@ func _notification(what: int) -> void:
 
 
 # ------------------------------------------------------------------ camera (zoom + pan)
-func map_pos() -> Vector2:
-	return MAP_OFF + pan
+## The first look at the stage: the whole town, a little closer when it is large.
+func _first_view() -> void:
+	var rig = town.rig
+	rig.measure()
+	rig.whole_town()
+	rig.snap()
 
 
-## Zoom limits from the stage's playable area: a small early town is shown big, the full map smaller.
-func _setup_camera() -> void:
-	var a: Rect2i = sim.area
-	area_px = Rect2(Vector2(a.position) * CELL, Vector2(a.size) * CELL)
-	# the town always fills the screen width at the widest view (it scrolls up / down), however few tiles it has
-	zoom_min = VIEW.x / area_px.size.x
-	zoom_max = maxf(3.2, zoom_min * 1.7)
-	zoom_close = clampf(maxf(DEFAULT_ZOOM, zoom_min * 1.4), zoom_min, zoom_max)
+## The point of the map (map pixels) under a point of the screen.
+func map_at(p: Vector2) -> Vector2:
+	return W3.px(town.rig.ground_at(p))
 
 
-func _clamp_pan() -> void:
-	var sz := area_px.size * zoom
-	var tl := area_px.position * zoom
-	# smaller than the window: centred; larger: the area's edge may not leave the window
-	if sz.x <= VIEW.x:
-		pan.x = (VIEW.x - sz.x) * 0.5 - tl.x
-	else:
-		pan.x = clampf(pan.x, VIEW.x - sz.x - tl.x, -tl.x)
-	if sz.y <= VIEW.y:
-		pan.y = (VIEW.y - sz.y) * 0.5 - tl.y
-	else:
-		pan.y = clampf(pan.y, VIEW.y - sz.y - tl.y, -tl.y)
+## Where a point of the map is on the screen.
+func screen_of(m: Vector2) -> Vector2:
+	return town.rig.on_screen(W3.p(m))
 
 
 ## Zooms by `factor` keeping the map point under `focus` (screen coordinates) fixed.
 func zoom_at(factor: float, focus: Vector2) -> void:
-	var nz := clampf(zoom * factor, zoom_min, zoom_max)
-	if is_equal_approx(nz, zoom):
-		return
-	var m := (focus - map_pos()) / zoom
-	zoom = nz
-	pan = (focus - m * zoom) - MAP_OFF
-	_clamp_pan()
+	town.rig.zoom(factor, focus)
 
 
 func _on_zoom_button(dir: int) -> void:
 	Snd.sfx("click")
-	var centre := MAP_OFF + VIEW * 0.5
 	if dir == 0:
-		zoom = zoom_min
-		pan = Vector2.ZERO
-		_clamp_pan()
+		town.rig.whole_town()
 	else:
-		zoom_at(1.35 if dir > 0 else 1.0 / 1.35, centre)
+		zoom_at(1.35 if dir > 0 else 1.0 / 1.35, _view().get_center())
+
+
+## The part of the screen between the two bars.
+func _view() -> Rect2:
+	var s: Vector2 = get_viewport().get_visible_rect().size
+	return Rect2(0, BAR_TOP, s.x, s.y - BAR_TOP - BAR_BOTTOM)
 
 
 # ------------------------------------------------------------------ input (mouse + touch)
 func cell_at(p: Vector2) -> Vector2i:
-	var q := (p - map_pos()) / zoom
+	var q := map_at(p)
 	return Vector2i(int(floor(q.x / CELL)), int(floor(q.y / CELL)))
 
 
@@ -1181,7 +1109,7 @@ func ghost_top_left() -> Vector2i:
 	var tl := Vector2i(hover.x, hover.y - 1)
 	if garage_fits(tl):
 		return tl
-	var p := (_lift(_ptr) - map_pos()) / zoom
+	var p := map_at(_lift(_ptr))
 	var best := tl
 	var bd := CELL * 1.8
 	for dy in range(-1, 2):
@@ -1213,8 +1141,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mg := event as InputEventMagnifyGesture
 		zoom_at(mg.factor, mg.position)
 	elif event is InputEventPanGesture:
-		pan -= (event as InputEventPanGesture).delta * 10.0
-		_clamp_pan()
+		var c := _view().get_center()
+		town.rig.drag(c, c - (event as InputEventPanGesture).delta * 10.0)
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.device == InputEvent.DEVICE_ID_EMULATION:
@@ -1237,18 +1165,26 @@ func _unhandled_input(event: InputEvent) -> void:
 					_release()
 			MOUSE_BUTTON_RIGHT:
 				if mb.pressed:
-					_press(mb.position, "erase")
-				else:
-					_release()
+					_turn = true
+					_turned = false
+					_turn_from = mb.position
+				elif _turn:
+					_turn = false
+					if not _turned:
+						_put_back()
 	elif event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
 		if mm.device == InputEvent.DEVICE_ID_EMULATION:
 			return
 		_touch_mode = false
-		if _mid_drag:
-			pan += mm.position - _mid_last
+		if _turn:
+			if not _turned and mm.position.distance_to(_turn_from) > TURN_SLACK:
+				_turned = true
+			if _turned:
+				town.rig.turn(mm.relative)
+		elif _mid_drag:
+			town.rig.drag(_mid_last, mm.position)
 			_mid_last = mm.position
-			_clamp_pan()
 		else:
 			_motion(mm.position)
 
@@ -1320,10 +1256,18 @@ func _pinch_update() -> void:
 	var d := maxf((tt[0] as Vector2).distance_to(tt[1]), 1.0)
 	var mid := ((tt[0] as Vector2) + (tt[1] as Vector2)) * 0.5
 	zoom_at(d / _pinch_dist, mid)
-	pan += mid - _pinch_mid
-	_clamp_pan()
+	town.rig.drag(_pinch_mid, mid)
 	_pinch_dist = d
 	_pinch_mid = mid
+
+
+## A right click without moving: puts the tool back or drops what is marked (a drawn plan stays; its cross drops it).
+func _put_back() -> void:
+	if dragging:
+		_cancel_build()
+	elif pending_tool != "" or tool != "":
+		release_tool()
+		Snd.sfx("click")
 
 
 func _cancel_build() -> void:
@@ -1366,6 +1310,8 @@ func _key(k: InputEventKey) -> void:
 			cancel_plan()
 		KEY_Z:
 			undo_plan()
+		KEY_HOME:
+			_on_zoom_button(0)
 		KEY_ESCAPE:
 			on_back()
 
@@ -1436,12 +1382,11 @@ func _ptr_tap(p: Vector2) -> void:
 		_tap_t = -10000
 		_ptr_pan = false
 		Snd.sfx("click")
-		if zoom > zoom_min + 0.08:
-			zoom = zoom_min
-			pan = Vector2.ZERO
-			_clamp_pan()
+		var rig = town.rig
+		if rig.dist < rig.far * 0.62:
+			rig.whole_town()
 		else:
-			zoom_at(zoom_close / zoom, p)
+			zoom_at(rig.dist / (rig.far * 0.34), p)
 		return
 	_tap_t = now
 	_tap_p = p
@@ -1452,15 +1397,14 @@ func _motion(p: Vector2) -> void:
 	hover = c
 	if _ptr_pan:
 		_pan_dist += p.distance_to(_ptr_last)
-		pan += p - _ptr_last
+		town.rig.drag(_ptr_last, p)
 		_ptr_last = p
-		_clamp_pan()
 		return
 	if not dragging:
 		return
 	_ptr = p
 	if planner.active:
-		planner.move((_lift(p) - map_pos()) / zoom)
+		planner.move(map_at(_lift(p)))
 		_stroke_error()
 		return
 	if not DRAG_TOOLS.has(drag_tool) or not sim.inb(c.x, c.y) or c == last_cell:
@@ -1506,16 +1450,13 @@ func _edge_pan(delta: float) -> void:
 	if not (planner.active or drag_tool.begins_with("g") or drag_tool == "erase"):
 		return
 	var v := Vector2.ZERO
-	var r := Rect2(MAP_OFF, VIEW)
+	var r := _view()
 	v.x = clampf((r.position.x + EDGE_PAN - _ptr.x) / EDGE_PAN, 0.0, 1.0) - clampf((_ptr.x - r.end.x + EDGE_PAN) / EDGE_PAN, 0.0, 1.0)
 	v.y = clampf((r.position.y + EDGE_PAN - _ptr.y) / EDGE_PAN, 0.0, 1.0) - clampf((_ptr.y - r.end.y + EDGE_PAN) / EDGE_PAN, 0.0, 1.0)
 	if v == Vector2.ZERO:
 		return
-	var before := pan
-	pan += v * 420.0 * delta
-	_clamp_pan()
-	if pan != before:
-		_motion(_ptr)
+	_glide(-v, delta * 0.55)
+	_motion(_ptr)
 
 
 func _release() -> void:
@@ -1878,14 +1819,18 @@ func _process(delta: float) -> void:
 		else:
 			i += 1
 	shake = maxf(0.0, shake - delta)
-	shake_off = Vector2(randf() - 0.5, randf() - 0.5) * shake * 14.0
+	town.rig.shake = Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * shake * town.rig.s_dist * 0.016
 	_flush_if_due()
 	_keyboard_pan(delta)
 	_edge_pan(delta)
-	var zs := Vector2(zoom, zoom)
-	stage_root.position = map_pos() + shake_off
-	stage_root.scale = zs
-	vignette.visible = bool(Save.get_setting("fx"))
+	var dt := 0.0
+	if phase == "play" and speed > 0:
+		dt = minf(delta, 0.1) * float(speed) * TIME_SCALE
+	elif phase == "film":
+		dt = minf(delta, 0.1)
+	town.refresh(delta, dt)
+	marks.update(delta)
+	tags.update(delta)
 	hud.update_hud(sim, delta)
 
 
@@ -1894,22 +1839,32 @@ func _flush_if_due() -> void:
 		_flush_pending()
 
 
+## Moves the view over the town: x to the right, y towards the viewer, as the camera is turned.
+func _glide(v: Vector2, delta: float) -> void:
+	var rig = town.rig
+	var f: Vector3 = Vector3(v.x, 0, v.y).rotated(Vector3.UP, rig.yaw) * rig.dist * 0.85 * delta
+	rig.focus += f
+	rig.clamp_all()
+
+
 func _keyboard_pan(delta: float) -> void:
-	if phase != "play" or area_px.size.x * zoom <= VIEW.x and area_px.size.y * zoom <= VIEW.y:
+	if phase != "play":
 		return
 	var v := Vector2.ZERO
 	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A):
-		v.x += 1.0
-	if Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
 		v.x -= 1.0
+	if Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D):
+		v.x += 1.0
 	if Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W):
-		v.y += 1.0
-	if Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S):
 		v.y -= 1.0
+	if Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S):
+		v.y += 1.0
 	if v != Vector2.ZERO:
-		pan += v.normalized() * 520.0 * delta
-		_clamp_pan()
-
-
-func _draw() -> void:
-	draw_rect(Rect2(0, 0, 1280, 720), Color(0.202, 0.245, 0.301))
+		_glide(v.normalized(), delta)
+	var q := float(Input.is_key_pressed(KEY_E)) - float(Input.is_key_pressed(KEY_Q))
+	if q != 0.0:
+		town.rig.yaw += q * 1.5 * delta
+	var h := float(Input.is_key_pressed(KEY_R)) - float(Input.is_key_pressed(KEY_F))
+	if h != 0.0:
+		town.rig.auto_tilt = false
+		town.rig.pitch += h * 0.9 * delta

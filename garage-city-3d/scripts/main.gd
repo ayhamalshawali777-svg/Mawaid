@@ -123,10 +123,8 @@ func _start(id: int) -> void:
 	g.go_stage.connect(_start)
 	add_child(g)
 	cur = g
-	# the map is drawn piece by piece behind the loading screen
-	for k in 240:
+	# a few pictures behind the loading screen: the graphics card prepares its materials
+	for k in 4:
 		await get_tree().process_frame
-		if k >= 2 and (not is_instance_valid(g) or not g.map.loading()):
-			break
 	_veil.visible = false
 	_busy = false

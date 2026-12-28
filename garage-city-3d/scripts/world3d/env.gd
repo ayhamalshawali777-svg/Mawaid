@@ -140,6 +140,10 @@ func set_hour(h: float, pw: float) -> void:
 	RenderingServer.global_shader_parameter_set("power", pw)
 
 
+func exposure() -> float:
+	return env.tonemap_exposure
+
+
 func _weather_nodes() -> void:
 	flash.omni_range = 600.0
 	flash.light_energy = 0.0

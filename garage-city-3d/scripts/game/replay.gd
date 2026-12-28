@@ -172,20 +172,14 @@ func _step(sim, build) -> void:
 			left -= 1
 
 
-## Where the camera looks: [zoom, middle]. It sweeps over the town from side to side, leaning to where something is being built,
-## and draws back at the end until everything is in the picture.
-func camera(area: Rect2, view: Vector2, zoom_min: float) -> Array:
+## Where the camera is: [middle (map pixels), distance (1 = the whole town), turn, tilt]. It circles slowly around the place where
+## something is being built and draws back at the end until everything is in the picture.
+func camera3d(area: Rect2) -> Array:
 	var u: float = clampf(t / GROW, 0.0, 1.0)
 	var far: float = smoothstep(0.0, 1.0, clampf((t - GROW + 0.9) / 1.9, 0.0, 1.0))
-	var z: float = lerpf(zoom_min * (1.62 - 0.14 * sin(u * PI)), zoom_min * 1.02, far)
-	var half := view * 0.5 / z
-	var way := -cos(u * TAU * 1.5)                                   # left, right, left, right
 	var box := _town.intersection(area)
-	var room := Vector2(maxf(CELL * 2.5, box.size.x * 0.5 - half.x), maxf(0.0, box.size.y * 0.5 - half.y))
-	var c := box.get_center()
-	var x: float = c.x + way * room.x * 0.75 + clampf(_look.x - c.x, -room.x, room.x) * 0.45
-	var y: float = c.y + clampf(_look.y - c.y, -room.y, room.y)
-	return [z, Vector2(x, y).lerp(area.get_center(), far)]
+	var c := box.get_center().lerp(_look, 0.65)
+	return [c.lerp(area.get_center(), far), lerpf(0.5 - 0.06 * sin(u * PI), 1.0, far), lerpf(-0.75 + 1.3 * u, 0.0, far), lerpf(0.62, 0.95, far)]
 
 
 ## Cars that hurry through the streets; they have no errand, only the look of a busy town.
