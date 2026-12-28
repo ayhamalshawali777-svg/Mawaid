@@ -10,6 +10,8 @@ const SettingsView = preload("res://scripts/ui/settings_view.gd")
 
 var cur: Node = null
 var menu: Node = null          # the main menu is built once and only hidden while a stage runs (instant return)
+var _slow_t := 0.0
+var _slow_n := 0
 var _busy := false
 var _veil: Control = null
 var _veil_cl: CanvasLayer = null
@@ -24,6 +26,7 @@ func _ready() -> void:
 	theme = Ui.theme()
 	Save.load_data()
 	SettingsView.apply_window()
+	_first_quality()
 	_make_veil()
 	_show_veil(Tr.t("loading"))
 	for k in 3:                                  # the picture has to be on the screen before the town is built
@@ -87,9 +90,40 @@ func _make_veil() -> void:
 	add_child(_veil_cl)
 
 
-func _process(_d: float) -> void:
+func _process(delta: float) -> void:
 	if _veil.visible:
 		_spin.queue_redraw()
+	_watch_speed(delta)
+
+
+## Before the first start: a graphics chip that shares the memory of the processor begins with the low quality.
+func _first_quality() -> void:
+	if Save.data["settings"].has("quality") or not OS.has_feature("template"):
+		return
+	var own := RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU
+	Save.set_setting("quality", 1 if own else 0)
+
+
+## While a stage is played: if the pictures come too slowly for eight seconds, the quality goes down one step (never after the
+## player has chosen it in the settings).
+func _watch_speed(delta: float) -> void:
+	if _busy or cur == null or cur == menu or cur.phase != "play" or not DisplayServer.window_is_focused():
+		_slow_t = 0.0
+		_slow_n = 0
+		return
+	_slow_t += delta
+	_slow_n += 1
+	if _slow_t < 8.0:
+		return
+	var fps := _slow_n / _slow_t
+	_slow_t = 0.0
+	_slow_n = 0
+	var q: int = int(Save.get_setting("quality"))
+	if fps < 32.0 and q > 0 and bool(Save.get_setting("auto_quality")):
+		Save.set_setting("quality", q - 1)
+		for t in get_tree().get_nodes_in_group("town3d"):
+			t.set_quality()
+		cur.hud.toast("toast.quality", 5.0)
 
 
 func _show_veil(text: String) -> void:

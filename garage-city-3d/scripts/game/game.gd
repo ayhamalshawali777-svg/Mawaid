@@ -151,7 +151,8 @@ func _ready() -> void:
 	town = Town3D.new()
 	add_child(town)
 	town.setup(sim, build)
-	town.env.thunder.connect(func(): Snd.sfx("thunder"))
+	town.env.thunder.connect(func():                # the sound arrives a little after the light
+		get_tree().create_timer(0.9, false).timeout.connect(func(): Snd.sfx("thunder")))
 	marks = Marks.new()
 	add_child(marks)
 	marks.setup(self, town)

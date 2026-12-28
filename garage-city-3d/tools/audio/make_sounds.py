@@ -286,6 +286,16 @@ def crash():
     return finish(room(b, 0.3, 0.2), 0.55, 4200)
 
 
+def thunder():
+    """Far away and round: a soft crack, then a rumble that rolls off in waves."""
+    sec = 4.2
+    t = tt(sec)
+    b = noise(sec, 45, 420, soft=0.6) * np.exp(-t * 1.15) * (0.55 + 0.45 * np.sin(2 * np.pi * (0.9 * t + 0.18 * np.sin(2.3 * t))) ** 2) * np.minimum(1, t / 0.12)
+    add(b, noise(0.5, 180, 1500) * np.exp(-tt(0.5) * 9) * np.minimum(1, tt(0.5) / 0.02), 0.03, 0.55)
+    b *= np.minimum(1, (sec - t) / 0.8)
+    return finish(room(b, 0.6, 0.35), 0.5, 1800)
+
+
 def angry():
     """Somebody drives off annoyed: two low, muffled notes."""
     b = silence(0.42)
@@ -493,7 +503,8 @@ def main():
             "lesson": tune([(0, G5, 0.7), (0.16, D5, 0.6)], 1.0, 0.3, 0.28),
             "film": tune([(0, G4, 0.6), (0.25, D5, 0.6), (0.5, G5, 0.7), (0.75, A5, 0.6), (1.0, B5, 0.7), (1.0, D5, 0.5)], 2.0, 0.35, 0.34),
             "layer_on": tune([(0, D5, 0.6), (0.07, A5, 0.6)], 0.5, 0.2, 0.26),
-            "layer_off": tune([(0, A5, 0.55), (0.07, D5, 0.55)], 0.5, 0.2, 0.24)}
+            "layer_off": tune([(0, A5, 0.55), (0.07, D5, 0.55)], 0.5, 0.2, 0.24),
+            "thunder": thunder()}
     for name, x in more.items():
         save(out, name, x)
     # a table instead of ears: length, peak, loudness, where the energy sits

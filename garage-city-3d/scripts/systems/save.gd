@@ -25,6 +25,7 @@ const DEFAULT_SETTINGS := {
 	"symbols": false,     # draw the service symbol on cars (helps colour-blind players)
 	"vibrate": true,
 	"quality": 1,         # 0 low, 1 medium, 2 high
+	"auto_quality": true,  # the game may choose the quality itself until the player does
 	"fullscreen": true,
 	"text_size": 1,       # 0 normal, 1 large, 2 extra large
 }

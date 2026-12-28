@@ -202,6 +202,7 @@ static func apply_window() -> void:
 
 func _set_quality(i: int) -> void:
 	Save.set_setting("quality", i)
+	Save.set_setting("auto_quality", false)
 	Snd.sfx("click")
 	for t in get_tree().get_nodes_in_group("town3d"):
 		t.set_quality()

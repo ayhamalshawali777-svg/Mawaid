@@ -11,7 +11,7 @@ const Save = preload("res://scripts/systems/save.gd")
 const Music = preload("res://scripts/systems/music.gd")
 
 const EFFECTS := ["click", "place", "undo", "enter", "cash", "crash", "angry", "error", "poweroff", "poweron", "ding", "done", "perk", "win", "lose",
-	"amb_ok", "amb_late", "rush", "tram_bell", "challenge", "sticker", "lesson", "film", "layer_on", "layer_off"]
+	"amb_ok", "amb_late", "rush", "tram_bell", "challenge", "sticker", "lesson", "film", "layer_on", "layer_off", "thunder"]
 const MIN_GAP_MS := {"cash": 220, "place": 90, "enter": 260, "ding": 120, "error": 250, "angry": 400, "crash": 250, "done": 900, "tram_bell": 900}
 
 const BEAT := 0.5                     # seconds; the sounds themselves are made on the same grid

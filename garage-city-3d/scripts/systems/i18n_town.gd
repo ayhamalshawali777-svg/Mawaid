@@ -2,6 +2,7 @@ extends RefCounted
 ## Texts of version 1.9: ambulance, rush hour, traffic view, challenges, album, replay and the pages of the help.
 
 const EN := {
+	"toast.quality": "Graphics set one step lower so the game runs smoothly. You can change it in the settings.",
 	"set.quality": "Graphics", "set.quality.0": "Low", "set.quality.1": "Medium", "set.quality.2": "High", "set.full": "Full screen (F11)",
 	"menu.endless_short": "opens after all stages (%d of %d)",
 	"help.look.t": "Looking around", "help.look.b": "TURN: hold the RIGHT mouse button and move, or press Q and E. R and F tilt the view.\nZOOM: the mouse wheel, all the way down to the street. Home shows the whole town again.\nMOVE: drag the empty map with the left button, or use WASD / the arrow keys. While you draw, the view follows when you reach the edge.\nA RIGHT CLICK puts the tool back.",
@@ -62,6 +63,7 @@ const EN := {
 }
 
 const AR := {
+	"toast.quality": "خُفضت جودة الرسومات درجة واحدة لتعمل اللعبة بسلاسة. تستطيع تغييرها من الإعدادات.",
 	"set.quality": "جودة الرسومات", "set.quality.0": "منخفضة", "set.quality.1": "متوسطة", "set.quality.2": "عالية", "set.full": "ملء الشاشة (F11)",
 	"menu.endless_short": "تفتح بعد كل المراحل (%d من %d)",
 	"help.look.t": "التنقل في المدينة", "help.look.b": "الدوران: اضغط زر الماوس الأيمن وحرّك، أو استخدم Q و E. والمفتاحان R و F يغيّران ميل النظر.\nالتقريب: عجلة الماوس، حتى تنزل إلى مستوى الشارع. ومفتاح Home يعيد المدينة كاملة.\nالتحريك: اسحب الخريطة الفارغة بالزر الأيسر، أو استخدم WASD أو الأسهم. وأثناء الرسم تتحرك المدينة معك عند الحافة.\nنقرة بالزر الأيمن تعيد الأداة إلى مكانها.",
