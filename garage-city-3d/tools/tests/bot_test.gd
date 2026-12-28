@@ -72,5 +72,5 @@ func _run(id: int, skill: float, seed_val: int) -> Dictionary:
 			bot.step()
 	return {
 		"win": sim.win, "served": sim.served, "goal": sim.st["goal"], "acc": sim.accidents,
-		"angry": sim.angry, "money": sim.money, "time": int(sim.time), "amb": "%d+%d" % [sim.amb.saved, sim.amb.missed], "trips": sim.commute.trips, "upset": sim.upset, "reason": sim.lose_reason, "times": times, "stars": sim.stars(), "wait": sim.avg_wait(),
+		"angry": sim.angry, "money": sim.money, "time": int(sim.time), "amb": "%d+%d/%d+%d" % [sim.amb.saved, sim.amb.missed, sim.fire.saved, sim.fire.missed], "trips": sim.commute.trips, "upset": sim.upset, "reason": sim.lose_reason, "times": times, "stars": sim.stars(), "wait": sim.avg_wait(),
 	}

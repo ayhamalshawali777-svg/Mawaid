@@ -1,5 +1,5 @@
 extends Node3D
-## Cars, trams and the ambulance. Every car model is one crowd, so a full town costs hardly more than an empty one.
+## Cars and trams. Every car model is one crowd, so a full town costs hardly more than an empty one.
 
 const W3 = preload("res://scripts/world3d/w3.gd")
 const D = preload("res://scripts/core/data.gd")
@@ -31,7 +31,6 @@ var night := 0.0
 var _smoke := {}
 var _fx := {}
 var _stripe := -1
-var _amb_yaw := 0.0
 
 
 func setup(s, r, b) -> void:
@@ -43,7 +42,6 @@ func setup(s, r, b) -> void:
 	paint_mat.shader = load("res://shaders/carpaint.gdshader")
 	for n in LOOKS + ["police"]:
 		crowd.have(n, Models.swapped(Models.union([n, n + "_x", n + "_w"]), Mats.of("paint"), paint_mat), true)
-	crowd.have("ambulance", Models.swapped(Models.union(["ambulance", "ambulance_x", "ambulance_w"]), Mats.of("paint"), Mats.paint(Color(0.95, 0.96, 0.98))))
 	var beam := PlaneMesh.new()
 	beam.size = Vector2(9.0, 4.4)
 	beam.material = _beam_mat()
@@ -116,7 +114,6 @@ func update(dt: float, t: float) -> void:
 		if t - float(gone[k]["t"]) > 3.0:
 			gone.erase(k)
 	_trams()
-	_ambulance(t, dt)
 	crowd.flush()
 
 
@@ -394,18 +391,3 @@ func _trams() -> void:
 		if night > 0.35:
 			var q: Transform3D = s[0]
 			crowd.add("beam", q * Transform3D(Basis(), Vector3(7.4, 0.08, 0)), Color(1.0, 0.9, 0.7) * night * 0.6)
-
-
-func _ambulance(t: float, dt: float) -> void:
-	var a = sim.amb
-	if not a.on:
-		return
-	var tr := on_road(a.pos, a.angle, Vector3.ZERO, 3.4)
-	_amb_yaw = lerp_angle(_amb_yaw, W3.yaw(a.angle), clampf(dt * 9.0, 0.0, 1.0)) if dt > 0.0 else _amb_yaw
-	tr.basis = Basis(Vector3.UP, _amb_yaw) * Basis(Vector3(0, 0, 1), asin(clampf(tr.basis.x.y, -0.7, 0.7)))
-	crowd.add("ambulance", tr)
-	if a.state != "care" and not a.late:
-		var left := int(t * 5.0) % 2 == 0
-		crowd.add("beam", Transform3D(Basis(Vector3.UP, _amb_yaw + (PI * 0.5 if left else -PI * 0.5)), tr.origin + Basis(Vector3.UP, _amb_yaw) * Vector3(0.8, 0.12, -3.2 if left else 3.2)), Color(0.1, 0.25, 1.0) if left else Color(1.0, 0.08, 0.05))
-	if night > 0.35:
-		crowd.add("beam", Transform3D(tr.basis, tr.origin + tr.basis * Vector3(7.0, 0.1, 0)), Color(1.0, 0.92, 0.75) * night * 0.6)

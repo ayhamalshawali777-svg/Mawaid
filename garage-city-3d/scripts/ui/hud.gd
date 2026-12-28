@@ -588,8 +588,9 @@ func update_hud(sim, delta: float) -> void:
 	_update_power(sim, delta)
 	var box_open: bool = power_box != null and power_box.visible
 	pills.position.y = power_box.position.y + power_box.size.y + 8.0 if box_open else PILL_Y
-	if sim.amb.on and sim.amb.state == "go":
-		_show_event("hud.amb", "ambulance", Color(1.0, 0.36, 0.32), sim.time + sim.amb.left, sim.time)
+	var em = sim.emergency()
+	if em != null and not em.late and (em.state == "go" or em.state == "call"):
+		_show_event("hud." + em.kind + ("_road" if em.state == "call" else ""), "ambulance" if em.kind == "amb" else "firetruck", Color(1.0, 0.36, 0.32), sim.time + em.left, sim.time)
 	elif sim.is_blackout() and not box_open:
 		_show_event("hud.blackout", "bolt", Color(1.0, 0.8, 0.25), sim.blackout_until, sim.time)
 	elif sim.is_festival():

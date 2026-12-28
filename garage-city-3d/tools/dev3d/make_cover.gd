@@ -47,7 +47,7 @@ func _go() -> void:
 		var ink := Color(0.035, 0.055, 0.095)
 		c.draw.connect(func():
 			c.draw_polygon(PackedVector2Array([Vector2(0, 560), Vector2(1920, 560), Vector2(1920, 1080), Vector2(0, 1080)]), PackedColorArray([Color(ink, 0), Color(ink, 0), Color(ink, 0.95), Color(ink, 0.95)])))
-		var en := Ui.title("PIT STOP CITY 3D", 130, Color.WHITE, false, false)
+		var en := Ui.title("PIT STOP CITY", 130, Color.WHITE, false, false)
 		en.position = Vector2(0, 760)
 		en.size = Vector2(1920, 160)
 		c.add_child(en)

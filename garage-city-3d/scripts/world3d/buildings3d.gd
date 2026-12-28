@@ -47,8 +47,15 @@ static func variant(b) -> int:
 ## The side of the building where its road is (2 = south when it has none yet).
 func side(b) -> int:
 	if not b.removed:
+		var first := -1
 		for i in sim.doors_of(b):
-			return side_to(b, i)
+			var d := side_to(b, i)
+			if d == b.front or b.front < 0:      # (hospital, fire station: the side its vehicle left from)
+				return d
+			if first < 0:
+				first = d
+		if first >= 0:
+			return first
 	return 2
 
 

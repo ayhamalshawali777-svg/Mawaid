@@ -10,9 +10,11 @@ config_version=5
 
 [application]
 
-config/name="Pit Stop City 3D"
+config/name="Pit Stop City"
 config/description="A road-building traffic game in a living 3D town: roads, bridges, garages, trams, weather, day and night."
-config/version="1.0.0"
+config/version="1.1.0"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Pit Stop City 3D"
 run/main_scene="res://main.tscn"
 config/quit_on_go_back=false
 config/features=PackedStringArray("4.5", "Forward Plus")

@@ -23,6 +23,10 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+func _ready() -> void:
+	S.ensure()                    # (the help may be opened before any stage)
+
+
 func _process(delta: float) -> void:
 	t += delta
 	queue_redraw()
@@ -629,31 +633,76 @@ func _avenue() -> void:
 	Icons.draw(self, "ff2", Vector2(480, 136), 15.0, Color(0.5, 0.95, 0.6))
 
 
-## The ambulance: a patient with a countdown, and cars that make way.
-func _amb() -> void:
+## The hospital: its ambulance drives out, stays at the house for a while and drives home again.
+func _hosp() -> void:
+	_rescue(false)
+
+
+func _fire() -> void:
+	_rescue(true)
+
+
+func _rescue(fire: bool) -> void:
 	_panel(8, 524)
-	draw_rect(Rect2(8, 118, 524, 62), WALK)
-	draw_rect(Rect2(8, 122, 524, 54), ROAD)
+	draw_rect(Rect2(8, 138, 524, 62), WALK)
+	draw_rect(Rect2(8, 142, 524, 54), ROAD)
 	for k in 14:
-		draw_rect(Rect2(18 + k * 38, 147.5, 20, 3), Color(0.95, 0.95, 0.95, 0.6))
-	var u := fposmod(t, 6.0)
-	var x := -30.0 + u * 118.0
-	for k in 4:
-		var cx := 92.0 + k * 88.0
-		var near: float = clampf(1.0 - (absf(cx - x) - 60.0) / 60.0, 0.0, 1.0)
-		_car(Vector2(cx, 160.0 + 12.0 * near if k % 2 == 0 else 136.0 - 12.0 * near), 0.0 if k % 2 == 0 else PI, k)
-	if x < 570.0 and x > 0.0:
-		Town.ambulance(self, Vector2(minf(x, 470.0), 149), 0.0, t, true)
-	_house(452, 58, 3)
-	if u < 4.3:
-		Town.patient(self, Vector2(471, 38), 1.0 - u / 5.4, t)
-		_words(Vector2(436, 44), str(ceili(18.0 - u * 3.5)), 18, Color.WHITE)
+		draw_rect(Rect2(18 + k * 38, 167.5, 20, 3), Color(0.95, 0.95, 0.95, 0.6))
+	draw_rect(Rect2(76, 112, 36, 34), ROAD)                       # the drive
+	var u := fposmod(t, 9.0)
+	var x := 94.0
+	var y := 169.0
+	var ang := 0.0
+	if u < 0.8:                                                    # out of the bay, along the street, at the house, and home
+		y = lerpf(92.0, 169.0, u / 0.8)
+		ang = PI * 0.5
+	elif u < 3.4:
+		x = lerpf(94.0, 452.0, smoothstep(0.0, 1.0, (u - 0.8) / 2.6))
+	elif u < 5.6:
+		x = 452.0
+		y = 155.0
+	elif u < 8.2:
+		x = lerpf(452.0, 94.0, smoothstep(0.0, 1.0, (u - 5.6) / 2.6))
+		ang = PI
 	else:
-		Icons.draw(self, "check", Vector2(471, 38), 17.0, Color(0.45, 0.95, 0.55))
-		_words(Vector2(471, 88.0 - (u - 4.3) * 10.0), "+$45", 22, Color(0.55, 1.0, 0.6))
+		y = lerpf(169.0, 92.0, (u - 8.2) / 0.8)
+		ang = -PI * 0.5
+	for k in 2:
+		var cx := 210.0 + k * 100.0
+		var near: float = clampf(1.0 - (absf(cx - x) - 60.0) / 60.0, 0.0, 1.0) if u > 0.6 and u < 8.4 else 0.0
+		_car(Vector2(cx, 180.0 + 10.0 * near if k == 0 else 156.0 - 10.0 * near), 0.0 if k == 0 else PI, k)
+	if fire:
+		Town.fire_engine(self, Vector2(x, y), ang, t, u < 3.4)
+	else:
+		Town.ambulance(self, Vector2(x, y), ang, t, u < 3.4)
+	var wall := Color(0.72, 0.3, 0.24) if fire else Color(0.93, 0.95, 0.98)
+	Icons.rr(self, Rect2(38, 26, 112, 88), Color(0, 0, 0, 0.3), 8)
+	Icons.rr(self, Rect2(34, 20, 112, 88), wall.darkened(0.3), 8)
+	Icons.rr(self, Rect2(34, 20, 112, 54), wall, 8)
+	if fire:
+		draw_circle(Vector2(90, 47), 20.0, Color.WHITE)
+	Icons.draw(self, "flame" if fire else "t5", Vector2(90, 47), 15.0 if fire else 19.0, Color(0.9, 0.12, 0.12))
+	draw_rect(Rect2(76, 82, 36, 28), Color(0.1, 0.12, 0.16))
+	_house(433, 76, 3)
+	var c := Vector2(452, 50)
+	if u < 3.4:
+		if fire:
+			Icons.draw(self, "flame", Vector2(446, 78.0 + sin(t * 9.0)), 15.0 + 2.0 * sin(t * 12.0))
+		var top := Town.patient(self, c, 1.0 - u / 4.6, t, fire)
+		_words(top + Vector2(0, -2), str(ceili(18.0 - u * 3.5)), 18, Color.WHITE)
+	elif u < 5.6:
+		var k := (u - 3.4) / 2.2
+		if fire:
+			Icons.draw(self, "flame", Vector2(446, 80), 15.0 * (1.0 - k) + 1.0)
+			for q in 9:
+				var w := fposmod(t * 1.8 + q / 9.0, 1.0)
+				draw_circle(Vector2(478.0 - 32.0 * w, 146.0 - 62.0 * w - 60.0 * w * (1.0 - w)), 3.0, Color(0.6, 0.85, 1.0, 0.85))
+		_words(Vector2(452, 50.0 - k * 8.0), "+$60" if fire else "+$45", 22, Color(0.55, 1.0, 0.6))
+	else:
+		Icons.draw(self, "check", c, 17.0, Color(0.45, 0.95, 0.55))
 	for k in 3:
-		Icons.draw(self, "star", Vector2(222 + k * 48, 220), 19.0, Color(1.0, 0.82, 0.25))
-	Icons.draw(self, "clock", Vector2(170, 220), 14.0, Color(1.0, 0.6, 0.5))
+		Icons.draw(self, "star", Vector2(222 + k * 48, 232), 16.0, Color(1.0, 0.82, 0.25))
+	Icons.draw(self, "clock", Vector2(170, 232), 13.0, Color(1.0, 0.6, 0.5))
 
 
 func _big_house(c: Vector2, col: Color, icon: String) -> void:

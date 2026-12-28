@@ -6,7 +6,7 @@ const Venues = preload("res://scripts/core/venues.gd")
 const D = preload("res://scripts/core/data.gd")
 const Sk = preload("res://scripts/core/skills.gd")
 const Tram = preload("res://scripts/core/tram.gd")
-const Ambulance = preload("res://scripts/core/ambulance.gd")
+const Emergency = preload("res://scripts/core/emergency.gd")
 const Commute = preload("res://scripts/core/commute.gd")
 const COLS := D.COLS
 const ROWS := D.ROWS
@@ -45,8 +45,8 @@ class Req:
 
 
 class Building:
-	var kind := "house"      # house | garage | landmark
-	var lm := ""             # landmark kind: depot | clinic | venue
+	var kind := "house"      # house | garage | landmark | service
+	var lm := ""             # landmark kind: depot | clinic | venue; service: hospital | firestation
 	var vid := 0             # venue: which featured building (1..30, see venues.gd)
 	var need := -1            # clinic: garage type that must be built nearby
 	var unlocked := true      # landmark requirement met (roads may connect)
@@ -73,6 +73,7 @@ class Building:
 	var door_ver := -1
 	var flash := 0.0
 	var closing := false      # the player ordered its demolition: no new cars, the crew comes when it is empty
+	var front := -1           # hospital, fire station: the side its vehicle leaves from (-1 = no road yet)
 	var paid := 0             # what the player spent on it (demolition gives most of it back)
 	# a house that asks for a tram station (see tram.gd)
 	var ask_t := 0.0          # seconds left to serve the request (0 = none)
@@ -141,7 +142,9 @@ var radar_flash := {}              # camera cell -> time of its last flash
 var radar_count := 0
 var fines := 0
 var tram := Tram.new()
-var amb := Ambulance.new()
+var amb := Emergency.new("amb")
+var fire := Emergency.new("fire")
+var services: Array = [amb, fire]
 var commute := Commute.new()
 var tally := {}                    # what the player had built: tool id -> how often (for the challenges)
 var upset := 0                     # people who lost their patience waiting for a garage (what the stars look at)
@@ -320,7 +323,8 @@ func setup(stage: Dictionary, seed_val: int = 7) -> void:
 	tools = st["tools"]
 	_drng.seed = seed_val * 31 + 3
 	tram.setup(self, seed_val)
-	amb.setup(self, seed_val)
+	for e in services:
+		e.setup(self, seed_val)
 	commute.setup(seed_val)
 	heat.resize(NCELLS)
 	heat.fill(0.0)
@@ -357,6 +361,8 @@ func setup(stage: Dictionary, seed_val: int = 7) -> void:
 			gb.bays = g[3]
 	for h in st["houses"]:
 		_add_house(h[0], h[1])
+	for sv in st.get("services", []):
+		_add_service(str(sv))
 	_grow_t = float(st["grow"]["first"])
 	_lm_t = 55.0
 	_venue_t = 14.0 if int(st.get("venue", 0)) > 0 else -1.0
@@ -469,6 +475,71 @@ func _add_landmark(kind: String, x: int, y: int, need: int = -1) -> Building:
 			bld[yy * COLS + xx] = bi
 	net_ver += 1
 	return b
+
+
+## The hospital or the fire station: stands in the town from the start, in the free spot that is nearest to the middle and leaves
+## the most room around it. The player only has to connect it.
+func _add_service(kind: String) -> void:
+	var best := Vector2i(-1, -1)
+	var top := -1.0e9
+	var mid := Vector2(core.position) + Vector2(core.size) * 0.5
+	for y in range(core.position.y + 1, core.end.y - 2):
+		for x in range(core.position.x + 1, core.end.x - 2):
+			var ok := true
+			for yy in range(y - 1, y + 3):
+				for xx in range(x - 1, x + 3):
+					var i := idx(xx, yy)
+					var inside: bool = xx >= x and xx < x + 2 and yy >= y and yy < y + 2
+					if terrain[i] != 0 or bld[i] >= 0 or (inside and road[i] > 0):
+						ok = false
+						break
+				if not ok:
+					break
+			if not ok:
+				continue
+			var room := 9.0                        # to the next building
+			for b in buildings:
+				var dx := maxi(maxi(b.x - (x + 1), x - (b.x + b.w - 1)), 0)
+				var dy := maxi(maxi(b.y - (y + 1), y - (b.y + b.h - 1)), 0)
+				room = minf(room, float(dx + dy) if b.kind != "service" else float(dx + dy) * 0.5)
+			var score := minf(room, 4.0) * 3.0 - Vector2(x + 1, y + 1).distance_to(mid) * 0.8
+			for d in 4:                            # a street of the old town in front of the door
+				var a := Vector2i(x, y) + ([Vector2i(2, 0), Vector2i(-1, 0), Vector2i(0, 2), Vector2i(0, -1)][d] as Vector2i)
+				var c := a + (Vector2i(0, 1) if d < 2 else Vector2i(1, 0))
+				if road[idx(a.x, a.y)] > 0 and road[idx(c.x, c.y)] > 0:
+					score += 6.0
+			if score > top:
+				top = score
+				best = Vector2i(x, y)
+	if best.x < 0:
+		return                                     # no room at all: the emergency garages do its work
+	var b := Building.new()
+	b.kind = "service"
+	b.lm = kind
+	b.x = best.x
+	b.y = best.y
+	b.w = 2
+	b.h = 2
+	buildings.append(b)
+	for yy in range(b.y, b.y + 2):
+		for xx in range(b.x, b.x + 2):
+			bld[yy * COLS + xx] = buildings.size() - 1
+	net_ver += 1
+
+
+func service(kind: String) -> Building:
+	for b in buildings:
+		if b.kind == "service" and b.lm == kind and not b.removed:
+			return b
+	return null
+
+
+## The emergency that is going on, or null (there is never more than one).
+func emergency():
+	for e in services:
+		if e.on:
+			return e
+	return null
 
 
 ## Is there a garage of `type` close enough to unlock a clinic at (x,y)?
@@ -800,7 +871,7 @@ func stars() -> int:
 		s = 2
 		if upset <= STAR3_ANGRY and avg_wait() <= float(st["star_wait"]):
 			s = 3
-	return maxi(1, s - amb.missed)          # every patient the ambulance did not reach costs a star
+	return maxi(1, s - amb.missed - fire.missed)          # everybody whom the ambulance or the fire engine did not reach costs a star
 
 
 ## Cars that count for the traffic limit (private cars in the rush hour do not).
@@ -1307,7 +1378,7 @@ func _erase_extra(i: int) -> void:
 
 ## Is a car on this cell, or not quite off it yet?
 func car_on(i: int) -> bool:
-	if amb.at_cell(i):
+	if amb.at_cell(i) or fire.at_cell(i):
 		return true
 	for d in 4:
 		if slot_car[i * 4 + d] != null:
@@ -1901,7 +1972,8 @@ func update(dt: float) -> void:
 	_update_venue(dt)
 	_update_houses(dt)
 	tram.update(self, dt)
-	amb.update(self, dt)
+	for e in services:
+		e.update(self, dt)
 	commute.update(self, dt)
 	_update_cars(dt)
 	_update_heat(dt)
@@ -2148,7 +2220,7 @@ func _update_houses(dt: float) -> void:
 	var rm := rush_mult()
 	var rp := ramp()
 	for b in buildings:
-		if b.removed or b.kind == "garage":
+		if b.removed or b.kind == "garage" or b.kind == "service":
 			continue
 		if b.build_t > 0.0:                  # still being built: no residents yet, no requests
 			b.build_t -= dt
@@ -2410,7 +2482,7 @@ func _update_car(c: Car, dt: float) -> bool:
 	if c.crash_until >= 0.0:
 		return time >= c.crash_until
 	c.cd -= dt
-	var yields: bool = amb.on and amb.hears(c.pos)
+	var yields: bool = amb.hears(c.pos) or fire.hears(c.pos)
 	c.pull = move_toward(c.pull, 1.0 if yields else 0.0, dt * 2.6)
 	if not yields and c.goal == null:          # nobody loses patience while the ambulance passes
 		c.p -= dt
@@ -2532,14 +2604,15 @@ func _update_car_pos(c: Car) -> void:
 
 ## A driver who hears the siren stops, but never in the middle of a junction or on the tram track.
 func _makes_way(c: Car, ni: int) -> bool:
-	if not amb.hears(c.pos):
+	var e = amb if amb.hears(c.pos) else (fire if fire.hears(c.pos) else null)
+	if e == null:
 		return false
 	var at: int = c.nxt if c.nxt >= 0 else c.cur
-	return (_nb[at] < 3 and rail[at] == 0) or amb.at_cell(ni)
+	return (_nb[at] < 3 and rail[at] == 0) or e.at_cell(ni)
 
 
 func _can_enter(c: Car, ni: int, nd: int) -> bool:
-	if amb.on and _makes_way(c, ni):
+	if (amb.on or fire.on) and _makes_way(c, ni):
 		return false
 	if slot_car[ni * 4 + nd] != null:
 		return false

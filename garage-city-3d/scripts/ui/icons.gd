@@ -2,6 +2,9 @@ extends RefCounted
 ## Vector icons drawn in code. Icons.draw(canvas_item, id, center, half_size, color).
 ## Used by the HUD, toolbar, menus and the illustrated help so no image assets are needed.
 
+const FLAME := [Vector2(0.0, -1.0), Vector2(0.30, -0.48), Vector2(0.38, -0.12), Vector2(0.54, -0.32), Vector2(0.68, 0.14), Vector2(0.52, 0.58), Vector2(0.20, 0.84),
+	Vector2(-0.20, 0.84), Vector2(-0.52, 0.58), Vector2(-0.66, 0.10), Vector2(-0.44, -0.34), Vector2(-0.30, -0.10), Vector2(-0.18, -0.54)]
+
 static var _sb := StyleBoxFlat.new()
 
 
@@ -84,6 +87,25 @@ static func draw(ci: CanvasItem, id: String, c: Vector2, r: float, col: Color = 
 			for wx in [-0.52, 0.52]:
 				ci.draw_circle(c + Vector2(wx * r, r * 0.52), r * 0.24, Color(0.1, 0.11, 0.15, col.a))
 				ci.draw_circle(c + Vector2(wx * r, r * 0.52), r * 0.1, Color(0.7, 0.72, 0.78, col.a))
+		"firetruck":
+			var red := Color(0.88, 0.13, 0.12, col.a)
+			rr(ci, Rect2(c.x - r, c.y - r * 0.46, r * 1.42, r * 0.98), red, r * 0.1)
+			rr(ci, Rect2(c.x + r * 0.3, c.y - r * 0.52, r * 0.72, r * 1.04), red, r * 0.14)
+			_poly(ci, [Vector2(0.62, -0.36), Vector2(0.9, -0.36), Vector2(0.95, 0.02), Vector2(0.62, 0.02)], c, r, Color(0.7, 0.88, 1.0, col.a))
+			for k in 2:
+				ci.draw_rect(Rect2(c.x - r * 0.88 + k * r * 0.56, c.y - r * 0.28, r * 0.46, r * 0.44), Color(0.82, 0.85, 0.9, col.a))
+			ci.draw_rect(Rect2(c.x - r, c.y + r * 0.24, r * 2.0, r * 0.12), Color(1, 1, 1, col.a))
+			for y in [-0.82, -0.6]:
+				ci.draw_line(c + Vector2(-r * 0.98, r * y), c + Vector2(r * 0.42, r * y), Color(0.9, 0.92, 0.95, col.a), r * 0.08)
+			for k in 6:
+				ci.draw_line(c + Vector2(r * (-0.86 + k * 0.24), -r * 0.82), c + Vector2(r * (-0.86 + k * 0.24), -r * 0.6), Color(0.9, 0.92, 0.95, col.a), r * 0.07)
+			ci.draw_rect(Rect2(c.x + r * 0.56, c.y - r * 0.7, r * 0.3, r * 0.18), Color(0.3, 0.55, 1.0, col.a))
+			for wx in [-0.56, 0.6]:
+				ci.draw_circle(c + Vector2(wx * r, r * 0.54), r * 0.24, Color(0.1, 0.11, 0.15, col.a))
+				ci.draw_circle(c + Vector2(wx * r, r * 0.54), r * 0.1, Color(0.7, 0.72, 0.78, col.a))
+		"flame":
+			_poly(ci, FLAME, c + Vector2(0, r * 0.05), r, Color(0.98, 0.33, 0.08, col.a))
+			_poly(ci, FLAME, c + Vector2(0, r * 0.36), r * 0.58, Color(1.0, 0.8, 0.22, col.a))
 		"perk":                       # a hand of cards
 			for k in 3:
 				ci.draw_set_transform(c + Vector2((k - 1) * r * 0.42, absf(k - 1.0) * r * 0.12), (k - 1) * 0.3, Vector2.ONE)

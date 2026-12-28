@@ -2,7 +2,7 @@ extends RefCounted
 ## The models of the town: assets/3d/*.glb holds many of them, each found by its name.
 
 const Mats = preload("res://scripts/world3d/mats.gd")
-const FILES := ["vehicles", "houses", "garages", "venues", "nature", "props"]
+const FILES := ["vehicles", "houses", "garages", "venues", "nature", "props", "services"]
 
 static var _mesh := {}            # name -> Mesh
 static var _place := {}           # name -> where the part sits on its machine (Vector3)

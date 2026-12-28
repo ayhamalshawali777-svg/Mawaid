@@ -61,8 +61,38 @@ func _free_neighbors(i: int) -> Array:
 	return out
 
 
-func _build_route(h, type: int) -> void:
-	var goals := _garage_cells(type)
+## The hospital and the fire station need a road to every house.
+func _link(b) -> void:
+	var doors = sim.doors_of(b)
+	var near = null
+	for h in sim.buildings:
+		if h.removed or h.kind != "house" or h.build_t > 0.0 or sim.doors_of(h).is_empty():
+			continue
+		if not doors.is_empty():
+			var goal := {}
+			for c in sim.doors_of(h):
+				goal[c] = true
+			var starts: Array = []
+			for d in doors:
+				for q in 4:
+					starts.append(d * 4 + q)
+			if sim.find_path(starts, goal) != null or goal.keys().any(func(c): return doors.has(c)):
+				continue
+		if near == null or absi(h.x - b.x) + absi(h.y - b.y) < absi(near.x - b.x) + absi(near.y - b.y):
+			near = h
+	if near == null:
+		return
+	var goals := {}
+	for k in 2:
+		for c in [Vector2i(b.x + k, b.y - 1), Vector2i(b.x + k, b.y + 2), Vector2i(b.x - 1, b.y + k), Vector2i(b.x + 2, b.y + k)]:
+			if sim.inb(c.x, c.y):
+				goals[sim.idx(c.x, c.y)] = true
+	_build_route(near, -1, goals)
+
+
+func _build_route(h, type: int, goals: Dictionary = {}) -> void:
+	if goals.is_empty():
+		goals = _garage_cells(type)
 	if goals.is_empty():
 		return
 	var dist := {}
@@ -141,6 +171,10 @@ func step() -> void:
 			if not _reachable(h, t):
 				_build_route(h, t)
 				_control()
+	if sim.time > 35.0:
+		for b in sim.buildings:
+			if b.kind == "service":
+				_link(b)
 	if skill <= 0.0:
 		return
 	_control()

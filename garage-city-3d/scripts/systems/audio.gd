@@ -32,7 +32,7 @@ var _music: AudioStreamPlayer
 var _city: AudioStreamPlayer          # quiet city ambience, only while a stage is open
 var _rain: AudioStreamPlayer
 var _siren: AudioStreamPlayer          # the ambulance, while it is on its way
-var _siren_on := false
+var _siren_on := ""                    # the sound of the siren that is on: "siren" (ambulance), "siren_fire"
 var _city_users := 0
 var _night := false
 var _raining := false
@@ -194,11 +194,11 @@ func city_preview() -> void:
 	get_tree().create_timer(2.5).timeout.connect(city_leave)
 
 
-## The siren of the ambulance: a loop, on while it drives to a patient (belongs to the sound effects).
-func siren(on: bool) -> void:
-	if on == _siren_on:
+## The siren of the ambulance ("siren") or the fire engine ("siren_fire"): a loop, on while it drives to the house ("" = off).
+func siren(which: String) -> void:
+	if which == _siren_on:
 		return
-	_siren_on = on
+	_siren_on = which
 	_apply_city()
 
 
@@ -215,8 +215,8 @@ func _apply_city() -> void:
 	var vol := _city_volume()
 	_loop(_city, "city_night" if _night else "city_day", vol, CITY_GAIN_DB)
 	_loop(_rain, "rain", vol if _raining else 0.0, RAIN_GAIN_DB)
-	var fx: float = float(Save.get_setting("sfx_vol")) if _siren_on and _city_users > 0 and Save.get_setting("sfx_on") else 0.0
-	_loop(_siren, "siren", fx, SIREN_GAIN_DB)
+	var fx: float = float(Save.get_setting("sfx_vol")) if _siren_on != "" and _city_users > 0 and Save.get_setting("sfx_on") else 0.0
+	_loop(_siren, _siren_on if _siren_on != "" else "siren", fx, SIREN_GAIN_DB)
 	if vol <= 0.001:
 		_wish.clear()
 		for wp in _voices:

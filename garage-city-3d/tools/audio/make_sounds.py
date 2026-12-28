@@ -390,6 +390,20 @@ def siren():
     return y / np.max(np.abs(y)) * 0.4
 
 
+def siren_fire():
+    """Four seconds of the deeper, slower horn of the fire engine (G and C below the ambulance); loops without a seam."""
+    n = 4 * AMB
+    t = np.arange(n) / AMB
+    lo, hi = G4 * 0.75, G4
+    s = 0.5 + 0.5 * np.tanh(9 * np.sin(2 * np.pi * t / 2))           # two seconds per pair of notes
+    f = lo + (hi - lo) * s
+    f = f * 4 * np.round(np.mean(f)) / (4 * np.mean(f))
+    ph = 2 * np.pi * np.cumsum(f) / AMB
+    y = np.sin(ph) + 0.55 * np.sin(2 * ph) + 0.4 * np.sin(3 * ph) + 0.2 * np.sin(4 * ph) + 0.12 * np.sin(5 * ph)
+    y = band(y, 260, 1900, AMB)
+    return y / np.max(np.abs(y)) * 0.4
+
+
 # ---------------------------------------------------------------- the city: long loops
 def loop_level(n, cycles, lo=0.5, hi=1.0, phase=0.0):
     p = np.arange(n) / n
@@ -494,6 +508,7 @@ def main():
     for name, x in {"crane": crane(), "clank0": clank(0), "clank1": clank(1), "screw": screw(), "beep": beep()}.items():
         save(out, "w_" + name, level(x, LEVEL[name.rstrip("012")]))
     save(out, "siren", siren(), AMB)
+    save(out, "siren_fire", siren_fire(), AMB)
     more = {"amb_ok": tune([(0, G4, 0.7), (0.12, D5, 0.8), (0.24, G5, 0.9), (0.5, B5, 0.8), (0.5, D5, 0.5)], 1.4, 0.3, 0.36),
             "amb_late": tune([(0, D5, 0.8), (0.25, B4, 0.8), (0.5, G4, 0.9)], 1.4, 0.3, 0.34, 2200),
             "rush": tune([(0, D5, 0.8), (0.18, D5, 0.6), (0.5, A4, 0.8)], 1.2, 0.25, 0.3, 2800),

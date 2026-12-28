@@ -37,7 +37,7 @@ static func city_preview() -> void:
 	if n:
 		n.city_preview()
 
-static func siren(on: bool) -> void:
+static func siren(which: String) -> void:
 	var n := _node()
 	if n:
-		n.siren(on)
+		n.siren(which)

@@ -1,4 +1,4 @@
-# Pit Stop City 3D (v1.0.0, Windows)
+# Pit Stop City (v1.1.0, Windows)
 
 The rules of *Pit Stop City* (`../garage-city-full`, 2D, left as it is) in a living 3D town. Godot 4.5.2, Forward+, GDScript.
 Houses send out cars; each car needs a garage of the same colour. Draw roads, bridges and tracks, set signals, roundabouts and
@@ -33,7 +33,7 @@ One cell of the map is 8 m (38 map units); map x = x, map y = z.
 ```
 godot --path .
 GODOT=/path/to/godot tools/run_checks.sh
-godot --headless --path . --export-release "Windows Desktop" build/windows/PitStopCity3D.exe
+godot --headless --path . --export-release "Windows Desktop" build/windows/PitStopCity.exe
 ```
 Graphics: low / medium / high in the settings. The first start picks low for graphics chips without own memory, medium otherwise,
 and the game goes one step down by itself when it runs below 32 pictures a second, until the player has chosen a level.

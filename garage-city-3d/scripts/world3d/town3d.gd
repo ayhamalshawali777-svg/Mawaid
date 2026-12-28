@@ -9,6 +9,7 @@ const Rails3D = preload("res://scripts/world3d/rails3d.gd")
 const Nature3D = preload("res://scripts/world3d/nature3d.gd")
 const Buildings3D = preload("res://scripts/world3d/buildings3d.gd")
 const Cars3D = preload("res://scripts/world3d/cars3d.gd")
+const Emergency3D = preload("res://scripts/world3d/emergency3d.gd")
 const Life3D = preload("res://scripts/world3d/life3d.gd")
 const Works3D = preload("res://scripts/world3d/works3d.gd")
 const Rig = preload("res://scripts/world3d/rig.gd")
@@ -24,6 +25,7 @@ var rails := Rails3D.new()
 var nature := Nature3D.new()
 var buildings := Buildings3D.new()
 var cars := Cars3D.new()
+var emergency := Emergency3D.new()
 var life := Life3D.new()
 var works := Works3D.new()
 var rig := Rig.new()
@@ -53,6 +55,8 @@ func setup(s, b = null) -> void:
 	add_child(buildings)
 	cars.setup(s, roads, buildings)
 	add_child(cars)
+	emergency.setup(s, cars, buildings)
+	add_child(emergency)
 	life.setup(s, theme, roads, buildings, w in ["rain", "storm", "sand"])
 	add_child(life)
 	works.setup(s, b, theme, roads, cars, nature, ground)
@@ -67,6 +71,7 @@ func _light() -> void:
 	env.set_hour(hour if hour >= 0.0 else sim.hour(), 0.0 if sim.is_blackout() else 1.0)
 	buildings.light(env.night, env.power)
 	cars.night = env.night
+	emergency.night = env.night
 
 
 ## `delta`: real seconds, `dt`: seconds of the game (0 while it stands still).
@@ -77,6 +82,7 @@ func refresh(delta: float, dt: float) -> void:
 	nature.update()
 	buildings.update(dt, t)
 	cars.update(dt, t)
+	emergency.update(dt, t)
 	life.update(dt, t, env.night)
 	works.update(dt)
 	_paint_ground()

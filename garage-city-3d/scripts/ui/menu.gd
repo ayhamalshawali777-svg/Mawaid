@@ -249,12 +249,6 @@ func _show_home() -> void:
 	var row0 := HBoxContainer.new()
 	row0.add_theme_constant_override("separation", 12)
 	v.add_child(row0)
-	var badge := Ui.label("3D", 22, Color(0.1, 0.12, 0.16), HORIZONTAL_ALIGNMENT_CENTER, false)
-	badge.add_theme_font_override("font", Ui.bold(false))
-	badge.custom_minimum_size = Vector2(52, 34)
-	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	badge.add_theme_stylebox_override("normal", Ui.box(Ui.C_ACCENT, 9))
-	row0.add_child(badge)
 	var tag := Ui.label(Tr.t("menu.tagline"), 17, Color(0.8, 0.87, 0.95), side, false)
 	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row0.add_child(tag)

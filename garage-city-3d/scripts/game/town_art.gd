@@ -4,6 +4,7 @@ extends RefCounted
 
 const D = preload("res://scripts/core/data.gd")
 const S = preload("res://scripts/game/sprites.gd")
+const Icons = preload("res://scripts/ui/icons.gd")
 const Ach = preload("res://scripts/core/achievements.gd")
 const CELL := D.CELL
 const COLS := D.COLS
@@ -50,8 +51,31 @@ static func ambulance(ci: CanvasItem, pos: Vector2, ang: float, t: float, siren:
 			S.ring(ci, pos, 14.0 + q * 34.0, 2.0, Color(1.0, 0.45, 0.4, 0.45 * (1.0 - q)))
 
 
+## The fire engine from above, for the pictures of the help.
+static func fire_engine(ci: CanvasItem, pos: Vector2, ang: float, t: float, siren: bool) -> void:
+	var fl: bool = int(t * 5.0) % 2 == 0
+	if siren:
+		var side := Vector2(0, 12).rotated(ang)
+		S.glow(ci, pos + side, 32.0, Color(0.25, 0.45, 1.0, 0.6 if fl else 0.12))
+		S.glow(ci, pos - side, 32.0, Color(0.25, 0.45, 1.0, 0.12 if fl else 0.6))
+	ci.draw_set_transform(pos + Vector2(3.0, 5.0), ang, Vector2.ONE)
+	S.rr(ci, Rect2(-20, -8.4, 40, 16.8), Color(0, 0, 0, 0.3), 3.0)
+	ci.draw_set_transform(pos, ang, Vector2.ONE)
+	S.rr(ci, Rect2(-20, -8.4, 40, 16.8), Color(0.55, 0.06, 0.06), 2.6)
+	S.rr(ci, Rect2(-19.4, -7.8, 38.8, 15.6), Color(0.88, 0.14, 0.12), 2.4)
+	S.box(ci, Rect2(9.0, -8.0, 0.9, 16.0), Color(0.4, 0.05, 0.05))
+	S.rr(ci, Rect2(14.0, -6.6, 4.0, 13.2), Color(0.14, 0.22, 0.32), 1.2)
+	for y in [-3.4, 2.4]:
+		S.box(ci, Rect2(-18.0, y, 25.0, 1.1), Color(0.9, 0.92, 0.95))
+	for k in 9:
+		S.box(ci, Rect2(-17.4 + k * 2.9, -3.0, 0.9, 6.0), Color(0.9, 0.92, 0.95))
+	S.box(ci, Rect2(10.6, -6.6, 2.4, 5.0), Color(0.2, 0.42, 1.0) if fl or not siren else Color(0.78, 0.88, 1.0))
+	S.box(ci, Rect2(10.6, 1.6, 2.4, 5.0), Color(0.2, 0.42, 1.0) if not fl or not siren else Color(0.78, 0.88, 1.0))
+	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 ## Somebody ill at home: a red cross over the house, with the time that is left around it. Returns where the seconds go.
-static func patient(ci: CanvasItem, at: Vector2, frac: float, t: float) -> Vector2:
+static func patient(ci: CanvasItem, at: Vector2, frac: float, t: float, fire: bool = false) -> Vector2:
 	var beat: float = maxf(0.0, sin(t * (5.0 if frac > 0.35 else 9.0)))
 	S.glow(ci, at, 40.0 + beat * 10.0, Color(1.0, 0.25, 0.2, 0.5))
 	for k in 5:
@@ -59,6 +83,9 @@ static func patient(ci: CanvasItem, at: Vector2, frac: float, t: float) -> Vecto
 	S.dot(ci, at, 15.6 + beat, Color(0, 0, 0, 0.35))
 	S.dot(ci, at, 14.6 + beat, Color.WHITE)
 	S.arc(ci, at, 14.2 + beat, clampf(frac, 0.0, 1.0), Color(0.3, 0.85, 0.4).lerp(Color(1.0, 0.2, 0.15), 1.0 - frac))
+	if fire:
+		Icons.draw(ci, "flame", at, 9.6)
+		return at + Vector2(0, -20)
 	S.box(ci, Rect2(at.x - 6.5, at.y - 2.2, 13.0, 4.4), RED)
 	S.box(ci, Rect2(at.x - 2.2, at.y - 6.5, 4.4, 13.0), RED)
 	return at + Vector2(0, -20)

@@ -107,6 +107,8 @@ func _draw() -> void:
 			_house(e[1])
 		elif e[1].kind == "landmark":
 			_landmark(e[1])
+		elif e[1].kind == "service":
+			_service(e[1])
 	_junctions()
 	_works()
 	_patient()
@@ -183,18 +185,35 @@ func _need(c: Vector2, txt: String, col: Color, icon: String) -> void:
 	_txt(Vector2(r.position.x + 26, c.y + 5), txt, 15, Color(1, 0.95, 0.8), tw + 4.0)
 
 
+## The name of a building, in front of it.
+func _name(b, nm: String) -> void:
+	var foot := at(Buildings3D.middle(b) + Vector3(0, 0.3, 8.6).rotated(Vector3.UP, town.rig.s_yaw))
+	if foot == AWAY:
+		return
+	var tw: float = _font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	var r := Rect2(foot.x - tw * 0.5 - 8.0, foot.y - 10.0, tw + 16.0, 20.0)
+	S.rr(self, r, Color(0.09, 0.11, 0.17, 0.85), 8)
+	_txt(Vector2(r.position.x + 8.0, r.position.y + 15.0), nm, 14, Color(1, 0.93, 0.7), tw + 4.0)
+
+
+## The hospital and the fire station: their name, and a sign while they have no road.
+func _service(b) -> void:
+	_name(b, Tr.t("sv." + b.lm))
+	var e = sim.emergency()
+	var called: bool = e != null and e.state == "call" and e.base == b
+	if marks.joined(b) and not called:
+		return
+	var top := at(_over(b))
+	if top != AWAY:
+		_need(top - Vector2(0, 14), Tr.t("sv.road"), Color(1.0, 0.36, 0.3) if called and int(anim_t * 4.0) % 2 == 0 else Color(0.5, 0.85, 0.6), "road")
+
+
 func _landmark(b) -> void:
 	var top := at(_over(b))
 	var rule := ""
 	if b.lm == "venue":
 		rule = str(Venues.def(b.vid)["rule"])
-		var foot := at(Buildings3D.middle(b) + Vector3(0, 0.3, 8.6).rotated(Vector3.UP, town.rig.s_yaw))
-		if foot != AWAY:
-			var nm: String = Venues.name_of(b.vid, Tr.is_ar())
-			var tw: float = _font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-			var r := Rect2(foot.x - tw * 0.5 - 8.0, foot.y - 10.0, tw + 16.0, 20.0)
-			S.rr(self, r, Color(0.09, 0.11, 0.17, 0.85), 8)
-			_txt(Vector2(r.position.x + 8.0, r.position.y + 15.0), nm, 14, Color(1, 0.93, 0.7), tw + 4.0)
+		_name(b, Venues.name_of(b.vid, Tr.is_ar()))
 	if top == AWAY:
 		return
 	top.y -= 14.0
@@ -273,15 +292,15 @@ func _junctions() -> void:
 		S.icon(self, "signal", p, 7.2)
 
 
-## Somebody ill at home, waiting for the ambulance.
+## Somebody ill at home, waiting for the ambulance, or a burning house waiting for the fire engine.
 func _patient() -> void:
-	var a = sim.amb
-	if a.on and a.state == "go" and a.house != null:
+	var a = sim.emergency()
+	if a != null and (a.state == "go" or a.state == "call") and not a.late and a.house != null:
 		var c := at(_over(a.house))
 		if c == AWAY:
 			return
 		c.y -= 18.0 if a.house.pending.is_empty() else 50.0
-		var top: Vector2 = Town.patient(self, c, a.left / a.most, anim_t)
+		var top: Vector2 = Town.patient(self, c, a.left / a.most, anim_t, a.kind == "fire")
 		_txt(top + Vector2(-20, 0), str(ceili(a.left)), 17, Color.WHITE if a.left > 8.0 else Color(1.0, 0.75, 0.7), 40.0, HORIZONTAL_ALIGNMENT_CENTER)
 
 

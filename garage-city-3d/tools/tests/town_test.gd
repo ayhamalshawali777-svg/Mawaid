@@ -45,6 +45,7 @@ func _init() -> void:
 	_texts()
 	_stars()
 	_ambulance()
+	_services()
 	_rush()
 	_challenges()
 	_lessons()
@@ -104,6 +105,9 @@ func _ambulance() -> void:
 		s.build("road", 32, y)
 	for p in [[30, 13], [6, 13]]:
 		s.build("road", p[0], p[1])
+	var home = s.service("hospital")
+	for y in range(7, 12):                 # from the street above to the street below, past the hospital
+		s.build("road", home.x - 1, y)
 	s.st["duration"] = 2000
 	s.st["spawn"] = 3.0
 	var gave_way := 0
@@ -129,6 +133,93 @@ func _ambulance() -> void:
 	check("cars that hear it pull over (%d of %d)" % [gave_way, near], near > 0 and gave_way > near / 2)
 	check("traffic goes on afterwards (%d served)" % s.served, s.served > 60)
 	check("none before stage 11", not bool(Lv.get_level(10).get("amb", false)) and bool(Lv.get_level(11).get("amb", false)))
+
+
+## Every town has room for both buildings; the vehicle comes out of the bay, stays at the house, drives home; a house without a way
+## to the hospital makes the countdown run until the road is there.
+func _services() -> void:
+	for id in range(9, 31):
+		var st: Dictionary = Lv.get_level(id)
+		var q := Sim.new()
+		q.setup(st, 7)
+		var a = q.service("hospital")
+		var b = q.service("firestation")
+		check("stage %d: hospital %s, fire station %s" % [id, a != null, b != null], (a != null) == (id >= 11) and (b != null) == (id >= 15))
+		for h in [a, b]:
+			if h == null:
+				continue
+			var free := true
+			for y in range(h.y - 1, h.y + 3):
+				for x in range(h.x - 1, h.x + 3):
+					var i: int = q.idx(x, y)
+					if q.terrain[i] != 0 or (q.bld[i] >= 0 and q.buildings[q.bld[i]] != h):
+						free = false
+			check("there is room for a road around it", free)
+			check("nobody takes it down", q.erase_info(h.x, h.y).get("err", "") == "err.house")
+	for kind in ["amb", "fire"]:
+		var s = field(14, [[6, 5], [30, 5], [30, 14]], [[0, 18, 13]])
+		s.st["services"] = ["hospital", "firestation"]
+		s.st["amb"] = kind == "amb"
+		s.st["fire"] = kind == "fire"
+		s.st["duration"] = 0
+		var sv = s._add_service("hospital" if kind == "amb" else "firestation")
+		sv = s.service("hospital" if kind == "amb" else "firestation")
+		check("%s: a place in the middle" % kind, sv != null)
+		for x in range(5, 33):
+			s.build("road", x, 6)
+		var e = s.amb if kind == "amb" else s.fire
+		e._next = 0.0
+		for k in 20:
+			s.update(0.05)
+		check("%s: no road, so the player is called" % kind, e.on and e.state == "call" and e.left > 60.0 and not e.siren() and s.emergency() == e)
+		var y: int = sv.y - 1
+		while y > 6:
+			s.build("road", sv.x, y)
+			y -= 1
+		if sv.y - 1 == 6 or s.doors_of(sv).is_empty():
+			for yy in range(7, sv.y + 1):
+				s.build("road", sv.x - 1, yy)
+		for k in 14:
+			s.update(0.05)
+		check("%s: with the road it sets off, out of the bay" % kind, e.state == "go" and e.yard > 0.0 and e.pos.distance_to(s.center(e.cur)) > 20.0)
+		check("%s: its siren is on" % kind, e.siren())
+		var at_house := 0.0
+		var seen := {}
+		var jump := 0.0
+		var last: Vector2 = e.pos
+		var hot := 0.0
+		for k in 4000:
+			s.update(0.05)
+			if not e.on:
+				break
+			seen[e.state] = true
+			hot = maxf(hot, e.flames)
+			jump = maxf(jump, last.distance_to(e.pos))
+			last = e.pos
+			if e.state == "care":
+				at_house += 0.05
+		check("%s: at the house and home again (%s)" % [kind, seen.keys()], seen.has("care") and seen.has("back") and seen.has("in") and e.saved == 1 and e.missed == 0)
+		check("%s: it stays for a while (%.1f s)" % [kind, at_house], at_house >= 7.0)
+		check("%s: it drives, it does not jump (%.1f px)" % [kind, jump], jump < 14.0)
+		check("%s: it ends in the bay" % kind, last.distance_to(s.center(s.idx(sv.x, sv.y)) + Vector2(19, 19)) < 45.0)
+		check("%s: only the fire burns (%.2f)" % [kind, hot], (hot > 0.4) == (kind == "fire"))
+		# nobody builds the road: too late
+		for c in s.doors_of(sv):
+			s.build("erase", c % D.COLS, c / D.COLS)
+		s.time = 0.0
+		e._next = 0.0
+		for k in 2000:
+			s.update(0.05)
+			if e.missed > 0:
+				break
+		check("%s: without a road it is too late" % kind, e.missed == 1 and not e.on)
+		s.win = true
+		s.accidents = 0
+		s.upset = 0
+		s.served = 1
+		s.wait_sum = 0.0
+		check("%s: that costs a star" % kind, s.stars() == 2)
+
 
 
 func _rush() -> void:
@@ -191,7 +282,7 @@ func _lessons() -> void:
 	for id in ["look", "p1", "p2"]:
 		Save.set_seen(id)
 	check("then none", Lessons.due(1).is_empty())
-	check("the ambulance page is locked", not Lessons.open("amb") and not Lessons.open("tram"))
+	check("the ambulance page is locked", not Lessons.open("hosp") and not Lessons.open("fire") and not Lessons.open("tram"))
 	var told := {}
 	for id in range(1, 31):
 		var due: Array = Lessons.due(id)

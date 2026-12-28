@@ -178,6 +178,8 @@ static func _campaign(id: int) -> Dictionary:
 	var fill := clampf((float(int(ar[2]) * int(ar[3])) / float(D.TOWN_COLS * D.TOWN_ROWS) - 0.17) / 0.83, 0.0, 1.0)
 	s["star_wait"] = float(s["star_wait"]) * lerpf(0.7, 1.0, fill)
 	s["amb"] = id >= AMB_FROM
+	s["fire"] = id >= FIRE_FROM
+	s["services"] = _services(id)
 	if id >= RUSH_FROM:                    # private cars and the siren cost a little time
 		s["star_wait"] = float(s["star_wait"]) * 1.1
 		s["patience_k"] = float(s["patience_k"]) * 1.07
@@ -195,8 +197,19 @@ static func _campaign(id: int) -> Dictionary:
 
 const RADAR_FROM := 10             # first stage with speed cameras
 const TRAM_FROM := 19              # first stage with trams
-const AMB_FROM := 11               # first stage with ambulance emergencies
+const AMB_FROM := 11               # first stage with a hospital and ambulance emergencies
+const FIRE_FROM := 15              # first stage with a fire station and burning houses
 const RUSH_FROM := 6               # first stage with a rush hour in the morning and in the evening
+
+
+## The emergency buildings that stand in the town (see emergency.gd).
+static func _services(id: int) -> Array:
+	var out: Array = []
+	if id >= AMB_FROM or id <= 0:
+		out.append("hospital")
+	if id >= FIRE_FROM or id <= 0:
+		out.append("firestation")
+	return out
 
 
 ## The garages of the stage behind the other tools, then the speed camera and the tram.
@@ -267,6 +280,8 @@ static func _endless(seed_override: int) -> Dictionary:
 	s["lm_max"] = 3
 	s["venue"] = 1 + int(rng.randi() % 30)
 	s["amb"] = true
+	s["fire"] = true
+	s["services"] = _services(0)
 	s["commute"] = 1.2
 	s["seed"] = sd
 	return s

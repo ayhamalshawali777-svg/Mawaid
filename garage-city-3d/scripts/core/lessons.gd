@@ -9,14 +9,14 @@ const Save = preload("res://scripts/systems/save.gd")
 const PAGES := [
 	["look", 1, "zoom_in"], ["p1", 1, "car"], ["p2", 1, "road"], ["p3", 1, "erase"], ["p4", 1, "angry"], ["p7", 1, "star"],
 	["junction", 2, "signal"], ["p6", 2, "bay"], ["chal", 3, "album"], ["heat", 3, "heat"], ["round", 4, "round"], ["bridge", 5, "bridge"],
-	["rush", 6, "clock"], ["perk", 7, "perk"], ["avenue", 8, "avenue"], ["radar", 10, "radar"], ["amb", 11, "ambulance"], ["depot", 12, "garage"],
-	["oneway", 13, "oneway"], ["vip", 14, "vip"], ["power", 16, "bolt"], ["clinic", 17, "house"], ["tram", 19, "tram"], ["combo", 19, "combo"],
+	["rush", 6, "clock"], ["perk", 7, "perk"], ["avenue", 8, "avenue"], ["radar", 10, "radar"], ["hosp", 11, "ambulance"], ["depot", 12, "garage"],
+	["oneway", 13, "oneway"], ["vip", 14, "vip"], ["fire", 15, "firetruck"], ["power", 16, "bolt"], ["clinic", 17, "house"], ["tram", 19, "tram"], ["combo", 19, "combo"],
 	["festival", 21, "party"], ["er", 24, "t5"],
 ]
 ## Shown before stage 1; the other first pages are for looking up.
 const FIRST := ["look", "p1", "p2"]
-## New in version 1.9: everybody gets these, also somebody who is far ahead already.
-const NEW := ["chal", "heat", "rush", "amb"]
+## Added later: everybody gets these, also somebody who is far ahead already.
+const NEW := ["chal", "heat", "rush", "hosp", "fire"]
 const MOST := 3                    # lessons before one stage
 
 

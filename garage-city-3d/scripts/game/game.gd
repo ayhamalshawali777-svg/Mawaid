@@ -117,7 +117,7 @@ func _enter_tree() -> void:
 
 
 func _exit_tree() -> void:
-	Snd.siren(false)
+	Snd.siren("")
 	Snd.city_leave()
 
 
@@ -528,6 +528,8 @@ func _mechanic_chips() -> Control:
 		list.append(["perk", "chip.perks"])
 	if bool(stage.get("amb", false)):
 		list.append(["ambulance", "chip.amb"])
+	if bool(stage.get("fire", false)):
+		list.append(["firetruck", "chip.fire"])
 	if float(stage.get("commute", 0.0)) > 1.0:
 		list.append(["clock", "chip.rush"])
 	if stage["tools"].has("tram"):
@@ -852,6 +854,8 @@ func _show_result() -> void:
 			lines = Tr.t("modal.star3", [Sim.STAR3_ANGRY, int(stage["star_wait"])])
 		if n < 3 and sim.amb.missed > 0:
 			lines += "\n" + Tr.t("modal.star_amb", [sim.amb.missed])
+		if n < 3 and sim.fire.missed > 0:
+			lines += "\n" + Tr.t("modal.star_fire", [sim.fire.missed])
 		if stage_id < Lv.LEVEL_COUNT:
 			buttons.push_front([Tr.t("modal.next"), _next])
 		else:
@@ -881,8 +885,8 @@ func _show_result() -> void:
 		list.append(["vip", str(sim.vip_served), Tr.t("res.vip"), Color(1.0, 0.8, 0.3)])
 	if sim.combo_served > 0:
 		list.append(["combo", str(sim.combo_served), Tr.t("res.combo"), Color(0.8, 0.86, 0.95)])
-	if sim.amb.saved > 0 and list.size() < 6:
-		list.append(["ambulance", str(sim.amb.saved), Tr.t("res.rescued"), Color(0.6, 1.0, 0.65)])
+	if sim.amb.saved + sim.fire.saved > 0 and list.size() < 6:
+		list.append(["ambulance", str(sim.amb.saved + sim.fire.saved), Tr.t("res.rescued"), Color(0.6, 1.0, 0.65)])
 	var goals := VBoxContainer.new()           # (counted before the coins, so that their sum is right)
 	goals.add_theme_constant_override("separation", 10)
 	_count_and_reward(v, goals, win)
@@ -972,6 +976,7 @@ func _stop_film() -> void:
 
 func _set_film(on: bool) -> void:
 	marks.film = on
+	town.emergency.away = on
 	tags.film = on
 
 
@@ -1793,7 +1798,8 @@ func _process(delta: float) -> void:
 		replay.watch(sim, build, delta)
 	elif phase == "film":
 		_film_step(delta)
-	Snd.siren(phase == "play" and sim.amb.on and sim.amb.state == "go")
+	var em = sim.emergency()
+	Snd.siren("" if phase != "play" or em == null or not em.siren() else ("siren" if em.kind == "amb" else "siren_fire"))
 	if sim.is_blackout() != _dark:
 		_dark = sim.is_blackout()
 		if not _dark:

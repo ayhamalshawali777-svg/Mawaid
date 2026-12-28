@@ -31,6 +31,7 @@ static func quiet(id: int) -> Dictionary:
 	st["max_acc"] = 1000000
 	st["perks"] = false
 	st["amb"] = false
+	st["fire"] = false
 	return st
 
 
