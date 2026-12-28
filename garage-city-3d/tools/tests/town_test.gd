@@ -187,8 +187,8 @@ func _challenges() -> void:
 
 
 func _lessons() -> void:
-	check("a new player starts with two", Lessons.due(1) == ["p1", "p2"])
-	for id in ["p1", "p2"]:
+	check("a new player starts with three", Lessons.due(1) == ["look", "p1", "p2"])
+	for id in ["look", "p1", "p2"]:
 		Save.set_seen(id)
 	check("then none", Lessons.due(1).is_empty())
 	check("the ambulance page is locked", not Lessons.open("amb") and not Lessons.open("tram"))
@@ -228,7 +228,7 @@ func _state() -> Dictionary:
 	for q in s.buildings:
 		b.append([q.removed, q.bays, q.turbo, q.unlocked, q.closing, q.build_t])
 	return {"road": s.road.duplicate(), "ctrl": s.ctrl.duplicate(), "bld": s.bld.duplicate(), "terrain": s.terrain.duplicate(), "rail": s.rail.duplicate(), "stop": s.stop.duplicate(),
-		"radar": s.radar.duplicate(), "oneway": s.oneway.duplicate(), "b": b, "time": s.time, "cars": s.cars.size(), "cleared": game.build.cleared.duplicate(), "zoom": game.zoom, "pan": game.pan}
+		"radar": s.radar.duplicate(), "oneway": s.oneway.duplicate(), "b": b, "time": s.time, "cars": s.cars.size(), "cleared": game.build.cleared.duplicate(), "view": [game.town.rig.dist, game.town.rig.focus, game.town.rig.yaw]}
 
 
 func _buttons(n: Node, out: Array) -> Array:
@@ -250,10 +250,10 @@ func _process(_d: float) -> bool:
 		6:
 			check("the traffic button is in the top bar", game.hud.btn_heat != null and game.hud.btn_heat.get_global_rect().end.y <= 60.0)
 			game.hud.btn_heat.button_pressed = true
-			check("traffic view on", game.world.heat_on)
+			check("traffic view on", game.marks.heat_on)
 		10:
 			game.hud.btn_heat.button_pressed = false
-			check("and off", not game.world.heat_on)
+			check("and off", not game.marks.heat_on)
 			s.money = 3000
 			var put := 0
 			for k in 14:
@@ -280,7 +280,7 @@ func _process(_d: float) -> bool:
 			if frame > 10 and game.phase == "film":
 				seen_film += 1
 				smallest = mini(smallest, s.road.count(1))
-				var mid: float = (640.0 - game.pan.x) / game.zoom
+				var mid: float = game.town.rig.cam.global_position.x / 8.0 * 38.0
 				left_x = minf(left_x, mid)
 				right_x = maxf(right_x, mid)
 				game.replay.t += 0.12              # (a little faster than in the game)

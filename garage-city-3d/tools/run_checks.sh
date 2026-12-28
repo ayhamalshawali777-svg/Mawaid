@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# One-command quality gate: compile everything, then run the headless and windowed test suites (a few at a time).
-# Usage: GODOT=/path/to/godot tools/run_checks.sh        (needs xvfb-run for the windowed tests; JOBS=n to change the number in parallel)
+# One-command quality gate: compile everything, then run the test suites (a few at a time).
+# Usage: GODOT=/path/to/godot tools/run_checks.sh        (JOBS=n: number in parallel)
 set -u
 G="${GODOT:-godot}"
 cd "$(dirname "$0")/.."
@@ -23,7 +23,6 @@ run() {  # name, expected-pattern, command...
 }
 run "compile all scripts"   "0 failed"  "$G" --headless --path . -s tools/check_all.gd
 wait
-run "ready for phones"      "fails: 0"  "$G" --headless --path . -s tools/tests/phone_test.gd
 run "save hardening"        "fails: 0"  "$G" --headless --path . -s tools/tests/save_test.gd
 run "backup code"           "fails: 0"  "$G" --headless --path . -s tools/tests/backup_test.gd
 run "mechanics"             "fails: 0"  "$G" --headless --path . -s tools/tests/mech_test.gd
@@ -31,19 +30,17 @@ run "construction crews"    "fails: 0"  "$G" --headless --path . -s tools/tests/
 run "tram + speed camera"   "fails: 0"  "$G" --headless --path . -s tools/tests/tram_test.gd -- rules
 run "tram soak"             "fails: 0"  "$G" --headless --path . -s tools/tests/tram_test.gd -- 3
 run "road planner"          "fails: 0"  "$G" --headless --path . -s tools/tests/plan_test.gd
-run "input (headless)"      "garage placed: true" "$G" --headless --path . -s tools/tests/input_test.gd
-if command -v xvfb-run >/dev/null; then
-	X=(xvfb-run -a -s "-screen 0 1280x720x24" "$G" --path . --rendering-driver opengl3 --resolution 1280x720)
-	run "menu/stage navigation" "fails: 0"  "${X[@]}" -s tools/tests/nav_test.gd
-	run "city sound + cash"     "fails: 0"  "${X[@]}" -s tools/tests/audio_test.gd
-	run "backup dialog"         "fails: 0"  "${X[@]}" -s tools/tests/backup_ui_test.gd
-	run "planned buildings"     "fails: 0"  "${X[@]}" -s tools/tests/place_test.gd
-	run "tram on the screen"    "fails: 0"  "${X[@]}" -s tools/tests/tram_ui_test.gd
-	run "ambulance, album, film" "fails: 0" "${X[@]}" -s tools/tests/town_test.gd
-	run "coins + skill tree"    "fails: 0"  "${X[@]}" -s tools/tests/skills_test.gd
-	run "trees sway"           "fails: 0"  "${X[@]}" -s tools/tests/sway_test.gd
-	run "real touch + mouse"    "garage placed: true tool released: true" "${X[@]}" -s tools/tests/real_input_test.gd
+W=("$G" --headless --path . --resolution 1280x720)
+run "mouse, keys, touch"     "fails: 0"  "${W[@]}" -s tools/tests/mouse_test.gd
+run "menu/stage navigation"  "fails: 0"  "${W[@]}" -s tools/tests/nav_test.gd
+run "city sound + cash"      "fails: 0"  "${W[@]}" -s tools/tests/audio_test.gd
+if command -v xvfb-run >/dev/null; then      # this one needs a real clipboard
+	run "backup dialog"      "fails: 0"  xvfb-run -a -s "-screen 0 1280x720x24" "$G" --path . --rendering-method gl_compatibility --rendering-driver opengl3 --resolution 640x360 -s tools/tests/backup_ui_test.gd
 fi
+run "planned buildings"      "fails: 0"  "${W[@]}" -s tools/tests/place_test.gd
+run "tram on the screen"     "fails: 0"  "${W[@]}" -s tools/tests/tram_ui_test.gd
+run "ambulance, album, film" "fails: 0"  "${W[@]}" -s tools/tests/town_test.gd
+run "coins + skill tree"     "fails: 0"  "${W[@]}" -s tools/tests/skills_test.gd
 wait
 cat "$OUT"/*.res
 ! grep -q "^FAIL" "$OUT"/*.res

@@ -59,13 +59,18 @@ func setup(theme_name: String, weather_name: String) -> void:
 	moon.light_color = Color(0.55, 0.68, 1.0)
 	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	moon.rotation_degrees = Vector3(-52, 38, 0)
+	take_over()
+	_weather_nodes()
+	quality()
+	set_hour(9.0, 1.0)
+
+
+## The weather is known to all materials at once, so only one town can set it: the one that is on the screen.
+func take_over() -> void:
 	RenderingServer.global_shader_parameter_set("wet", 1.0 if weather in ["rain", "storm"] else 0.0)
 	RenderingServer.global_shader_parameter_set("snow", 1.0 if weather == "snow" or theme == "snow" else 0.0)
 	RenderingServer.global_shader_parameter_set("wind", {"storm": 2.1, "rain": 1.25, "sand": 1.7, "snow": 0.8, "fog": 0.55, "nightfog": 0.5, "night": 0.9}.get(weather, 1.0))
 	RenderingServer.global_shader_parameter_set("power", 1.0)
-	_weather_nodes()
-	quality()
-	set_hour(9.0, 1.0)
 
 
 ## Low / medium / high (the settings).
@@ -131,6 +136,7 @@ func set_hour(h: float, pw: float) -> void:
 	env.background_energy_multiplier = 1.0
 	env.tonemap_exposure = lerpf(0.74 if theme == "snow" else 0.9 if theme == "desert" else 1.0, 1.2 if theme == "snow" else 1.5, night)
 	env.tonemap_exposure *= 1.0 + (0.75 * dull * (1.0 - night) if weather in ["rain", "fog"] else 0.0) + 0.3 * warm * (1.0 - night)
+	env.glow_hdr_threshold = lerpf(3.2, 1.25, night)      # white walls in the sun must not glow, windows at night should
 	env.adjustment_saturation = lerpf(1.08, 0.88, night)
 	env.fog_light_color = hor
 	env.fog_light_energy = 1.0

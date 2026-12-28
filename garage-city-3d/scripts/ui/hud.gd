@@ -266,15 +266,18 @@ func _build_overlays() -> void:
 	hint_panel.add_child(lbl_hint)
 	var cc := CenterContainer.new()
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cc.position = Vector2(0, 586)
-	cc.size = Vector2(1280, 36)
+	cc.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	cc.offset_top = -134
+	cc.offset_bottom = -98
 	cc.add_child(hint_panel)
 	add_child(cc)
 
 	pills = VBoxContainer.new()
 	pills.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pills.position = Vector2(140, PILL_Y)
-	pills.size = Vector2(1000, 0)
+	pills.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	pills.offset_left = -500
+	pills.offset_right = 500
+	pills.offset_top = PILL_Y
 	pills.add_theme_constant_override("separation", 6)
 	add_child(pills)
 	event_pill = W.Pill.new(Ui.hs(20))
@@ -364,7 +367,7 @@ func _toggle_power() -> void:
 		_power_state = ""
 		power_box.reset_size()
 		var x: float = btn_power.get_global_rect().get_center().x - power_box.size.x * 0.5
-		power_box.position = Vector2(clampf(x, 8.0, 1272.0 - power_box.size.x), 66.0)
+		power_box.position = Vector2(clampf(x, 8.0, size.x - 8.0 - power_box.size.x), 66.0)
 
 
 ## A tap on the map closes the power box again.

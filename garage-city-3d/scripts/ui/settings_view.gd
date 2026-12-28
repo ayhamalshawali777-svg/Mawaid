@@ -1,5 +1,5 @@
 extends PanelContainer
-## Settings panel (language, sound effects, music + tune, touch options). Used by the menu and the pause screen.
+## Settings panel (language, picture, sounds, text size). Used by the menu and the pause screen.
 
 const Ui = preload("res://scripts/ui/ui.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
@@ -54,6 +54,12 @@ func _build() -> void:
 	row.add_child(b_en)
 	row.add_child(b_ar)
 
+	# picture quality
+	var qrow := _row(v, Tr.t("set.quality"), "gear")
+	var q: int = int(Save.get_setting("quality"))
+	for i in 3:
+		qrow.add_child(_choice(Tr.t("set.quality.%d" % i), q == i, Callable(self, "_set_quality").bind(i)))
+
 	# sound effects
 	_toggle_with_slider(v, Tr.t("set.sfx"), "speaker", "sfx_on", "sfx_vol", true)
 	# music
@@ -78,15 +84,9 @@ func _build() -> void:
 	grid.add_theme_constant_override("v_separation", 6)
 	grid.layout_direction = _dir()
 	v.add_child(grid)
-	_pair(grid, Tr.t("set.finger"), "finger_offset")
-	_pair(grid, Tr.t("set.fx"), "fx")
+	_pair(grid, Tr.t("set.full"), "fullscreen")
 	_pair(grid, Tr.t("set.symbols"), "symbols")
-	_pair(grid, Tr.t("set.vibrate"), "vibrate")
 	_pair(grid, Tr.t("set.fps"), "show_fps")
-	var hint := Ui.label(Tr.t("set.finger_hint"), 15, Ui.C_DIM)
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(840, 0)
-	v.add_child(hint)
 
 	var brow := _row(v, Tr.t("backup.title"), "cloud")
 	var bb := Ui.button(Tr.t("backup.menu"), Vector2(260, 48))
@@ -149,6 +149,8 @@ func _onoff(key: String) -> Button:
 	var b := W.Switch.new(bool(Save.get_setting(key)))
 	b.pressed.connect(func():
 		Save.set_setting(key, not bool(Save.get_setting(key)))
+		if key == "fullscreen":
+			apply_window()
 		Snd.apply()
 		Snd.sfx("click"))
 	return b
@@ -180,6 +182,29 @@ func _set_lang(code: String) -> void:
 	Ui.refresh_font()
 	Snd.sfx("click")
 	language_changed.emit()
+	_build()
+
+
+## Full screen or a window. Only in the finished game: the tests bring their own window.
+static func apply_window() -> void:
+	if not OS.has_feature("template"):
+		return
+	var full: bool = bool(Save.get_setting("fullscreen"))
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if full else DisplayServer.WINDOW_MODE_WINDOWED)
+	if not full:
+		var area := DisplayServer.screen_get_usable_rect(DisplayServer.window_get_current_screen())
+		var size := Vector2i(Vector2(area.size) * 0.8)
+		size.x = mini(size.x, size.y * 16 / 9)
+		size.y = size.x * 9 / 16
+		DisplayServer.window_set_size(size)
+		DisplayServer.window_set_position(area.position + (area.size - size) / 2)
+
+
+func _set_quality(i: int) -> void:
+	Save.set_setting("quality", i)
+	Snd.sfx("click")
+	for t in get_tree().get_nodes_in_group("town3d"):
+		t.set_quality()
 	_build()
 
 

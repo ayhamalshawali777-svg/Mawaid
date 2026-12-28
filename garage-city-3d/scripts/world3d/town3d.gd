@@ -36,6 +36,7 @@ var _lots_key := 0
 func setup(s, b = null) -> void:
 	sim = s
 	build = b
+	add_to_group("town3d")
 	theme = str(s.st.get("theme", "meadow"))
 	var w: String = str(s.st.get("weather", "clear"))
 	add_child(env)

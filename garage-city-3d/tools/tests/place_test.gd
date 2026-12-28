@@ -26,7 +26,7 @@ func _init() -> void:
 	host.add_child(game)
 
 func _cp(c: Vector2i) -> Vector2:
-	return game.map_pos() + (Vector2(c) + Vector2(0.5, 0.5)) * 38.0 * game.zoom
+	return game.screen_of((Vector2(c) + Vector2(0.5, 0.5)) * 38.0)
 
 func _process(_d: float) -> bool:
 	frame += 1

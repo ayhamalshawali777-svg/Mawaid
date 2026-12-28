@@ -64,3 +64,16 @@ static func save(img: Image, path: String, lossless: bool, mipmaps: bool) -> voi
 	t.create_from_image(img, PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS if lossless else PortableCompressedTexture2D.COMPRESSION_MODE_LOSSY, false, 0.92)
 	var err := ResourceSaver.save(t, path)
 	print(path, " ", img.get_size(), " ", error_string(err))
+
+
+## Transparent round corners.
+static func round_off(img: Image, r: float) -> void:
+	var w := img.get_width()
+	var h := img.get_height()
+	for y in int(ceil(r)):
+		for x in int(ceil(r)):
+			var a := clampf(r + 0.5 - Vector2(r - x - 0.5, r - y - 0.5).length(), 0.0, 1.0)
+			if a < 1.0:
+				for p in [Vector2i(x, y), Vector2i(w - 1 - x, y), Vector2i(x, h - 1 - y), Vector2i(w - 1 - x, h - 1 - y)]:
+					var c := img.get_pixelv(p)
+					img.set_pixelv(p, Color(c.r, c.g, c.b, a))

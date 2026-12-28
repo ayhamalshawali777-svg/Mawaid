@@ -423,7 +423,7 @@ func _on_menu() -> void:
 			check("locked endless: no stage starts, a message appears", not started[0] and menu._quit_dlg != null and _find_text(menu, Tr.t("menu.endless_need", [Save.finished_stages(), 30])))
 			menu._close_quit()
 	if frame == 217:
-		check("the main screen has no skills button", _find_button(menu, Tr.t("menu.skills")) == null and menu.screen == "home")
+		check("the main screen has the skills button", _find_button(menu, Tr.t("menu.skills")) != null and menu.screen == "home")
 		_restore_save()
 		print("fails: ", fails)
 		quit(1 if fails > 0 else 0)

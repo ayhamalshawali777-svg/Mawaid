@@ -2,6 +2,9 @@ extends RefCounted
 ## Texts of version 1.9: ambulance, rush hour, traffic view, challenges, album, replay and the pages of the help.
 
 const EN := {
+	"set.quality": "Graphics", "set.quality.0": "Low", "set.quality.1": "Medium", "set.quality.2": "High", "set.full": "Full screen (F11)",
+	"menu.endless_short": "opens after all stages (%d of %d)",
+	"help.look.t": "Looking around", "help.look.b": "TURN: hold the RIGHT mouse button and move, or press Q and E. R and F tilt the view.\nZOOM: the mouse wheel, all the way down to the street. Home shows the whole town again.\nMOVE: drag the empty map with the left button, or use WASD / the arrow keys. While you draw, the view follows when you reach the edge.\nA RIGHT CLICK puts the tool back.",
 	"toast.amb": "EMERGENCY! An ambulance is on its way - keep the roads free!", "toast.amb_ok": "The ambulance made it in time. Well done!",
 	"toast.amb_late": "Too late! The ambulance was held up - that costs one star.",
 	"pop.amb": "Help!", "pop.amb_late": "Too late", "hud.amb": "AMBULANCE",
@@ -20,7 +23,7 @@ const EN := {
 	"ch.vip": "Serve %d VIP guests", "ch.combo": "Finish %d two-stop jobs", "ch.tram": "Carry %d tram passengers",
 	"lesson.new": "New!", "lesson.ok": "Got it", "lesson.later": "You find this again under \"How to play\".",
 	"help.locked.t": "Still a surprise", "help.locked.b": "This page opens when you reach stage %d.",
-	"help.p7.b": "ZOOM: pinch with two fingers, or use the mouse wheel (or + and -).\nMOVE: drag the empty map, or use the arrow keys / WASD. While you draw, the map follows when you reach its edge. Double-tap the empty map to jump between the whole map and a close-up.\nServe the goal before time runs out. Stars: 1 = win. 2 = no crashes and at most 6 angry customers. 3 = no crashes, at most 3 angry customers and quick service.",
+	"help.p7.b": "Serve the goal before time runs out. Stars: 1 = win. 2 = no crashes and at most 6 angry customers. 3 = no crashes, at most 3 angry customers and quick service.",
 	"help.junction.t": "Junctions", "help.junction.b": "A yellow \"!\" marks a junction where cars really cross and can CRASH. Quiet junctions do not get one.\nPut a Signal there: the directions take turns and nobody crashes.",
 	"help.chal.t": "Challenges and album", "help.chal.b": "Every stage has two challenges. You see them before the start and in the pause menu; each one pays coins once.\nThe Album in the main menu keeps your stickers and a postcard of every town. Some stickers bring new colours for trams, cars and garages.",
 	"help.heat.t": "Traffic view", "help.heat.b": "The button with the coloured roads in the top bar paints the traffic on your roads: green is free, yellow is busy, red is jammed.\nTap it again to turn it off. Look for red and give the cars there a second way.",
@@ -59,6 +62,9 @@ const EN := {
 }
 
 const AR := {
+	"set.quality": "جودة الرسومات", "set.quality.0": "منخفضة", "set.quality.1": "متوسطة", "set.quality.2": "عالية", "set.full": "ملء الشاشة (F11)",
+	"menu.endless_short": "تفتح بعد كل المراحل (%d من %d)",
+	"help.look.t": "التنقل في المدينة", "help.look.b": "الدوران: اضغط زر الماوس الأيمن وحرّك، أو استخدم Q و E. والمفتاحان R و F يغيّران ميل النظر.\nالتقريب: عجلة الماوس، حتى تنزل إلى مستوى الشارع. ومفتاح Home يعيد المدينة كاملة.\nالتحريك: اسحب الخريطة الفارغة بالزر الأيسر، أو استخدم WASD أو الأسهم. وأثناء الرسم تتحرك المدينة معك عند الحافة.\nنقرة بالزر الأيمن تعيد الأداة إلى مكانها.",
 	"toast.amb": "طوارئ! سيارة إسعاف في الطريق، أبقِ الشوارع سالكة!", "toast.amb_ok": "وصل الإسعاف في الوقت. أحسنت!",
 	"toast.amb_late": "فات الأوان! تأخر الإسعاف، وهذا يكلف نجمة.",
 	"pop.amb": "النجدة!", "pop.amb_late": "فات الأوان", "hud.amb": "الإسعاف",
@@ -77,7 +83,7 @@ const AR := {
 	"ch.vip": "اخدم %d ضيوف مهمين", "ch.combo": "أنهِ %d مهام مزدوجة", "ch.tram": "انقل %d راكباً بالترام",
 	"lesson.new": "جديد!", "lesson.ok": "فهمت", "lesson.later": "تجد هذا الشرح لاحقاً في \"طريقة اللعب\".",
 	"help.locked.t": "ما زالت مفاجأة", "help.locked.b": "تُفتح هذه الصفحة عندما تصل إلى المرحلة %d.",
-	"help.p7.b": "التقريب: بإصبعين، أو بعجلة الماوس (أو + و −).\nالتحريك: اسحب الخريطة الفارغة، أو استخدم الأسهم / WASD. وأثناء الرسم تتحرك الخريطة معك عند الحافة. اضغط مرتين على الخريطة الفارغة للتبديل بين الخريطة كاملة والتقريب.\nاخدم العدد المطلوب قبل انتهاء الوقت. النجوم: 1 = فوز. 2 = بلا حوادث وبحد أقصى 6 غاضبين. 3 = بلا حوادث وبحد أقصى 3 غاضبين ومع خدمة سريعة.",
+	"help.p7.b": "اخدم العدد المطلوب قبل انتهاء الوقت. النجوم: 1 = فوز. 2 = بلا حوادث وبحد أقصى 6 غاضبين. 3 = بلا حوادث وبحد أقصى 3 غاضبين ومع خدمة سريعة.",
 	"help.junction.t": "التقاطعات", "help.junction.b": "علامة \"!\" الصفراء تظهر على تقاطع تتقاطع فيه السيارات فعلاً وقد يحدث فيه حادث. التقاطعات الهادئة لا تظهر عليها.\nضع هناك إشارة: تمر الاتجاهات بالدور ولا يصطدم أحد.",
 	"help.chal.t": "التحديات والألبوم", "help.chal.b": "في كل مرحلة تحديان. تراهما قبل البداية وفي قائمة الإيقاف، وكل واحد يدفع كوينز مرة واحدة.\nالألبوم في القائمة الرئيسية يحفظ ملصقاتك وبطاقة بريدية من كل مدينة. وبعض الملصقات يفتح ألواناً جديدة للترام والسيارات والكراجات.",
 	"help.heat.t": "خريطة الزحمة", "help.heat.b": "زر الشوارع الملونة في الشريط العلوي يلوّن طرقك حسب الزحمة: الأخضر سالك، والأصفر مزدحم، والأحمر مختنق.\nاضغطه مرة ثانية ليختفي. ابحث عن الأحمر وافتح للسيارات هناك طريقاً ثانياً.",

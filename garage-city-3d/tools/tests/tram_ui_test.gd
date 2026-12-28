@@ -56,7 +56,7 @@ func _init() -> void:
 
 
 func _at(c: Vector2i) -> Vector2:
-	return game.map_pos() + (Vector2(c) + Vector2(0.5, 0.5)) * 38.0 * game.zoom
+	return game.screen_of((Vector2(c) + Vector2(0.5, 0.5)) * 38.0)
 
 
 func _mouse(p: Vector2, down: bool) -> void:
@@ -65,7 +65,7 @@ func _mouse(p: Vector2, down: bool) -> void:
 	e.pressed = down
 	e.position = p
 	e.global_position = p
-	root.push_input(e)
+	root.push_input(e, true)
 
 
 func _move(p: Vector2) -> void:
@@ -73,7 +73,7 @@ func _move(p: Vector2) -> void:
 	e.position = p
 	e.global_position = p
 	e.button_mask = MOUSE_BUTTON_MASK_LEFT
-	root.push_input(e)
+	root.push_input(e, true)
 
 
 func _tap(c: Vector2i) -> void:

@@ -25,5 +25,5 @@ void fragment() {
 	ROUGHNESS = 0.06;
 	SPECULAR = 0.85;
 	METALLIC = 0.12;
-	EMISSION = lamp * mix(1.0, 0.45, curtain) * on * (1.6 + h);
+	EMISSION = lamp * mix(1.0, 0.45, curtain) * on * (0.75 + 0.55 * h);
 }

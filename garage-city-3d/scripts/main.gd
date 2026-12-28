@@ -6,6 +6,7 @@ const Game = preload("res://scripts/game/game.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
 const Save = preload("res://scripts/systems/save.gd")
 const Tr = preload("res://scripts/systems/i18n.gd")
+const SettingsView = preload("res://scripts/ui/settings_view.gd")
 
 var cur: Node = null
 var menu: Node = null          # the main menu is built once and only hidden while a stage runs (instant return)
@@ -18,12 +19,30 @@ var _spin: Control = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE   # must not swallow touches meant for the map
-	Engine.max_fps = 60
+	Engine.max_fps = 144
 	get_tree().set_auto_accept_quit(false)
 	theme = Ui.theme()
 	Save.load_data()
+	SettingsView.apply_window()
 	_make_veil()
+	_show_veil(Tr.t("loading"))
+	for k in 3:                                  # the picture has to be on the screen before the town is built
+		await get_tree().process_frame
 	_show_menu()
+	for k in 3:
+		await get_tree().process_frame
+	_veil.visible = false
+
+
+func _input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k != null and k.pressed and not k.echo and (k.keycode == KEY_F11 or k.keycode == KEY_ENTER and k.alt_pressed):
+		Save.set_setting("fullscreen", not bool(Save.get_setting("fullscreen")))
+		SettingsView.apply_window()
+		get_viewport().set_input_as_handled()
+	elif k != null and k.pressed and not k.echo and k.keycode == KEY_ESCAPE and cur == menu and menu != null:
+		menu.on_back()
+		get_viewport().set_input_as_handled()
 
 
 func _notification(what: int) -> void:
@@ -46,11 +65,15 @@ func _make_veil() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_veil.add_child(bg)
 	_veil_lbl = Ui.label("", 34, Ui.C_TEXT, HORIZONTAL_ALIGNMENT_CENTER, false)
-	_veil_lbl.position = Vector2(440, 360)
-	_veil_lbl.size = Vector2(400, 50)
+	_veil_lbl.set_anchors_preset(Control.PRESET_CENTER)
+	_veil_lbl.offset_left = -200
+	_veil_lbl.offset_right = 200
+	_veil_lbl.offset_top = 0
+	_veil_lbl.offset_bottom = 50
 	_veil.add_child(_veil_lbl)
 	_spin = Control.new()
-	_spin.position = Vector2(640, 300)
+	_spin.set_anchors_preset(Control.PRESET_CENTER)
+	_spin.offset_top = -60
 	_spin.draw.connect(func():
 		var t := Time.get_ticks_msec() / 1000.0
 		for i in 10:
@@ -76,10 +99,12 @@ func _show_veil(text: String) -> void:
 
 func _clear() -> void:
 	if cur != null and cur != menu:
+		remove_child(cur)            # at once: two towns in one tree would fight over the sky
 		cur.queue_free()
 	if menu != null:
 		menu.visible = false
 		menu.process_mode = Node.PROCESS_MODE_DISABLED
+		menu.sleep()
 	cur = null
 
 
@@ -89,7 +114,6 @@ func _show_menu(from_stage: int = 0) -> void:
 		return
 	_busy = true
 	if cur != null and cur != menu:
-		cur.visible = false
 		cur.process_mode = Node.PROCESS_MODE_DISABLED
 	_clear()
 	if menu == null:
@@ -100,6 +124,7 @@ func _show_menu(from_stage: int = 0) -> void:
 	else:
 		menu.process_mode = Node.PROCESS_MODE_INHERIT
 		menu.visible = true
+		menu.wake()
 		menu.reset(from_stage)
 	cur = menu
 	_busy = false
@@ -114,7 +139,6 @@ func _start(id: int) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	if cur != null and cur != menu:
-		cur.visible = false
 		cur.process_mode = Node.PROCESS_MODE_DISABLED
 	_clear()
 	var g := Game.new()

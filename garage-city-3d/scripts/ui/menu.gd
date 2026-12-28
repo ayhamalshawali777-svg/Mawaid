@@ -1,5 +1,5 @@
 extends Control
-## Main menu, stage select, how-to-play and settings, in front of a small town in the evening (menu_city.gd).
+## Main menu, stage select, how-to-play and settings, in front of a living 3D town (menu_town.gd).
 
 const D = preload("res://scripts/core/data.gd")
 const Ui = preload("res://scripts/ui/ui.gd")
@@ -14,7 +14,7 @@ const AlbumView = preload("res://scripts/ui/album_view.gd")
 const Ch = preload("res://scripts/core/challenges.gd")
 const Icons = preload("res://scripts/ui/icons.gd")
 const W = preload("res://scripts/ui/widgets.gd")
-const City = preload("res://scripts/ui/menu_city.gd")
+const MenuTown = preload("res://scripts/world3d/menu_town.gd")
 const Thumb = preload("res://scripts/ui/thumbs.gd")
 const Lv = preload("res://scripts/core/levels.gd")
 const Sk = preload("res://scripts/core/skills.gd")
@@ -22,6 +22,8 @@ const Sk = preload("res://scripts/core/skills.gd")
 signal play_stage(id: int)
 
 
+var town: MenuTown
+var shade: Control
 var content: Control
 var screen := "home"
 var _quit_dlg: Control = null
@@ -33,11 +35,51 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Ui.theme()
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	add_child(City.new())
-	content = Control.new()
-	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	town = MenuTown.new()
+	add_child(town)
+	shade = W.Painter.new(_paint_shade)
+	add_child(shade)
+	content = Control.new()                 # the menus keep their 1280 x 720 in the middle of a wider or taller window
+	content.set_anchors_preset(Control.PRESET_CENTER)
+	content.offset_left = -640
+	content.offset_right = 640
+	content.offset_top = -360
+	content.offset_bottom = 360
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(content)
 	_show_home()
+
+
+## The town makes room for the stage: it leaves the tree (nothing of it is drawn then) and comes back with the menu.
+func sleep() -> void:
+	if town.get_parent() != null:
+		remove_child(town)
+
+
+func wake() -> void:
+	if town.get_parent() == null:
+		add_child(town)
+		move_child(town, 0)
+		town.awake()
+
+
+## Darkens the picture where the texts are: the side with the buttons on the home page, all of it behind the cards.
+func _paint_shade(ci: Control) -> void:
+	var z := ci.size
+	var ink := Color(0.035, 0.055, 0.095)
+	if screen != "home":
+		ci.draw_rect(Rect2(Vector2.ZERO, z), Color(ink, 0.58))
+		return
+	var ar := Tr.is_ar()
+	var w := minf(z.x * 0.5 + 90.0, 860.0)
+	var x0 := z.x if ar else 0.0
+	var x1 := z.x - w if ar else w
+	var xm := lerpf(x0, x1, 0.52)
+	var a := Color(ink, 0.9)
+	var b := Color(ink, 0.62)
+	var c := Color(ink, 0.0)
+	ci.draw_polygon(PackedVector2Array([Vector2(x0, 0), Vector2(xm, 0), Vector2(xm, z.y), Vector2(x0, z.y)]), PackedColorArray([a, b, b, a]))
+	ci.draw_polygon(PackedVector2Array([Vector2(xm, 0), Vector2(x1, 0), Vector2(x1, z.y), Vector2(xm, z.y)]), PackedColorArray([b, c, c, b]))
 
 
 # ---------------------------------------------------------------- helpers
@@ -139,6 +181,8 @@ func _close_quit() -> void:
 
 
 func _clear_content() -> void:
+	shade.queue_redraw()
+	town.side = (-1.0 if Tr.is_ar() else 1.0) if screen == "home" else 0.0
 	for ch in content.get_children():
 		ch.queue_free()
 
@@ -147,7 +191,7 @@ func _snd() -> void:
 	Snd.sfx("click")
 
 
-## Android back button / Esc: go up one screen, or quit from the home screen.
+## Esc: go up one screen, or quit from the home screen.
 func on_back() -> void:
 	if screen == "home":
 		if not OS.has_feature("web"):
@@ -189,33 +233,41 @@ func _show_home() -> void:
 	screen = "home"
 	_clear_content()
 	var ar := Tr.is_ar()
-	var v := _center_box(2)
+	var hold := _ltr_layer()
+	var v := VBoxContainer.new()               # one column at the side where reading starts; the town has the rest
+	v.layout_direction = Control.LAYOUT_DIRECTION_RTL if ar else Control.LAYOUT_DIRECTION_LTR
+	v.add_theme_constant_override("separation", 8)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	hold.add_child(v)                          # (first in the tree: the direction of the parent counts for the place)
+	v.position = Vector2(1280.0 - HOME_W - 56.0 if ar else 56.0, 10)
+	v.size = Vector2(HOME_W, 700)
 	# the name in the player's language, the other one small underneath
-	v.add_child(Ui.title("مدينة المحطات" if ar else "PIT STOP CITY", 76, Ui.C_ACCENT, ar, false))
-	var other := Ui.title("PIT STOP CITY" if ar else "مدينة المحطات", 25, Color(0.88, 0.93, 1.0), not ar, false)
-	other.add_theme_constant_override("outline_size", 7)
-	v.add_child(other)
-	v.add_child(_gap(10))
-	var panel := PanelContainer.new()
-	var pb := Ui.panel_box(24, 0.9, 26)
-	pb.set_content_margin_all(18)
-	panel.add_theme_stylebox_override("panel", pb)
-	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(panel)
-	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 12)
-	panel.add_child(pv)
-	var tag := Ui.label(Tr.t("menu.tagline"), 17, Ui.C_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	pv.add_child(tag)
+	var side := HORIZONTAL_ALIGNMENT_RIGHT if ar else HORIZONTAL_ALIGNMENT_LEFT
+	var big := Ui.title("مدينة المحطات" if ar else "PIT STOP CITY", 54 if ar else 58, Color.WHITE, ar, false)
+	big.horizontal_alignment = side
+	v.add_child(big)
+	var row0 := HBoxContainer.new()
+	row0.add_theme_constant_override("separation", 12)
+	v.add_child(row0)
+	var badge := Ui.label("3D", 22, Color(0.1, 0.12, 0.16), HORIZONTAL_ALIGNMENT_CENTER, false)
+	badge.add_theme_font_override("font", Ui.bold(false))
+	badge.custom_minimum_size = Vector2(52, 34)
+	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	badge.add_theme_stylebox_override("normal", Ui.box(Ui.C_ACCENT, 9))
+	row0.add_child(badge)
+	var tag := Ui.label(Tr.t("menu.tagline"), 17, Color(0.8, 0.87, 0.95), side, false)
+	tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row0.add_child(tag)
+	v.add_child(_gap(6))
 
 	# play: goes on where the player stopped
-	var b1 := Ui.fill_button(Tr.t("menu.play"), Vector2(HOME_W, 92), Color(0.2, 0.66, 0.4))
-	b1.add_theme_font_size_override("font_size", Ui.hs(36))
+	var b1 := Ui.fill_button(Tr.t("menu.play"), Vector2(HOME_W, 96), Color(0.16, 0.62, 0.38))
+	b1.add_theme_font_size_override("font_size", Ui.hs(32))
 	b1.pressed.connect(func(): _snd(); _show_world())
-	pv.add_child(b1)
+	v.add_child(b1)
 	var next := mini(Save.finished_stages() + 1, Lv.LEVEL_COUNT)
 	for st in ["normal", "hover", "pressed", "hover_pressed"]:
-		b1.get_theme_stylebox(st).content_margin_bottom = 34
+		b1.get_theme_stylebox(st).content_margin_bottom = 28
 	var sub := Ui.label(Tr.t("menu.next", [next, Tr.t("stage.%d.name" % next)]), _size(16), Color(0.9, 1.0, 0.93), HORIZONTAL_ALIGNMENT_CENTER, false)
 	sub.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	sub.offset_top = -40
@@ -223,13 +275,10 @@ func _show_home() -> void:
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b1.add_child(sub)
 	b1.add_child(W.Painter.new(func(ci: Control):
-		var c := Vector2(ci.size.x - 50.0 if ar else 50.0, ci.size.y * 0.5 - 2.0)
-		ci.draw_circle(c, 25.0, Color(1, 1, 1, 0.18))
-		Icons.draw(ci, "play", c + Vector2(2, 0), 13.0, Color.WHITE)))
+		var c := Vector2(ci.size.x - 54.0 if ar else 54.0, ci.size.y * 0.5 - 2.0)
+		ci.draw_circle(c, 27.0, Color(1, 1, 1, 0.18), true, -1.0, true)
+		Icons.draw(ci, "play", c + Vector2(2, 0), 14.0, Color.WHITE)))
 
-	var mode_row := HBoxContainer.new()
-	mode_row.add_theme_constant_override("separation", 12)
-	pv.add_child(mode_row)
 	var dl: int = Save.daily_level()
 	var won: int = Save.daily_coins(Lv.daily_key())
 	var most: int = Sk.daily_max(dl, Lv.daily_duration(dl), int(Lv.daily_targets(dl)[2]), Save.skill_levels())
@@ -237,39 +286,47 @@ func _show_home() -> void:
 	bd.pressed.connect(func():
 		_snd()
 		play_stage.emit(-1))
-	mode_row.add_child(bd)
+	v.add_child(bd)
 	var open := Save.endless_unlocked()
-	var be := _mode_button("house" if open else "lock", Tr.t("menu.endless2"), Tr.t("menu.best", [Save.best_endless()]) if open else "", Color(0.42, 0.72, 1.0), open)
+	var be := _mode_button("house" if open else "lock", Tr.t("menu.endless2"), Tr.t("menu.best", [Save.best_endless()]) if open else Tr.t("menu.endless_short", [Save.finished_stages(), Lv.LEVEL_COUNT]), Color(0.42, 0.72, 1.0), open)
 	be.pressed.connect(func():
 		_snd()
 		if Save.endless_unlocked():
 			play_stage.emit(0)
 		else:
 			_show_notice(Tr.t("menu.endless2"), Tr.t("menu.endless_need", [Save.finished_stages(), Lv.LEVEL_COUNT])))      # a tap explains what is missing
-	mode_row.add_child(be)
+	v.add_child(be)
+	v.add_child(_gap(6))
 
 	var row2 := GridContainer.new()
 	row2.columns = 2
 	row2.add_theme_constant_override("h_separation", 12)
 	row2.add_theme_constant_override("v_separation", 10)
-	pv.add_child(row2)
-	for it in [["album", "menu.album", _show_album], ["help", "menu.howto", _show_help], ["gear", "menu.settings", _show_settings], ["cloud", "backup.menu", _open_backup]]:
+	v.add_child(row2)
+	for it in [["star", "menu.skills", _show_skills], ["album", "menu.album", _show_album], ["help", "menu.howto", _show_help], ["gear", "menu.settings", _show_settings], ["cloud", "backup.menu", _open_backup], ["cross", "menu.quit", _ask_quit]]:
 		var act: Callable = it[2]
 		var sb := _small_button(it[0], Tr.t(it[1]))
 		sb.pressed.connect(func(): _snd(); act.call())
 		row2.add_child(sb)
 
-	_corner(false)
-	if not OS.has_feature("web"):
-		var q := W.RoundBtn.new("cross", 56, 56, Color(1.0, 0.62, 0.58))
-		q.tooltip_text = Tr.t("menu.quit")
-		q.pressed.connect(func(): _snd(); _ask_quit())
-		var hold := _ltr_layer()
-		q.position = Vector2(24, 16)
-		hold.add_child(q)
+	# stars and coins in the free corner
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", 10)
+	chips.layout_direction = Control.LAYOUT_DIRECTION_LTR
+	chips.add_child(_chip("star", "%d / %d" % [Save.total_stars(), Lv.LEVEL_COUNT * 3], Color(1.0, 0.82, 0.25), Color(0, 0, 0, 0)))
+	chips.add_child(_chip("coin", str(Save.coins()), Color.WHITE, Color(0.85, 0.62, 0.1)))
+	chips.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT if ar else Control.PRESET_TOP_RIGHT)
+	chips.offset_top = 20
+	if ar:
+		chips.offset_left = 24
+	else:
+		chips.offset_left = -24
+		chips.offset_right = -24
+		chips.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	hold.add_child(chips)
 
 
-const HOME_W := 560.0
+const HOME_W := 470.0
 
 
 func _gap(h: float) -> Control:
@@ -291,7 +348,8 @@ func _ltr_layer() -> Control:
 ## Daily challenge / endless city: picture, name and one line about it.
 func _mode_button(icon: String, text: String, line: String, col: Color, open: bool) -> Button:
 	var ar := Tr.is_ar()
-	var b := Ui.button(text, Vector2((HOME_W - 12.0) * 0.5, 78), col)
+	var b := Ui.button(text, Vector2(HOME_W, 74), col)
+	b.layout_direction = Control.LAYOUT_DIRECTION_LTR          # (a right-to-left button would swap the sides once more)
 	b.alignment = HORIZONTAL_ALIGNMENT_RIGHT if ar else HORIZONTAL_ALIGNMENT_LEFT
 	b.add_theme_font_size_override("font_size", _size(19))
 	b.add_theme_font_override("font", Ui.bold())
@@ -411,7 +469,9 @@ func _show_skills() -> void:
 
 
 func _close_skills() -> void:
-	if _skills_from == "levels":
+	if _skills_from == "home":
+		_show_home()
+	elif _skills_from == "levels":
 		_show_levels(_region)
 	else:
 		_show_world()

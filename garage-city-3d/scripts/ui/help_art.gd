@@ -290,60 +290,73 @@ func _p6() -> void:
 
 
 func _p7() -> void:
-	# left: pinch with two fingers to zoom
-	Icons.rr(self, Rect2(8, 8, 168, 160), Color(0.2, 0.3, 0.2), 14)
-	var pr := Rect2(22, 26, 140, 100)
-	draw_rect(pr, Color(0.26, 0.42, 0.22))
-	for x in range(0, 4):
-		draw_line(pr.position + Vector2(x * 38 + 10, 0), pr.position + Vector2(x * 38 + 10, pr.size.y), ROAD, 10.0)
-	for y in range(0, 3):
-		draw_line(pr.position + Vector2(0, y * 38 + 14), pr.position + Vector2(pr.size.x, y * 38 + 14), ROAD, 10.0)
-	var s := 0.5 + 0.5 * sin(t * 2.0)
-	var cen := Vector2(92, 76)
-	var d := 10.0 + s * 28.0
-	draw_line(cen + Vector2(-d, d) * 0.7, cen + Vector2(d, -d) * 0.7, Color(1, 1, 1, 0.5), 2.0)
-	Icons.draw(self, "finger", cen + Vector2(-d, d) * 0.7, 17.0)
-	Icons.draw(self, "finger", cen + Vector2(d, -d) * 0.7, 17.0)
-	Icons.draw(self, "pinch", Vector2(92, 146), 12.0, Color(0.85, 0.95, 0.85))
-	# middle: mouse wheel
-	Icons.rr(self, Rect2(182, 8, 168, 160), Color(0.2, 0.3, 0.2), 14)
-	var mc := Vector2(266, 88)
-	Icons.rr(self, Rect2(mc.x - 24, mc.y - 40, 48, 78), Color(0.88, 0.9, 0.95), 22)
-	draw_line(mc + Vector2(-24, -8), mc + Vector2(24, -8), Color(0.5, 0.55, 0.65), 2.0)
-	draw_line(mc + Vector2(0, -40), mc + Vector2(0, -8), Color(0.5, 0.55, 0.65), 2.0)
-	var wy := sin(t * 3.0) * 4.0
-	Icons.rr(self, Rect2(mc.x - 4, mc.y - 32 + wy, 8, 16), Color(1.0, 0.75, 0.2), 4)
-	Icons.draw(self, "zoom_in", mc + Vector2(-48, -18), 11.0)
-	Icons.draw(self, "zoom_out", mc + Vector2(-48, 22), 11.0)
-	# right: drag the empty map to move the camera in every direction
-	Icons.rr(self, Rect2(356, 8, 168, 160), Color(0.2, 0.3, 0.2), 14)
-	var gc := Vector2(440, 88)
-	var a_ := t * 1.6
-	var off := Vector2(cos(a_), sin(a_ * 1.3)) * 14.0
-	draw_rect(Rect2(gc.x - 44 + off.x, gc.y - 36 + off.y, 88, 72), Color(0.26, 0.42, 0.22))
-	draw_rect(Rect2(gc.x - 44 + off.x, gc.y - 36 + off.y, 88, 72), Color(1, 1, 1, 0.5), false, 2.0)
-	draw_line(Vector2(gc.x - 44 + off.x, gc.y + off.y), Vector2(gc.x + 44 + off.x, gc.y + off.y), ROAD, 9.0)
-	draw_line(Vector2(gc.x + off.x, gc.y - 36 + off.y), Vector2(gc.x + off.x, gc.y + 36 + off.y), ROAD, 9.0)
-	for dd in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-		var tip: Vector2 = gc + dd * 62.0
-		var perp := Vector2(-dd.y, dd.x)
-		draw_colored_polygon(PackedVector2Array([tip + dd * 8.0, tip - dd * 4.0 + perp * 7.0, tip - dd * 4.0 - perp * 7.0]), Color(1.0, 0.8, 0.3))
-	Icons.draw(self, "finger", gc + off + Vector2(10, 16), 17.0)
-	# bottom: stars
-	Icons.rr(self, Rect2(8, 174, 524, 80), Color(0.2, 0.3, 0.2), 14)
 	for k in 3:
-		var x0 := 30.0 + k * 172.0
+		var o := Vector2(14.0 + k * 172.0, 26.0)
+		Icons.rr(self, Rect2(o, Vector2(164, 208)), Color(0.2, 0.3, 0.2), 14)
+		var up := fposmod(t * 0.8, 4.0) > float(k) + 0.4
 		for j in 3:
-			Icons.draw(self, "star", Vector2(x0 + 12 + j * 22, 200), 10.0, Color(1.0, 0.82, 0.25) if j <= k else Color(0.3, 0.36, 0.3))
+			Icons.draw(self, "star", o + Vector2(40 + j * 42, 52), 19.0 if up and j <= k else 16.0, Color(1.0, 0.82, 0.25) if j <= k else Color(0.3, 0.36, 0.3))
 		match k:
 			0:
-				Icons.draw(self, "flag", Vector2(x0 + 22, 232), 12.0, Color(0.4, 0.9, 0.55))
+				Icons.draw(self, "flag", o + Vector2(82, 140), 34.0, Color(0.4, 0.9, 0.55))
 			1:
-				Icons.draw(self, "crash", Vector2(x0 + 12, 232), 11.0)
-				Icons.draw(self, "cross", Vector2(x0 + 12, 232), 8.0, Color(1, 0.3, 0.3))
-				Icons.draw(self, "angry", Vector2(x0 + 44, 232), 10.0)
+				Icons.draw(self, "crash", o + Vector2(50, 140), 26.0)
+				Icons.draw(self, "cross", o + Vector2(50, 140), 20.0, Color(1, 0.3, 0.3))
+				Icons.draw(self, "angry", o + Vector2(116, 140), 24.0)
 			2:
-				Icons.draw(self, "clock", Vector2(x0 + 22, 232), 12.0, Color(0.8, 0.9, 1.0))
+				Icons.draw(self, "clock", o + Vector2(82, 140), 34.0, Color(0.8, 0.9, 1.0))
+
+
+## A mouse; `held` 1 = left button, 2 = right button, 3 = wheel.
+func _mouse(c: Vector2, held: int) -> void:
+	Icons.rr(self, Rect2(c.x - 21, c.y - 33, 42, 66), Color(0.88, 0.9, 0.95), 20)
+	if held == 1 or held == 2:
+		Icons.rr(self, Rect2(c.x - 19 if held == 1 else c.x + 1, c.y - 31, 18, 25), Color(1.0, 0.72, 0.2), 9)
+	draw_line(c + Vector2(-21, -5), c + Vector2(21, -5), Color(0.5, 0.55, 0.65), 2.0)
+	draw_line(c + Vector2(0, -33), c + Vector2(0, -5), Color(0.5, 0.55, 0.65), 2.0)
+	Icons.rr(self, Rect2(c.x - 4, c.y - 27 + (sin(t * 3.0) * 4.0 if held == 3 else 0.0), 8, 15), Color(1.0, 0.72, 0.2) if held == 3 else Color(0.45, 0.5, 0.6), 4)
+
+
+## A little town on a square plate, seen from the side: turned by `yaw`, `k` = size.
+func _plate(c: Vector2, yaw: float, k: float) -> void:
+	var at := func(x: float, z: float, h: float) -> Vector2:
+		var q := Vector2(x, z).rotated(yaw)
+		return c + Vector2(q.x, q.y * 0.55 - h) * k
+	draw_colored_polygon(PackedVector2Array([at.call(-46, -46, 0), at.call(46, -46, 0), at.call(46, 46, 0), at.call(-46, 46, 0)]), Color(0.45, 0.66, 0.35))
+	for r in [[-46, -6, 46, 6], [-6, -46, 6, 46]]:
+		draw_colored_polygon(PackedVector2Array([at.call(r[0], r[1], 0), at.call(r[2], r[1], 0), at.call(r[2], r[3], 0), at.call(r[0], r[3], 0)]), ROAD)
+	var blocks: Array = [[-26, -26, 11, 26, Color(0.85, 0.45, 0.35)], [26, -26, 11, 16, Color(0.95, 0.85, 0.65)], [26, 26, 11, 22, Color(0.45, 0.65, 0.95)], [-26, 26, 11, 12, Color(0.95, 0.75, 0.3)]]
+	blocks.sort_custom(func(p, q): return Vector2(p[0], p[1]).rotated(yaw).y < Vector2(q[0], q[1]).rotated(yaw).y)
+	for b in blocks:
+		var foot: Array = []
+		for q in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			foot.append(Vector2(b[0], b[1]) + q * float(b[2]))
+		for i in 4:                                # the walls that look at us
+			var n: Vector2 = (foot[i] + foot[(i + 1) % 4]) * 0.5 - Vector2(b[0], b[1])
+			if n.rotated(yaw).y > 0.0:
+				var p0: Vector2 = foot[i]
+				var p1: Vector2 = foot[(i + 1) % 4]
+				draw_colored_polygon(PackedVector2Array([at.call(p0.x, p0.y, 0), at.call(p1.x, p1.y, 0), at.call(p1.x, p1.y, b[3]), at.call(p0.x, p0.y, b[3])]), (b[4] as Color).darkened(0.38 - 0.012 * n.rotated(yaw).x))
+		draw_colored_polygon(PackedVector2Array([at.call(foot[0].x, foot[0].y, b[3]), at.call(foot[1].x, foot[1].y, b[3]), at.call(foot[2].x, foot[2].y, b[3]), at.call(foot[3].x, foot[3].y, b[3])]), b[4])
+
+
+## Turning, zooming and moving the view with the mouse.
+func _look() -> void:
+	for k in 3:
+		var o := Vector2(8.0 + k * 176.0, 10.0)
+		Icons.rr(self, Rect2(o, Vector2(172, 240)), Color(0.17, 0.25, 0.2), 14)
+		var c := o + Vector2(86, 78)
+		var w := sin(t * 1.5)
+		match 2 - k if Tr.is_ar() else k:      # in the order of the text
+			0:
+				_plate(c, w * 0.8, 1.0)
+				_mouse(o + Vector2(86 + w * 26.0, 188), 2)
+			1:
+				_plate(c, 0.5, 0.95 + 0.3 * w)
+				_mouse(o + Vector2(86, 188), 3)
+			2:
+				_plate(c + Vector2(w, cos(t * 1.1)) * 16.0, 0.5, 0.9)
+				_mouse(o + Vector2(86 + w * 26.0, 188 + cos(t * 1.1) * 10.0), 1)
 
 
 ## Speed camera: a slow car passes, a fast one is caught.

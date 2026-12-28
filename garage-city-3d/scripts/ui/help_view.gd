@@ -13,7 +13,7 @@ signal closed
 
 const ART_W := 540.0
 const ART_H := 260.0
-const SCALE := 1.04
+const SCALE := 1.0
 
 var page := 0
 var art
@@ -61,7 +61,7 @@ func _ready() -> void:
 	lbl_body.custom_minimum_size = Vector2(720, 0)
 	# the text scrolls if a long page (or a large font) needs more room, so the buttons never leave the screen
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(740, 168)
+	sc.custom_minimum_size = Vector2(740, 138)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.add_child(lbl_body)
 	v.add_child(sc)
