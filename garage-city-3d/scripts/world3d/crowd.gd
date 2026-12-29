@@ -78,7 +78,9 @@ func flush() -> void:
 			if _n[k] > 0:
 				if tw.instance_count != mm.instance_count:
 					tw.instance_count = mm.instance_count
-				tw.buffer = mm.buffer
+				var all := mm.buffer
+				if not all.is_empty():            # (empty without a graphics card, in the tests)
+					tw.buffer = all
 			tw.visible_instance_count = _n[k]
 		_n[k] = 0
 

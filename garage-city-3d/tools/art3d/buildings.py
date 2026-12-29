@@ -615,8 +615,8 @@ def venue(vid, d):
         m.box(0, door_y - 0.22, 4.2 if st == "flat" else 0.2, 6.0, 0.10, 0.12, "glow" + hexc(trim))
         if vid == 15:
             for z in (0.4, 4.4):
-                m.box(0, door_y - 0.12, z, W + 1.0, 0.06, 0.10, "glow#F04CD0")
-            m.box(0, cy - 1, 5.1, 5.0, 0.3, 1.8, "glow#8A50FF", 0.1, 2)
+                m.box(0, door_y - 0.12, z, W + 1.0, 0.06, 0.10, "glow#C02C9C")
+            m.box(0, cy - 1, 5.1, 5.0, 0.3, 1.8, "glow#4A24A0", 0.1, 2)
     elif ex == "tank":
         for x in (-5.4, 5.4):
             m.cyl(x, -4.6, 0.12, 1.5, 3.0, "panel#E4E8EC", seg=24, bevel=0.08); m.cyl(x, -4.6, 2.2, 1.53, 0.35, tr, seg=24)

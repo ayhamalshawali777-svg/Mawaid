@@ -58,10 +58,10 @@ func setup(theme_name: String, weather_name: String) -> void:
 	for l: DirectionalLight3D in [sun, moon]:
 		l.shadow_enabled = true
 		l.shadow_bias = 0.04
-		l.shadow_normal_bias = 1.2
+		l.shadow_normal_bias = 2.4
 		l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 		l.directional_shadow_blend_splits = true
-		l.light_angular_distance = 0.6
+		l.light_angular_distance = 0.0            # (the soft edge comes from the filter: measured penumbras draw a grid of dots)
 		add_child(l)
 	moon.light_color = Color(0.55, 0.68, 1.0)
 	moon.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
@@ -125,10 +125,10 @@ func set_hour(h: float, pw: float) -> void:
 	# the sun stays at the viewer's right: straight behind him the houses would hide their own shadows
 	sun.rotation_degrees = Vector3(-maxf(9.0, 12.0 + 37.0 * el), lerpf(98.0, 40.0, u), 0)
 	# how high it stands for the air (the lamp stays a little higher so that the streets are not all shadow)
-	var at := Basis.from_euler(Vector3(-deg_to_rad(3.0 + 48.0 * el), sun.rotation.y, 0)).z
+	var at := Basis.from_euler(Vector3(-deg_to_rad(2.0 + 47.0 * el), sun.rotation.y, 0)).z
 	var air := clampf((1.0 - night) * (1.0 - dull * 1.25), 0.0, 1.0)
 	var haze: float = {"snow": 1.6, "fog": 3.0, "rain": 2.0}.get(weather, 1.0)
-	sun.light_color = Air.sunlight(at.y, haze).linear_to_srgb().lerp(Color(1, 0.97, 0.93), 0.30).lerp(Color(0.8, 0.86, 0.95), dull * 0.7)
+	sun.light_color = Air.sunlight(at.y, haze).linear_to_srgb().lerp(Color(1, 0.97, 0.93), 0.18).lerp(Color(0.8, 0.86, 0.95), dull * 0.7)
 	sun.light_energy = (1.0 - night) * lerpf(2.5, 1.9, warm) * (1.0 - dull * 0.72)
 	sun.visible = sun.light_energy > 0.01
 	sun.light_volumetric_fog_energy = 1.0
@@ -163,7 +163,7 @@ func set_hour(h: float, pw: float) -> void:
 	env.ambient_light_color = Color(0.72, 0.8, 0.95).lerp(Color(0.24, 0.32, 0.52), night)
 	env.ambient_light_energy = lerpf(0.72, 1.0, night)
 	env.background_energy_multiplier = 1.0
-	env.tonemap_exposure = lerpf(0.66 if theme == "snow" else 0.80 if theme == "desert" else 0.88, 1.15 if theme == "snow" else 1.45, night)
+	env.tonemap_exposure = lerpf(0.60 if theme == "snow" else 0.80 if theme == "desert" else 0.88, 1.15 if theme == "snow" else 1.45, night)
 	env.tonemap_exposure *= 1.0 + (0.45 * dull * (1.0 - night) if weather in ["rain", "fog"] else 0.0) + 0.5 * warm * (1.0 - night)
 	env.glow_hdr_threshold = lerpf(3.2, 1.0, night)      # white walls in the sun must not glow, windows at night should
 	env.adjustment_saturation = lerpf(0.80, 0.92, night)      # ACES makes colours fuller by itself

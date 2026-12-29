@@ -18,6 +18,7 @@ const CROWN := {"broad": Color(0.27, 0.40, 0.13), "blossom": Color(0.86, 0.62, 0
 
 static var _shapes := {}                # model -> {box, wall, roof}
 var tex: ImageTexture
+var image: Image
 var _key := 0
 
 
@@ -114,6 +115,7 @@ func update(sim, theme: String, build, sides) -> void:
 				if part.size.x > 0.04 and part.size.y > 0.04:
 					part.position -= Vector2(cx, cy)
 					_put(im, cx, cy, part, maxf(box.end.y, 3.0), s["wall"], s["roof"], 0.0)
+	image = im
 	if tex == null:
 		tex = ImageTexture.create_from_image(im)
 	else:

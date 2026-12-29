@@ -85,6 +85,7 @@ func refresh(delta: float, dt: float) -> void:
 	buildings.update(dt, t)
 	cars.update(dt, t)
 	emergency.update(dt, t)
+	life.crowd.near = rig.s_dist < 130.0
 	life.update(dt, t, env.night)
 	works.update(dt)
 	_paint_ground()

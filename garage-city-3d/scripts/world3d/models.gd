@@ -211,7 +211,8 @@ static func many(n: String, places: Array, shadow := true) -> MultiMeshInstance3
 		twin.transform_format = MultiMesh.TRANSFORM_3D
 		twin.mesh = solid(mm.mesh)
 		twin.instance_count = places.size()
-		twin.buffer = mm.buffer
+		for i in places.size():
+			twin.set_instance_transform(i, places[i])
 		var si := MultiMeshInstance3D.new()
 		si.multimesh = twin
 		si.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY

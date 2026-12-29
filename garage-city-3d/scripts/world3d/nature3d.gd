@@ -170,7 +170,7 @@ func _woods() -> void:
 			var w: Array = WOODS[theme]
 			var kind: String = w[rnd.randi() % w.size()]
 			var name_ := pick(kind, theme, rnd.randf())
-			var key := "%d_%d" % [int(floor(px / 140.0)), int(floor(pz / 140.0))]          # bigger blocks = more copies in one draw call
+			var key := "%d_%d" % [int(floor(px / 100.0)), int(floor(pz / 100.0))]          # bigger blocks = more copies in one draw call
 			if not blocks.has(key):
 				blocks[key] = {}
 			_put(blocks[key], name_, Vector3(px, h - 0.05, pz), rnd.randf() * TAU, rnd.randf_range(0.85, 1.45))

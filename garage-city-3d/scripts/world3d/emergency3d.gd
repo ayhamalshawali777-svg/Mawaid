@@ -234,19 +234,23 @@ func _burn(t: float, dt: float) -> void:
 	var hot: float = e.flames if e.house != null else 0.0
 	var wet: bool = e.on and e.state == "care" and e.aside > 0.9 and e.done() < 0.93 and dt > 0.0
 	_fire.visible = hot > 0.01
+	var lit := lerpf(0.92, 0.20, night)              # the water has no light of its own
 	for w in _jets:
+		w.color = Color(lit, lit, lit * lerpf(1.0, 1.25, night), 0.62)
 		w.emitting = wet
 		w.speed_scale = 1.0 if dt > 0.0 else 0.0
 	if _fire.visible:
 		_fire.position = Buildings3D.middle(e.house)
+		var bright := lerpf(2.6, 1.7, night)            # ACES needs real fire: far brighter than a wall in the sun
 		for p in _flames:
+			p.color = Color(bright, bright * 0.74, bright * 0.5, 1.0)
 			p.scale_amount_min = 0.35 + 0.6 * hot
 			p.scale_amount_max = 0.6 + 1.1 * hot
 			p.emitting = hot > 0.12
 			p.speed_scale = 1.0 if dt > 0.0 else 0.0
 		_smoke.speed_scale = 1.0 if dt > 0.0 else 0.0
 		var white := smoothstep(0.1, 0.6, e.done())     # steam when the water hits
-		_smoke.color = Color.WHITE.lerp(Color(7.0, 7.0, 7.0, 0.8), white)
+		_smoke.color = Color.WHITE.lerp(Color(7.0, 7.0, 7.0, 0.8), white * (1.0 - 0.6 * night))
 		_glow.light_energy = hot * (4.0 + 1.3 * sin(t * 13.0) + 0.9 * sin(t * 23.0 + 1.0)) * (0.6 + 0.6 * night)
 	if not wet:
 		return
