@@ -4,7 +4,6 @@ extends Node3D
 const Save = preload("res://scripts/systems/save.gd")
 const Mats = preload("res://scripts/world3d/mats.gd")
 const Air = preload("res://scripts/world3d/air.gd")
-const MotionBlur = preload("res://scripts/world3d/motion_blur.gd")
 
 var world := WorldEnvironment.new()
 var env := Environment.new()
@@ -29,7 +28,6 @@ var _sky_h := -1.0
 var _far := Color(0.62, 0.76, 0.92)            # colour of the air in front of far hills
 var _far_e := 1.0
 const SKY_POWER := 9.0
-var blur := MotionBlur.new()
 
 
 func setup(theme_name: String, weather_name: String) -> void:
@@ -52,8 +50,6 @@ func setup(theme_name: String, weather_name: String) -> void:
 	env.fog_sky_affect = 0.0
 	world.environment = env
 	world.camera_attributes = cam_attr
-	world.compositor = Compositor.new()
-	world.compositor.compositor_effects = [blur]
 	add_child(world)
 	for l: DirectionalLight3D in [sun, moon]:
 		l.shadow_enabled = true
@@ -101,7 +97,6 @@ func quality() -> void:
 	env.volumetric_fog_sky_affect = 0.0
 	var rays: bool = q >= 1 and bool(Save.get_setting("rays"))
 	RenderingServer.global_shader_parameter_set("rt_on", (2.0 if q >= 2 else 1.0) if rays else 0.0)
-	blur.enabled = q >= 1 and bool(Save.get_setting("motion_blur"))
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][q]
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 8192][q], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])

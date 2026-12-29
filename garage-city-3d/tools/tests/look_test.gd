@@ -167,6 +167,7 @@ func _town() -> void:
 			sim.update(0.05)
 			town.refresh(0.05, 0.05)
 	check("birds, people and cars in the crowds", town.life.crowd._mm.has("person_0") or town.life.crowd._mm.size() > 3)
+	check("a moving camera keeps the picture sharp", town.env.world.compositor == null and not Save.DEFAULT_SETTINGS.has("motion_blur"))
 	check("ACES", town.env.env.tonemap_mode == Environment.TONE_MAPPER_ACES)
 	# the camera turns on the shortest way, also over the south
 	var rig: Rig = town.rig
@@ -187,9 +188,9 @@ func _settings() -> void:
 	var was: Dictionary = Save.data["settings"].duplicate(true)
 	for lang in ["ar", "en"]:
 		Save.set_setting("lang", lang)
-		for k in ["set.rays", "set.blur"]:
+		for k in ["set.rays"]:
 			check("%s has a text in %s" % [k, lang], Tr.t(k) != k)
-	for k in ["rays", "motion_blur"]:
+	for k in ["rays"]:
 		check(k + " is on by default", Save.DEFAULT_SETTINGS[k] == true)
 	var v := Settings.new()
 	root.add_child(v)

@@ -1,4 +1,4 @@
-# Pit Stop City (v1.2.0, Windows)
+# Pit Stop City (v1.2.1, Windows)
 
 The rules of *Pit Stop City* (`../garage-city-full`, 2D, left as it is) in a living 3D town. Godot 4.5.2, Forward+, GDScript.
 
@@ -45,7 +45,6 @@ One cell of the map is 8 m (38 map units); map x = x, map y = z.
 | Rayleigh | air.gd, sky.gdshader | blue sky, red evening, colour of the sun and of the distance from the same sums |
 | emission | mats.gd `glow`, `neon` | windows, signs, neon, brake lights |
 | volumetric light | cone.gdshader, fog in env.gd (high) | light cones of street lamps and headlights |
-| motion blur | motion_blur.gd / .glsl | only what the camera does; from medium on, own switch |
 | quaternions | rig.gd, cars3d.gd, emergency3d.gd | shortest turn, no jumps |
 | ACES | env.gd | tone mapping |
 

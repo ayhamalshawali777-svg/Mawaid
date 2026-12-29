@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Pit Stop City"
 config/description="A road-building traffic game in a living 3D town: roads, bridges, garages, trams, weather, day and night."
-config/version="1.2.0"
+config/version="1.2.1"
 run/main_scene="res://main.tscn"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Pit Stop City 3D"
