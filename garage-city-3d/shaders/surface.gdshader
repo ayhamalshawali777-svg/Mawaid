@@ -1,9 +1,11 @@
 shader_type spatial;
 // Every textured surface of the town: colour, normal and roughness map with a tint. Rain makes it dark and shiny, winter puts
-// snow on whatever looks up.
+// snow on whatever looks up. Streets are drawn with PUDDLES defined (mats.gd): rain leaves pools in which the town is mirrored.
 global uniform float wet;
 global uniform float snow;
+#ifdef PUDDLES
 #include "res://shaders/rays.gdshaderinc"
+#endif
 uniform sampler2D tex_c : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_n : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tex_r : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -45,7 +47,8 @@ void fragment() {
 	METALLIC = r.b * metal * (1.0 - s);
 	AO = r.r;
 	AO_LIGHT_AFFECT = 0.35;
-	if (wet > 0.5 && up > 0.92 && no_snow > 0.5) {        // puddles on the asphalt
+#ifdef PUDDLES
+	if (wet > 0.5 && up > 0.92) {
 		float pud = smoothstep(0.50, 0.66, vnoise(wpos.xz * 0.33) * 0.7 + vnoise(wpos.xz * 1.3 + 4.0) * 0.3);
 		float ring = sin(length(fract(wpos.xz * 1.7) - 0.5) * 60.0 - TIME * 14.0) * step(0.55, fract(sin(dot(floor(wpos.xz * 1.7), vec2(12.9, 78.2)) + floor(TIME * 2.2)) * 437.5));
 		ROUGHNESS = mix(ROUGHNESS, 0.05, pud);
@@ -59,4 +62,5 @@ void fragment() {
 			RADIANCE = vec4(hit.rgb, hit.a * pud);
 		}
 	}
+#endif
 }

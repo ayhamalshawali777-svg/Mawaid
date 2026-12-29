@@ -8,6 +8,7 @@ const SIZE := {"asphalt": 5.0, "paving": 2.4, "concrete": 4.0, "grass": 5.0, "di
 	"tiles": 3.0, "shingle": 3.4, "wood": 1.6, "metal": 4.0, "panel": 4.0, "bark": 1.6}
 
 static var _cache := {}
+static var _street: Shader
 static var _surface: Shader
 static var _window: Shader
 static var _foliage: Shader
@@ -29,8 +30,10 @@ static func of(n: String) -> Material:
 static func surface(kind: String, tint: Color, shine := 0.0) -> ShaderMaterial:
 	if _surface == null:
 		_surface = load("res://shaders/surface.gdshader")
+		_street = Shader.new()                    # only streets carry the code for puddles: the others stay small and quick to compile
+		_street.code = _surface.code.replace("shader_type spatial;", "shader_type spatial;\n#define PUDDLES")
 	var m := ShaderMaterial.new()
-	m.shader = _surface
+	m.shader = _street if kind == "asphalt" else _surface
 	m.set_shader_parameter("tex_c", tex(kind, "c"))
 	m.set_shader_parameter("tex_n", tex(kind, "n"))
 	m.set_shader_parameter("tex_r", tex(kind, "r"))
