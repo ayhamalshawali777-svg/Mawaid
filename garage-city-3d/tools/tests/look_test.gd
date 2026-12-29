@@ -184,6 +184,7 @@ func _town() -> void:
 
 
 func _settings() -> void:
+	var was: Dictionary = Save.data["settings"].duplicate(true)
 	for lang in ["ar", "en"]:
 		Save.set_setting("lang", lang)
 		for k in ["set.rays", "set.blur"]:
@@ -199,3 +200,5 @@ func _settings() -> void:
 	check("and on again", bool(Save.get_setting("rays")))
 	b.free()
 	v.free()
+	for k in was:
+		Save.set_setting(k, was[k])

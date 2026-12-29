@@ -16,7 +16,7 @@ float rt_hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) 
 // The first thing on the way: 0 nothing, 1 wall, 2 roof, 3 crown of a tree, 4 ground. `t` = how far.
 int rt_walk(vec3 o, vec3 d, int steps, bool any, out float t, out vec3 n, out ivec2 at) {
 	t = 0.0; n = vec3(0.0, 1.0, 0.0); at = ivec2(0);
-	d += step(abs(d), vec3(1e-5)) * 1e-5;
+	d = mix(d, vec3(1e-5), step(abs(d), vec3(1e-5)));                 // never divide by nothing
 	vec2 inv = 1.0 / d.xz;
 	float tg = d.y < 0.0 ? -o.y / d.y : 1e9;                          // where it meets the ground
 	float enter = 0.0;

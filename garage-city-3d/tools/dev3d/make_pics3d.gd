@@ -94,20 +94,18 @@ func _go() -> void:
 			rig.bars = Vector2.ZERO
 			rig.measure()
 			rig.whole_town()
-		for k in 3:
-			town.refresh(0.05, 0.05)
-			rig.snap()
-			await process_frame
-		await RenderingServer.frame_post_draw
-		var img := root.get_texture().get_image()
-		img.convert(Image.FORMAT_RGBA8)
-		img.resize(int(size.x * SHARP), int(size.y * SHARP), Image.INTERPOLATE_LANCZOS)
-		Render.round_off(img, 12.0 * SHARP)
-		img.save_png("%s/pic_%s%d.png" % [OS.get_environment("S"), a[0], id])
-		if region:
-			for l in ["ar", "en"]:
-				Render.save(img, "res://assets/pics/region%d_%s.res" % [id, l], false, false)
-		else:
-			Render.save(img, "res://assets/pics/stage%d.res" % id, false, false)
+		for l in (["ar", "en"] if region else ["ar"]):          # the signs of the garages are written in the language of the player
+			Save.data["settings"]["lang"] = l
+			for k in 3:
+				town.refresh(0.05, 0.05)
+				rig.snap()
+				await process_frame
+			await RenderingServer.frame_post_draw
+			var img := root.get_texture().get_image()
+			img.convert(Image.FORMAT_RGBA8)
+			img.resize(int(size.x * SHARP), int(size.y * SHARP), Image.INTERPOLATE_LANCZOS)
+			Render.round_off(img, 12.0 * SHARP)
+			img.save_png("%s/pic_%s%d_%s.png" % [OS.get_environment("S"), a[0], id, l])
+			Render.save(img, "res://assets/pics/" + ("region%d_%s.res" % [id, l] if region else "stage%d.res" % id), false, false)
 		town.free()
 	quit()

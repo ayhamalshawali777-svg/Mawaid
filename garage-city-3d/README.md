@@ -1,4 +1,4 @@
-# Pit Stop City (v1.1.0, Windows)
+# Pit Stop City (v1.2.0, Windows)
 
 The rules of *Pit Stop City* (`../garage-city-full`, 2D, left as it is) in a living 3D town. Godot 4.5.2, Forward+, GDScript.
 
@@ -27,10 +27,29 @@ scripts/world3d/  the town: town3d.gd puts together env (sky, light, weather), g
 scripts/ui/       menus, HUD, help, album, upgrade tree;  scripts/systems/  save file, texts, sound
 assets/3d/        models (made by tools/art3d in Blender 4.0) and textures;  assets/3d/towns/  the towns behind the menus
 tools/art3d/      blender -b -P tools/art3d/<file>.py      all models;  make_textures.py;  import_settings.py after new textures
+                  after a changed model: import, then  godot --headless --path . -s tools/dev3d/make_shadows.gd   (assets/3d/shadows.res)
 tools/dev3d/      pictures for checking (stage, work, game_shot, menu_shot), make_pics3d.gd (stage and region pictures, menu towns), make_cover.gd, cpu.gd
 tools/tests/      tests;  tools/run_checks.sh runs all of them
 ```
 One cell of the map is 8 m (38 map units); map x = x, map y = z.
+
+## The look
+| | where | how |
+|---|---|---|
+| instancing | models.gd, crowd.gd, shadows.res | equal things are one draw call; every model has a twin with one surface for its shadow |
+| PBR | mats.gd, carpaint / surface / window.gdshader | roughness, metal, normal maps, clearcoat with flakes, cloth, rubber, brushed steel |
+| ray tracing | rays.gd, rays.gdshaderinc | in software, on every graphics card: rays walk through a map of the town (walls, roofs, trees, ground). Water, windows, paint, puddles. Not the hardware ray tracing (DXR / RTX): Godot 4.5 has none |
+| subdivision | tools/art3d/props.py, nature.py | Catmull-Clark on people, animals, trunks, rocks (done once in Blender) |
+| feathers | props.py `plumage`, feather.gdshader | every feather is a card on the body, shaft and barbs in the shader |
+| inverse kinematics | ik.gd, crowd.gd `person`, machines.gd | feet that stay where they stand, hands on their work, the arm of the digger follows its bucket |
+| Rayleigh | air.gd, sky.gdshader | blue sky, red evening, colour of the sun and of the distance from the same sums |
+| emission | mats.gd `glow`, `neon` | windows, signs, neon, brake lights |
+| volumetric light | cone.gdshader, fog in env.gd (high) | light cones of street lamps and headlights |
+| motion blur | motion_blur.gd / .glsl | only what the camera does; from medium on, own switch |
+| quaternions | rig.gd, cars3d.gd, emergency3d.gd | shortest turn, no jumps |
+| ACES | env.gd | tone mapping |
+
+`tools/tests/look_test.gd` checks the parts of this that can be counted.
 
 ## Run, test, export
 ```
